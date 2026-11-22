@@ -7,7 +7,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Protocol
 
-from backend.app.core.models import CandidateResult, StageResult, STTSegment
+from app.core.models import CandidateResult, StageResult, STTSegment
 
 
 # Schnittstelle für vollständige Benchmark-Kandidaten

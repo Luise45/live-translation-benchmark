@@ -4,10 +4,10 @@ from threading import Event
 
 import pytest
 
-from backend.app.benchmark.streaming_cascade import (
+from app.benchmark.streaming_cascade import (
     run_streaming_cascade,
 )
-from backend.app.core.models import STTSegment
+from app.core.models import STTSegment
 
 
 class FakeSTTProvider:
@@ -261,7 +261,7 @@ def test_beobachter_erhaelt_auch_vorlaeufige_segmente():
 def test_kaskade_verwendet_gemeinsame_zeitbasis(monkeypatch):
     """STT und Übersetzung beziehen sich auf denselben Startwert."""
 
-    from backend.app.benchmark import streaming_cascade
+    from app.benchmark import streaming_cascade
 
     # Eine feste Uhr macht den Test unabhängig von der Rechnergeschwindigkeit.
     monkeypatch.setattr(

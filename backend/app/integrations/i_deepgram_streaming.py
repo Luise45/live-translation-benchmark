@@ -19,9 +19,9 @@ from urllib.parse import urlencode
 
 import websocket
 
-from backend.app.core.models import STTSegment
-from backend.app.benchmark.streaming_cascade import run_streaming_cascade
-from backend.app.integrations.i_deepl import DeepLTranslationProvider
+from app.core.models import STTSegment
+from app.benchmark.streaming_cascade import run_streaming_cascade
+from app.integrations.i_deepl import DeepLTranslationProvider
 
 
 DEEPGRAM_URL = "wss://api.deepgram.com/v1/listen"
@@ -297,15 +297,18 @@ def transcribe_streaming(
     received_segments: list[STTSegment] = []
     started_at = time.perf_counter()
 
-    translated_segments = run_streaming_cascade(
-        str(path),
-        stt_provider=stt_provider,
-        translation_provider=translation_provider,
-        source_lang="DE",
-        target_lang=target_lang,
-        on_segment=received_segments.append,
-        started_at=started_at,
-    )
+    try:
+        translated_segments = run_streaming_cascade(
+            str(path),
+            stt_provider=stt_provider,
+            translation_provider=translation_provider,
+            source_lang="DE",
+            target_lang=target_lang,
+            on_segment=received_segments.append,
+            started_at=started_at,
+        )
+    finally:
+        translation_provider.close()
 
     final_segments = [
         segment
