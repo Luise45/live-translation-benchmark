@@ -1,0 +1,259 @@
+$dashboard-border-color: #dce5f3;
+$dashboard-primary-color: #315be8;
+$dashboard-muted-text-color: #64748b;
+
+:host {
+  display: block;
+  color: var(--color-text, #172542);
+}
+
+.dashboard-page {
+  display: grid;
+  gap: 20px;
+}
+
+.dashboard-introduction,
+.recent-runs-card {
+  border: 1px solid $dashboard-border-color;
+  border-radius: 16px;
+}
+
+.dashboard-introduction {
+  padding: 28px 30px 32px;
+  background: linear-gradient(110deg, #ffffff 15%, #edf4ff 100%);
+}
+
+.dashboard-introduction h1 {
+  margin: 0 0 8px;
+  font-size: 30px;
+}
+
+.dashboard-introduction p {
+  margin: 0 0 22px;
+  color: $dashboard-muted-text-color;
+}
+
+.new-benchmark-link,
+.history-link,
+.run-details-link {
+  display: inline-flex;
+  align-items: center;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.new-benchmark-link {
+  gap: 10px;
+  padding: 12px 18px;
+  border-radius: 10px;
+  background: $dashboard-primary-color;
+  color: #ffffff;
+}
+
+.new-benchmark-link:hover {
+  background: #244bc9;
+}
+
+.new-benchmark-link svg,
+.history-link svg,
+.run-status svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.new-benchmark-link svg {
+  width: 20px;
+  height: 20px;
+}
+
+.recent-runs-card {
+  min-width: 0;
+  padding: 20px;
+  background: #ffffff;
+}
+
+.recent-runs-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.recent-runs-heading h2 {
+  margin: 0;
+  font-size: 23px;
+}
+
+.history-link {
+  gap: 8px;
+  color: $dashboard-primary-color;
+}
+
+.history-link:hover {
+  text-decoration: underline;
+}
+
+.recent-runs-table-wrapper {
+  overflow: visible;
+}
+
+.recent-runs-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.recent-runs-table th,
+.recent-runs-table td {
+  padding: 14px 12px;
+}
+
+.recent-runs-table th {
+  background: #f6f8fd;
+  color: #1e2945;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.recent-runs-table td {
+  border-bottom: 1px solid #e9eef6;
+  vertical-align: middle;
+}
+
+.run-number,
+.run-date {
+  white-space: nowrap;
+}
+
+.run-number {
+  color: #29448e;
+  font-weight: 750;
+}
+
+.run-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.run-status-completed {
+  background: #dff6e8;
+  color: #187647;
+}
+
+.run-status-failed {
+  background: #fde1e3;
+  color: #b4232f;
+}
+
+.table-items {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.table-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: #e8efff;
+  color: #4263b4;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.additional-items {
+  position: relative;
+  color: #3557b5;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: help;
+}
+
+.additional-items-tooltip {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 3;
+  display: none;
+  width: max-content;
+  min-width: 150px;
+  max-width: 250px;
+  padding: 10px 12px;
+  border: 1px solid #d5dfef;
+  border-radius: 10px;
+  background: #ffffff;
+  box-shadow: 0 10px 24px #1725421f;
+  color: #172542;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.additional-items-tooltip span {
+  display: block;
+}
+
+.additional-items:hover .additional-items-tooltip,
+.additional-items:focus-visible .additional-items-tooltip {
+  display: block;
+}
+
+.candidates-cell .additional-items-tooltip {
+  left: auto;
+  right: 0;
+}
+
+.run-details-link {
+  justify-content: center;
+  padding: 9px 14px;
+  border: 1px solid #cbd9ee;
+  border-radius: 10px;
+  color: #31589c;
+}
+
+.run-details-link:hover {
+  background: #f3f7ff;
+}
+
+.empty-runs-message {
+  text-align: center;
+  color: $dashboard-muted-text-color;
+}
+
+@media (max-width: 1150px) {
+  .recent-runs-table-wrapper {
+    overflow-x: auto;
+  }
+
+  .recent-runs-table {
+    min-width: 1050px;
+  }
+}
+
+@media (max-width: 700px) {
+  .dashboard-introduction,
+  .recent-runs-card {
+    padding: 18px;
+  }
+
+  .dashboard-introduction h1 {
+    font-size: 25px;
+  }
+}

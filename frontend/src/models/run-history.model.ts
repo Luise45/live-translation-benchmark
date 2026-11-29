@@ -1,114 +1,84 @@
 export type RunStatus = 'completed' | 'failed';
+export type SortOrder = 'ascending' | 'descending';
+export type PeriodOption = 'all' | '7-days' | '30-days' | 'custom';
+export type DetailsTab = 'overview' | 'testcases';
 
-export type CandidateExecutionStatus = 'completed' | 'failed';
+export type CandidateScoreSet = {
+  accuracy: number | null;
+  criticalInfo: number | null;
+  latency: number | null;
+  robustness: number | null;
+  reliability: number | null;
+};
 
-export type MeasurementStatus = 'valid' | 'failed' | 'unsupported';
-
-export type MetricStatus =
-  | 'VALID'
-  | 'N/A'
-  | 'NOT_PROVIDED'
-  | 'MISSING'
-  | 'FAILED'
-  | 'UNSUPPORTED'
-  | 'INSUFFICIENT_DATA'
-  | 'BENCHMARK_ERROR';
-
-export type ArchitectureType = 'Direct S2S' | 'Integrated' | 'Cascaded';
-
-export interface MetricResult {
-  value: number | null;
-  status: MetricStatus;
-}
-
-export interface CoreScores {
-  translationAccuracy: MetricResult;
-  criticalInformation: MetricResult;
-  conversationalLatency: MetricResult;
-  robustness: MetricResult;
-  reliability: MetricResult;
-}
-
-export interface Diagnostic {
+export type DiagnosticItem = {
   label: string;
-  result: MetricResult;
-  unit: string;
-}
+  value: string;
+  isMissing?: boolean;
+};
 
-export interface DiagnosticGroup {
+export type DiagnosticGroup = {
   title: string;
-  diagnostics: Diagnostic[];
-}
+  items: DiagnosticItem[];
+};
 
-export interface TestMeasurement {
+export type RepeatMeasurement = {
   id: string;
-  status: MeasurementStatus;
-  ttfaMilliseconds: number | null;
-  errorReason: string | null;
-}
+  label: string;
+  technicalStatus: 'Abgeschlossen' | 'Fehlgeschlagen';
+  rawValues: { label: string; value: string }[];
+  errorReason?: string;
+};
 
-export interface TestCondition {
+export type TestVariation = {
   id: string;
   name: string;
-  isBaseline: boolean;
-  measurements: TestMeasurement[];
-}
+  technicalStatus: 'Abgeschlossen' | 'Fehlgeschlagen';
+  summaryValues: { label: string; value: string }[];
+  repeatMeasurements: RepeatMeasurement[];
+};
 
-export interface TestCaseResult {
+export type TestCase = {
   id: string;
   title: string;
-  languageDirection: string;
-  conditions: TestCondition[];
-}
+  language: string;
+  variations: TestVariation[];
+};
 
-export interface CandidateTestsetResult {
+export type CandidateTestsetGroup = {
   id: string;
   name: string;
-  testCases: TestCaseResult[];
-}
+  testCases: TestCase[];
+};
 
-export interface RunTestset {
-  id: string;
-  name: string;
-  languageDirections: string[];
-}
-
-export interface CandidateResult {
+export type CandidateResult = {
   id: string;
   name: string;
   modelName: string;
-  architecture: ArchitectureType;
-  executionStatus: CandidateExecutionStatus;
-
+  architecture: string;
   coverageSupported: number;
   coverageRequired: number;
-  unsupportedDirections: string[];
-
-  rankingEligible: boolean;
-  rankingReason: string | null;
   overallScore: number | null;
-  coreScores: CoreScores;
-
+  overallScoreNote?: string;
+  scores: CandidateScoreSet;
   diagnosticGroups: DiagnosticGroup[];
-  testsets: CandidateTestsetResult[];
-}
+  testsetGroups: CandidateTestsetGroup[];
+};
 
-export interface BenchmarkRun {
+export type BenchmarkRun = {
   id: number;
-  finishedAt: string;
+  finishedAtLabel: string;
+  finishedAtDate: string;
   status: RunStatus;
-  testsets: RunTestset[];
+  testsets: string[];
+  languages: string[];
   candidates: CandidateResult[];
-}
+};
 
-export type RunPeriod = 'all' | '7-days' | '30-days' | 'custom';
-
-export type RunSortOrder = 'descending' | 'ascending';
-
-export interface RunFilters {
-  sortOrder: RunSortOrder;
-  period: RunPeriod;
-  startDate: string;
-  endDate: string;
+export type AdvancedFilters = {
+  sortOrder: SortOrder;
   statuses: RunStatus[];
-}
+  period: PeriodOption;
+  customStart: string;
+  customEnd: string;
+};
