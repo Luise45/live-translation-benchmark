@@ -1,5 +1,6 @@
-
+import { RunHistory } from '../run-history/run-history';
 import { Component } from '@angular/core';
+
 
 type CandidateView = 'carousel' | 'grid';
 
@@ -19,6 +20,7 @@ type BenchmarkTestset = {
 
 @Component({
   selector: 'app-runs',
+  imports: [RunHistory],
   templateUrl: './runs.html',
   styleUrl: './runs.scss',
 })

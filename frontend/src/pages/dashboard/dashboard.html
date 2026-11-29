@@ -11,16 +11,7 @@
   </header>
 
   <section class="recent-runs-card" aria-labelledby="recent-runs-heading">
-    <div class="recent-runs-heading">
-      <h2 id="recent-runs-heading">Letzte Runs</h2>
-
-      <a routerLink="/run-history" class="history-link">
-        Run-Historie anzeigen
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M4 12h16m-6-6 6 6-6 6"></path>
-        </svg>
-      </a>
-    </div>
+    <h2 id="recent-runs-heading">Letzte Runs</h2>
 
     <div class="recent-runs-table-wrapper">
       <table class="recent-runs-table">
@@ -32,7 +23,6 @@
             <th scope="col">Testsets</th>
             <th scope="col">Sprachen</th>
             <th scope="col">Candidates</th>
-            <th scope="col">Aktion</th>
           </tr>
         </thead>
 
@@ -93,20 +83,8 @@
               ></ng-container>
             </td>
 
-            <td>
-              <a
-                class="run-details-link"
-                routerLink="/run-history"
-                [queryParams]="{ runId: benchmarkRun.id }"
-                [attr.aria-label]="'Details für Run ' + formatRunNumber(benchmarkRun.id)"
-              >
-                Details
-              </a>
-            </td>
-          </tr>
-
           <tr *ngIf="recentBenchmarkRuns.length === 0">
-            <td colspan="7" class="empty-runs-message">Keine beendeten Runs vorhanden.</td>
+            <td colspan="6" class="empty-runs-message">Keine beendeten Runs vorhanden.</td>
           </tr>
         </tbody>
       </table>

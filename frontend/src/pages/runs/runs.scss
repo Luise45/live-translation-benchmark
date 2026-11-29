@@ -14,31 +14,11 @@
   gap: 18px;
 }
 
-/* benchmark run */
-.runs-page-header {
-  padding: 12px 18px;
-  border: 1px solid #dce5f3;
-  border-radius: 12px;
-  background: linear-gradient(110deg, #ffffff 30%, #edf4ff 100%);
-}
-
-.runs-page-header h1 {
-  margin: 0 0 4px;
-  font-size: 22px;
-  font-weight: 750;
-  line-height: 1.2;
-}
-
-.runs-page-header p {
-  margin: 0;
-  color: #64748b;
-  font-size: 12px;
-}
-
 /* benchmark konfiguration */
 .configuration-panel {
+  min-width: 0;
   border: 1px solid #dce5f3;
-  border-radius: 12px;
+  border-radius: 16px;
   background: #ffffff;
 }
 
@@ -47,7 +27,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 20px 24px;
+  padding: 24px 22px;
 
   list-style: none;
   cursor: pointer;
@@ -69,16 +49,16 @@
 .configuration-heading {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 16px;
 
-  font-size: 27px;
+  font-size: 28px;
   font-weight: 750;
-  line-height: 1.2;
+  line-height: 1.15;
 }
 
 .configuration-heading-icon {
-  width: 29px;
-  height: 29px;
+  width: 34px;
+  height: 34px;
   flex-shrink: 0;
 
   fill: none;
@@ -732,21 +712,21 @@ input:focus-visible {
 }
 
 @media (max-width: 700px) {
-  .runs-page-header {
-    padding: 12px 16px;
-  }
-
-  .runs-page-header h1 {
-    font-size: 20px;
-  }
 
   .configuration-toggle {
-    padding: 17px;
+    padding: 18px 16px;
   }
 
   .configuration-heading {
-    font-size: 21px;
+    font-size: 23px;
+    gap: 10px;
   }
+
+  
+.configuration-heading-icon {
+  width: 27px;
+  height: 27px;
+}
 
   .configuration-content {
     padding: 4px 16px 17px;
