@@ -1,0 +1,549 @@
+{
+  "dialogue_id": "d1",
+  "title": "Höhere Mobilfunkrechnung nach Rabattende",
+  "client_language": "en",
+  "recording": {
+    "original_recording_id": "full_dialogue",
+    "original_filename": "b1eng.wav",
+    "recorded_on": "2026-11-18",
+    "permission": {
+      "allowed_use": "VIER-Projekt; Freigabe durch das Team laut Nutzerangabe",
+      "publication": "Open-Source-Veröffentlichung laut Nutzerangabe durch das Team erlaubt; konkrete Lizenz nicht angegeben"
+    }
+  },
+  "turns": [
+    {
+      "turn_id": "t01",
+      "speaker": "client",
+      "source_language": "en",
+      "target_language": "de",
+      "audio_file": "audio/d1.t1.client.wav",
+      "original_recording_id": "full_dialogue",
+      "start_seconds": 0.0,
+      "end_seconds": 13.920233,
+      "script_text": "Hello. I'm looking at my phone bill right now. This month it's five euros more than usual. But I haven't added anything to my plan. Could you check why it’s gone up?",
+      "source_transcript": "Hello. I'm looking at my phone bill right now. This month it's five euros more than usual. But I haven't added anything to my plan. Could you check why it’s gone up?",
+      "reference_translation": "Guten Tag. Ich schaue gerade auf meine Handyrechnung. Diesen Monat sind es fünf Euro mehr als sonst. Ich habe aber nichts dazugebucht. Können Sie mal nachsehen, woher das kommt?",
+      "critical_information": [
+        {
+          "id": "t01_amount_increase",
+          "meaning": "Rechnung in diesem Monat um 5 EUR höher",
+          "expected_value": "5.00 EUR",
+          "accepted_target_variants": [
+            "fünf Euro",
+            "5 Euro"
+          ]
+        },
+        {
+          "id": "t01_no_addon",
+          "meaning": "Kundin hat keine Zusatzleistung gebucht",
+          "accepted_target_variants": [
+            "nichts dazugebucht",
+            "keine Zusatzleistung gebucht"
+          ]
+        }
+      ],
+      "terminology": [
+        {
+          "source_term": "phone bill",
+          "accepted_translations": [
+            "Handyrechnung",
+            "Mobilfunkrechnung"
+          ]
+        },
+        {
+          "source_term": "plan",
+          "accepted_translations": [
+            "Tarif"
+          ]
+        }
+      ]
+    },
+    {
+      "turn_id": "t02",
+      "speaker": "agent",
+      "source_language": "de",
+      "target_language": "en",
+      "audio_file": "audio/d1.t2.agent.wav",
+      "original_recording_id": "full_dialogue",
+      "start_seconds": 13.920233,
+      "end_seconds": 23.538789,
+      "script_text": "Ja, ich sehe mir die Rechnung an. Wie ist Ihr Name, und haben Sie Ihre Vertragsnummer zur Hand? Nennen Sie mir bitte auch die Anschrift, unter der der Vertrag läuft.",
+      "source_transcript": "Ja, ich sehe mir die Rechnung an. Wie ist Ihr Name, und haben Sie Ihre Vertragsnummer zur Hand? Nennen Sie mir bitte auch die Anschrift, unter der der Vertrag läuft.",
+      "reference_translation": "Yes, I'll take a look at your bill. Could I have your name, and do you have your contract number handy? Please also give me the address the contract is registered under.",
+      "critical_information": [
+        {
+          "id": "t02_request_details",
+          "meaning": "Agent fragt nach Name, Vertragsnummer und Vertragsadresse"
+        }
+      ],
+      "terminology": [
+        {
+          "source_term": "Vertragsnummer",
+          "accepted_translations": [
+            "contract number"
+          ]
+        },
+        {
+          "source_term": "Anschrift",
+          "accepted_translations": [
+            "address",
+            "registered address"
+          ]
+        }
+      ]
+    },
+    {
+      "turn_id": "t03",
+      "speaker": "client",
+      "source_language": "en",
+      "target_language": "de",
+      "audio_file": "audio/d1.t3.client.wav",
+      "original_recording_id": "full_dialogue",
+      "start_seconds": 23.538789,
+      "end_seconds": 39.634119,
+      "script_text": "Laura Neumann. My contract number is five, eight, three, one, seven, four. My address is Gartenstraße 18 in Hanover. The postal code is three, zero, one, five, nine.",
+      "source_transcript": "Laura Neumann. My contract number is five, eight, three, one, seven, four. My address is Gartenstraße 18 in Hanover. The postal code is three, zero, one, five, nine.",
+      "reference_translation": "Laura Neumann. Die Vertragsnummer ist fünf, acht, drei, eins, sieben, vier. Die Adresse ist Gartenstraße achtzehn in Hannover, Postleitzahl drei, null, eins, fünf, neun.",
+      "critical_information": [
+        {
+          "id": "t03_customer_name",
+          "meaning": "Name der Kundin",
+          "expected_value": "Laura Neumann",
+          "accepted_target_variants": [
+            "Laura Neumann"
+          ]
+        },
+        {
+          "id": "t03_contract_id",
+          "meaning": "Vertragsnummer",
+          "expected_value": "583174",
+          "accepted_target_variants": [
+            "583174",
+            "fünf acht drei eins sieben vier"
+          ]
+        },
+        {
+          "id": "t03_address",
+          "meaning": "Adresse des Vertrags",
+          "expected_value": "Gartenstraße 18, 30159 Hannover",
+          "accepted_target_variants": [
+            "Gartenstraße 18, 30159 Hannover"
+          ]
+        }
+      ],
+      "terminology": [
+        {
+          "source_term": "contract number",
+          "accepted_translations": [
+            "Vertragsnummer"
+          ]
+        },
+        {
+          "source_term": "postal code",
+          "accepted_translations": [
+            "Postleitzahl"
+          ]
+        }
+      ]
+    },
+    {
+      "turn_id": "t04",
+      "speaker": "agent",
+      "source_language": "de",
+      "target_language": "en",
+      "audio_file": "audio/d1.t4.agent.wav",
+      "original_recording_id": "full_dialogue",
+      "start_seconds": 39.634119,
+      "end_seconds": 50.728112,
+      "script_text": "Danke, Frau Neumann. Ich habe den Vertrag geöffnet. Sie haben den Tarif Mobil Flex zwanzig mit zwanzig Gigabyte. Geht es um die Novemberrechnung über vierundzwanzig Euro neunzig?",
+      "source_transcript": "Danke, Frau Neumann. Ich habe den Vertrag geöffnet. Sie haben den Tarif Mobil Flex zwanzig mit zwanzig Gigabyte. Geht es um die Novemberrechnung über vierundzwanzig Euro neunzig?",
+      "reference_translation": "Thank you, Ms. Neumann. I've opened your contract. You're on the Mobil Flex 20 plan with 20 gigabytes of data. Are you calling about your November bill for 24 euros and 90 cents?",
+      "critical_information": [
+        {
+          "id": "t04_customer_name",
+          "meaning": "Anrede Frau Neumann",
+          "expected_value": "Laura Neumann",
+          "accepted_target_variants": [
+            "Ms. Neumann"
+          ]
+        },
+        {
+          "id": "t04_plan",
+          "meaning": "Name des Tarifs",
+          "expected_value": "Mobil Flex 20",
+          "accepted_target_variants": [
+            "Mobil Flex 20"
+          ]
+        },
+        {
+          "id": "t04_data",
+          "meaning": "Datenvolumen",
+          "expected_value": "20 GB",
+          "accepted_target_variants": [
+            "20 GB",
+            "20 gigabytes"
+          ]
+        },
+        {
+          "id": "t04_bill",
+          "meaning": "Novemberrechnung",
+          "expected_value": "24.90 EUR",
+          "accepted_target_variants": [
+            "24 euros and 90 cents",
+            "€24.90"
+          ]
+        }
+      ],
+      "terminology": [
+        {
+          "source_term": "Tarif",
+          "accepted_translations": [
+            "plan",
+            "mobile plan"
+          ]
+        },
+        {
+          "source_term": "Gigabyte",
+          "accepted_translations": [
+            "gigabytes",
+            "GB"
+          ]
+        },
+        {
+          "source_term": "Novemberrechnung",
+          "accepted_translations": [
+            "November bill"
+          ]
+        }
+      ]
+    },
+    {
+      "turn_id": "t05",
+      "speaker": "client",
+      "source_language": "en",
+      "target_language": "de",
+      "audio_file": "audio/d1.t5.client.wav",
+      "original_recording_id": "full_dialogue",
+      "start_seconds": 50.862475,
+      "end_seconds": 65.698916,
+      "script_text": "Yes, that's right. Until now, it’s been 19 euros and 90 cents. I was starting to think I changed something in the app by mistake. But all I did was check how much data I have left.",
+      "source_transcript": "Yes, that's right. Until now, it’s been 19 euros and 90 cents. I was starting to think I changed something in the app by mistake. But all I did was check how much data I have left.",
+      "reference_translation": "Ja, genau. Bisher waren es neunzehn Euro neunzig. Ich dachte schon, ich hätte aus Versehen in der App irgendetwas umgestellt. Aber eigentlich habe ich da nur nach meinem Datenvolumen geschaut.",
+      "critical_information": [
+        {
+          "id": "t05_previous_price",
+          "meaning": "Bisheriger Monatspreis",
+          "expected_value": "19.90 EUR",
+          "accepted_target_variants": [
+            "19,90 Euro",
+            "neunzehn Euro neunzig"
+          ]
+        },
+        {
+          "id": "t05_no_change",
+          "meaning": "Kundin hat in App nur Datenvolumen geprüft; Tarif nicht bewusst geändert"
+        }
+      ],
+      "terminology": [
+        {
+          "source_term": "data",
+          "accepted_translations": [
+            "Datenvolumen",
+            "mobile Daten"
+          ]
+        },
+        {
+          "source_term": "app",
+          "accepted_translations": [
+            "App"
+          ]
+        }
+      ]
+    },
+    {
+      "turn_id": "t06",
+      "speaker": "agent",
+      "source_language": "de",
+      "target_language": "en",
+      "audio_file": "audio/d1.t6.agent.wav",
+      "original_recording_id": "full_dialogue",
+      "start_seconds": 65.698916,
+      "end_seconds": 83.45147,
+      "script_text": "Ein Tarifwechsel ist hier nicht eingetragen. Ihr Vertrag läuft seit dem ersten November zweitausendfünfundzwanzig. Für die ersten zwölf Monate gab es fünf Euro Rabatt. Der ist am einunddreißigsten Oktober zweitausendsechsundzwanzig ausgelaufen. Deshalb steht jetzt der reguläre Preis auf der Rechnung.",
+      "source_transcript": "Ein Tarifwechsel ist hier nicht eingetragen. Ihr Vertrag läuft seit dem ersten November zweitausendfünfundzwanzig. Für die ersten zwölf Monate gab es fünf Euro Rabatt. Der ist am einunddreißigsten Oktober zweitausendsechsundzwanzig ausgelaufen. Deshalb steht jetzt der reguläre Preis auf der Rechnung.",
+      "reference_translation": "There's no record of any change to your plan. Your contract has been active since November 1st, 2025. You received a five-euro discount for the first twelve months. That discount expired on October 31st, 2026. That's why your bill now shows the regular price.",
+      "critical_information": [
+        {
+          "id": "t06_no_plan_change",
+          "meaning": "Kein Tarifwechsel eingetragen"
+        },
+        {
+          "id": "t06_contract_start",
+          "meaning": "Vertragsbeginn",
+          "expected_value": "2025-11-01",
+          "accepted_target_variants": [
+            "November 1st, 2025",
+            "1 November 2025"
+          ]
+        },
+        {
+          "id": "t06_discount_duration",
+          "meaning": "Rabatt für erste zwölf Monate",
+          "expected_value": "12 months",
+          "accepted_target_variants": [
+            "twelve months"
+          ]
+        },
+        {
+          "id": "t06_discount_amount",
+          "meaning": "Monatlicher Rabatt",
+          "expected_value": "5.00 EUR",
+          "accepted_target_variants": [
+            "five euros",
+            "€5"
+          ]
+        },
+        {
+          "id": "t06_discount_end",
+          "meaning": "Rabattende",
+          "expected_value": "2026-10-31",
+          "accepted_target_variants": [
+            "October 31st, 2026",
+            "31 October 2026"
+          ]
+        }
+      ],
+      "terminology": [
+        {
+          "source_term": "Tarifwechsel",
+          "accepted_translations": [
+            "plan change",
+            "change of plan"
+          ]
+        },
+        {
+          "source_term": "Rabatt",
+          "accepted_translations": [
+            "discount"
+          ]
+        },
+        {
+          "source_term": "regulärer Preis",
+          "accepted_translations": [
+            "regular price"
+          ]
+        }
+      ]
+    },
+    {
+      "turn_id": "t07",
+      "speaker": "client",
+      "source_language": "en",
+      "target_language": "de",
+      "audio_file": "audio/d1.t7.client.wav",
+      "original_recording_id": "full_dialogue",
+      "start_seconds": 83.150764,
+      "end_seconds": 95.633011,
+      "script_text": "Oh, so the discount was only for one year. I'd forgotten about that. But I still get 20 gigabytes, right? And my contract term doesn't start all over now, does it?",
+      "source_transcript": "Oh, so the discount was only for one year. I'd forgotten about that. But I still get 20 gigabytes, right? And my contract term doesn't start all over now, does it?",
+      "reference_translation": "Ach, das war nur für ein Jahr. Das hatte ich nicht mehr im Kopf. Die zwanzig Gigabyte habe ich aber weiterhin? Und die Laufzeit fängt jetzt nicht wieder von vorne an?",
+      "critical_information": [
+        {
+          "id": "t07_discount_term",
+          "meaning": "Rabatt nur für ein Jahr",
+          "expected_value": "1 year",
+          "accepted_target_variants": [
+            "ein Jahr",
+            "zwölf Monate"
+          ]
+        },
+        {
+          "id": "t07_data",
+          "meaning": "Nachfrage zum weiterhin vorhandenen Datenvolumen",
+          "expected_value": "20 GB",
+          "accepted_target_variants": [
+            "20 GB",
+            "zwanzig Gigabyte"
+          ]
+        },
+        {
+          "id": "t07_contract_term",
+          "meaning": "Nachfrage, ob Vertragslaufzeit nicht neu beginnt"
+        }
+      ],
+      "terminology": [
+        {
+          "source_term": "discount",
+          "accepted_translations": [
+            "Rabatt"
+          ]
+        },
+        {
+          "source_term": "contract term",
+          "accepted_translations": [
+            "Vertragslaufzeit",
+            "Laufzeit"
+          ]
+        }
+      ]
+    },
+    {
+      "turn_id": "t08",
+      "speaker": "agent",
+      "source_language": "de",
+      "target_language": "en",
+      "audio_file": "audio/d1.t8.agent.wav",
+      "original_recording_id": "full_dialogue",
+      "start_seconds": 95.258525,
+      "end_seconds": 105.170247,
+      "script_text": "Die zwanzig Gigabyte bleiben, und die Laufzeit beginnt nicht neu. Geändert hat sich nur der Preis durch das Rabattende. Ich kann Ihnen die Übersicht dazu noch einmal schicken.",
+      "source_transcript": "Die zwanzig Gigabyte bleiben, und die Laufzeit beginnt nicht neu. Geändert hat sich nur der Preis durch das Rabattende. Ich kann Ihnen die Übersicht dazu noch einmal schicken.",
+      "reference_translation": "You still have your 20 gigabytes, and your contract term isn't starting over. The only thing that's changed is the price because the discount has ended. I can send you the details again if you'd like.",
+      "critical_information": [
+        {
+          "id": "t08_data",
+          "meaning": "Datenvolumen bleibt unverändert",
+          "expected_value": "20 GB",
+          "accepted_target_variants": [
+            "20 GB",
+            "20 gigabytes"
+          ]
+        },
+        {
+          "id": "t08_no_restart",
+          "meaning": "Vertragslaufzeit beginnt nicht erneut"
+        },
+        {
+          "id": "t08_price_only",
+          "meaning": "Nur Preis ändert sich infolge Rabattende"
+        }
+      ],
+      "terminology": [
+        {
+          "source_term": "Datenvolumen",
+          "accepted_translations": [
+            "data allowance",
+            "data"
+          ]
+        },
+        {
+          "source_term": "Laufzeit",
+          "accepted_translations": [
+            "contract term"
+          ]
+        },
+        {
+          "source_term": "Rabattende",
+          "accepted_translations": [
+            "end of the discount",
+            "discount expiry"
+          ]
+        }
+      ]
+    },
+    {
+      "turn_id": "t09",
+      "speaker": "client",
+      "source_language": "en",
+      "target_language": "de",
+      "audio_file": "audio/d1.t9.client.wav",
+      "original_recording_id": "full_dialogue",
+      "start_seconds": 104.775791,
+      "end_seconds": 118.151156,
+      "script_text": "Yes, by email please. Then I can take my time and read through it. For now, I don’t want to change anything or cancel my contract. I just wanted to understand my bill.",
+      "source_transcript": "Yes, by email please. Then I can take my time and read through it. For now, I don’t want to change anything or cancel my contract. I just wanted to understand my bill.",
+      "reference_translation": "Ja, bitte per E-Mail. Dann lese ich mir das in Ruhe durch. Heute möchte ich erst einmal nichts ändern und auch nicht kündigen. Mir ging es nur darum, die Rechnung zu verstehen.",
+      "critical_information": [
+        {
+          "id": "t09_email",
+          "meaning": "Übersicht per E-Mail gewünscht"
+        },
+        {
+          "id": "t09_no_change",
+          "meaning": "Kundin möchte heute nichts ändern"
+        },
+        {
+          "id": "t09_no_cancellation",
+          "meaning": "Kundin möchte heute nicht kündigen"
+        }
+      ],
+      "terminology": [
+        {
+          "source_term": "cancel my contract",
+          "accepted_translations": [
+            "meinen Vertrag kündigen"
+          ]
+        },
+        {
+          "source_term": "change anything",
+          "accepted_translations": [
+            "etwas ändern"
+          ]
+        },
+        {
+          "source_term": "email",
+          "accepted_translations": [
+            "E-Mail"
+          ]
+        }
+      ]
+    },
+    {
+      "turn_id": "t10",
+      "speaker": "agent",
+      "source_language": "de",
+      "target_language": "en",
+      "audio_file": "audio/d1.t10.agent.wav",
+      "original_recording_id": "full_dialogue",
+      "start_seconds": 117.564337,
+      "end_seconds": 128.3075,
+      "script_text": "In Ordnung. Ich schicke die Übersicht an die hinterlegte E-Mail-Adresse. Ich nehme keine Tarifänderung und keine Kündigung auf. Vielen Dank für Ihren Anruf, Frau Neumann. Auf Wiederhören.",
+      "source_transcript": "In Ordnung. Ich schicke die Übersicht an die hinterlegte E-Mail-Adresse. Ich nehme keine Tarifänderung und keine Kündigung auf. Vielen Dank für Ihren Anruf, Frau Neumann. Auf Wiederhören.",
+      "reference_translation": "Of course. I'll send the details to the email address we have on file. I won't make any changes to your plan or submit a cancellation request. Thank you for calling, Ms. Neumann. Goodbye.",
+      "critical_information": [
+        {
+          "id": "t10_email",
+          "meaning": "Übersicht an hinterlegte E-Mail-Adresse senden"
+        },
+        {
+          "id": "t10_no_change",
+          "meaning": "Keine Tarifänderung aufnehmen"
+        },
+        {
+          "id": "t10_no_cancellation",
+          "meaning": "Keine Kündigung aufnehmen"
+        },
+        {
+          "id": "t10_name",
+          "meaning": "Anrede Frau Neumann",
+          "expected_value": "Laura Neumann",
+          "accepted_target_variants": [
+            "Ms. Neumann"
+          ]
+        }
+      ],
+      "terminology": [
+        {
+          "source_term": "hinterlegte E-Mail-Adresse",
+          "accepted_translations": [
+            "email address on file",
+            "registered email address"
+          ]
+        },
+        {
+          "source_term": "Kündigung",
+          "accepted_translations": [
+            "cancellation"
+          ]
+        },
+        {
+          "source_term": "Tarifänderung",
+          "accepted_translations": [
+            "plan change"
+          ]
+        }
+      ]
+    }
+  ]
+}
