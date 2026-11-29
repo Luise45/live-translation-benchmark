@@ -1,4 +1,145 @@
-<section>
-  <h1>Dashboard</h1>
-  <p>Übersicht der Live Translation Benchmarks.</p>
+<section class="dashboard-page">
+  <header class="dashboard-introduction">
+    <h1>Dashboard</h1>
+
+    <a class="new-benchmark-link" routerLink="/runs">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 5v14M5 12h14"></path>
+      </svg>
+      Neuen Benchmark konfigurieren
+    </a>
+  </header>
+
+  <section class="recent-runs-card" aria-labelledby="recent-runs-heading">
+    <div class="recent-runs-heading">
+      <h2 id="recent-runs-heading">Letzte Runs</h2>
+
+      <a routerLink="/run-history" class="history-link">
+        Run-Historie anzeigen
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 12h16m-6-6 6 6-6 6"></path>
+        </svg>
+      </a>
+    </div>
+
+    <div class="recent-runs-table-wrapper">
+      <table class="recent-runs-table">
+        <thead>
+          <tr>
+            <th scope="col">Run</th>
+            <th scope="col">Datum</th>
+            <th scope="col">Status</th>
+            <th scope="col">Testsets</th>
+            <th scope="col">Sprachen</th>
+            <th scope="col">Candidates</th>
+            <th scope="col">Aktion</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          <tr *ngFor="let benchmarkRun of recentBenchmarkRuns">
+            <td class="run-number">{{ formatRunNumber(benchmarkRun.id) }}</td>
+            <td class="run-date">{{ benchmarkRun.finishedAtLabel }}</td>
+
+            <td>
+              <span
+                class="run-status"
+                [class.run-status-completed]="benchmarkRun.status === 'completed'"
+                [class.run-status-failed]="benchmarkRun.status === 'failed'"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9"></circle>
+                  <path *ngIf="benchmarkRun.status === 'completed'" d="m8 12 3 3 5-6"></path>
+                  <path *ngIf="benchmarkRun.status === 'failed'" d="m9 9 6 6m0-6-6 6"></path>
+                </svg>
+
+                {{ getStatusLabel(benchmarkRun.status) }}
+              </span>
+            </td>
+
+            <td>
+              <ng-container
+                [ngTemplateOutlet]="itemsWithTooltip"
+                [ngTemplateOutletContext]="{
+                  items: benchmarkRun.testsets,
+                  visibleItemCount: 1,
+                  showChips: false,
+                  additionalItemsLabel: 'Weitere Testsets',
+                }"
+              ></ng-container>
+            </td>
+
+            <td>
+              <ng-container
+                [ngTemplateOutlet]="itemsWithTooltip"
+                [ngTemplateOutletContext]="{
+                  items: benchmarkRun.languages,
+                  visibleItemCount: 2,
+                  showChips: true,
+                  additionalItemsLabel: 'Weitere Sprachen',
+                }"
+              ></ng-container>
+            </td>
+
+            <td class="candidates-cell">
+              <ng-container
+                [ngTemplateOutlet]="itemsWithTooltip"
+                [ngTemplateOutletContext]="{
+                  items: getCandidateNames(benchmarkRun),
+                  visibleItemCount: 2,
+                  showChips: true,
+                  additionalItemsLabel: 'Weitere Candidates',
+                }"
+              ></ng-container>
+            </td>
+
+            <td>
+              <a
+                class="run-details-link"
+                routerLink="/run-history"
+                [queryParams]="{ runId: benchmarkRun.id }"
+                [attr.aria-label]="'Details für Run ' + formatRunNumber(benchmarkRun.id)"
+              >
+                Details
+              </a>
+            </td>
+          </tr>
+
+          <tr *ngIf="recentBenchmarkRuns.length === 0">
+            <td colspan="7" class="empty-runs-message">Keine beendeten Runs vorhanden.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!--  testsets, sprachen, candidates -->
+  <ng-template
+    #itemsWithTooltip
+    let-items="items"
+    let-visibleItemCount="visibleItemCount"
+    let-showChips="showChips"
+    let-additionalItemsLabel="additionalItemsLabel"
+  >
+    <div class="table-items">
+      <span *ngFor="let item of items.slice(0, visibleItemCount)" [class.table-chip]="showChips">
+        {{ item }}
+      </span>
+
+      <span
+        *ngIf="items.length > visibleItemCount"
+        class="additional-items"
+        tabindex="0"
+        [attr.aria-label]="additionalItemsLabel + ': ' + items.slice(visibleItemCount).join(', ')"
+      >
+        +{{ items.length - visibleItemCount }} weitere
+
+        <span class="additional-items-tooltip">
+          <span *ngFor="let additionalItem of items.slice(visibleItemCount)">
+            {{ additionalItem }}
+          </span>
+        </span>
+      </span>
+    </div>
+  </ng-template>
 </section>
