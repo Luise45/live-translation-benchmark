@@ -21,20 +21,18 @@ import json
 import os
 import threading
 import time
-from tracemalloc import start
 import wave
 from pathlib import Path
-from concurrent.futures import ThreadPoolExecutor
 
 import websocket
 from dotenv import load_dotenv
-import numpy as np
 
 
 # Verbindung herstellen und Audio zerlegen. Audiomesswerte pro Sekunde unf Messwerte pro Nachricht. Wss für WebSocket Secure Verbindung. 
 URL = "wss://api.openai.com/v1/realtime/translations?model=gpt-realtime-translate"
 SAMPLE_RATE = 24000
 CHUNK_FRAMES = 4800  
+BYTES_PER_SAMPLE = 2  # PCM16
 
 # receive wartet auf die Nachricht vom Server. Event ist was gerade passiert z.B session created oder error mit exception. 
 def receive(ws):
@@ -88,11 +86,6 @@ def translate(audio_path: Path, output_path: Path, target_language: str = "en"):
     stop = threading.Event()
     sender_errors, transcript, source_transcript, audio_chunks = [], [], [], []
     sender = None
-
-      # Gesammelt werden: übersetzter Text, erkannter Originaltext, übersetztes Audio.
-    transcript = []
-    source_transcript = []
-    audio_chunks = []
 
     #Verbindung wird geöffnet
     ws = websocket.create_connection(
@@ -155,11 +148,12 @@ def translate(audio_path: Path, output_path: Path, target_language: str = "en"):
                     raise RuntimeError("Received unexpected audio format")
                 data = base64.b64decode(event["delta"], validate=True)
                 if data:
-                 audio_chunks.append(data)
-                 # Latenz messen, wann das erste Audio ankommt und wann das letzte Audio ankommt
-                if timing["first_output_audio"] is None:
-                 timing["first_output_audio"] = received_at
-                 timing["last_output_audio"] = received_at
+                    audio_chunks.append(data)
+                    # Track the arrival of the first and last non-empty audio chunks.
+                    if timing["first_output_audio"] is None:
+                        timing["first_output_audio"] = received_at
+
+                    timing["last_output_audio"] = received_at   
                
             elif event["type"] == "session.input_transcript.delta":
                 source_transcript.append(event["delta"])
