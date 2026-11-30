@@ -5,12 +5,12 @@ from collections.abc import Callable
 from queue import Queue
 from threading import Event, Thread
 
-from backend.app.core.interfaces import (
+from app.core.interfaces import (
     StreamingSTTProvider,
     TranslationProvider,
     TTSProvider,
 )
-from backend.app.core.models import (
+from app.core.models import (
     STTSegment,
     SynthesizedSegment,
     TranslatedSegment,
@@ -76,6 +76,9 @@ def run_streaming_cascade(
         if on_segment is not None:
             on_segment(segment)
 
+        # Translate stable segments immediately to reduce waiting. Deepgram's
+        # speech_final marks a detected pause; waiting preserves more utterance
+        # context but increases latency. Partial sentences are intentional.
         if (
             segment.is_final
             and segment.text.strip()

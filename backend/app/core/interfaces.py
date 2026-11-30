@@ -1,17 +1,48 @@
+
 """
 Einheitliche Schnittstellen für Benchmark-Kandidaten und Streaming-Provider.
 """
 
 from collections.abc import Callable
+from pathlib import Path
 from typing import Protocol
 
-from backend.app.core.models import StageResult, STTSegment
+from app.core.models import CandidateResult, StageResult, STTSegment
+
+
+# Schnittstelle für vollständige Benchmark-Kandidaten
+
+class Candidate(Protocol):
+    """Gemeinsame Schnittstelle für S2S- und Kaskaden-Kandidaten."""
+
+    name: str
+    provider: str
+    architecture: str
+
+    def translate(
+        self,
+        audio_path: Path,
+        source_language: str,
+        target_language: str,
+    ) -> CandidateResult:
+        """Verarbeitet eine Audiodatei in einer Übersetzungsrichtung.
+
+        Der Kandidat übernimmt providerspezifische Audioaufbereitung,
+        Sprachcodes und Integrationsaufrufe.
+
+        Das Ergebnis enthält übersetztes Audio als vollständige
+        WAV-Datei in bytes. Nicht verfügbare Transkripte und die
+        unbekannte Zeit bis zur ersten Audioausgabe werden mit
+        None angegeben.
+        """
+        ...
 
 
 # Bestehende Schnittstellen für dateibasierte Benchmarks
 
-
 class STTCandidate(Protocol):
+    """Schnittstelle für einen einzelnen STT-Schritt."""
+
     name: str
 
     def transcribe(self, wav_path: str) -> StageResult:
@@ -19,6 +50,8 @@ class STTCandidate(Protocol):
 
 
 class TranslationCandidate(Protocol):
+    """Schnittstelle für einen einzelnen Übersetzungsschritt."""
+
     name: str
 
     def translate(self, text: str) -> StageResult:
@@ -26,6 +59,8 @@ class TranslationCandidate(Protocol):
 
 
 class TTSCandidate(Protocol):
+    """Schnittstelle für einen einzelnen TTS-Schritt mit Dateiausgabe."""
+
     name: str
 
     def synthesize(
@@ -37,7 +72,6 @@ class TTSCandidate(Protocol):
 
 
 # Schnittstellen für die Streaming-Kaskade
-
 
 class StreamingSTTProvider(Protocol):
     name: str

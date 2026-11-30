@@ -6,7 +6,7 @@ from urllib.error import HTTPError
 
 import pytest
 
-from backend.app.integrations import i_elevenlabs
+from app.integrations import i_elevenlabs
 
 
 @pytest.fixture

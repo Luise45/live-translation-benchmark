@@ -20,11 +20,11 @@ from urllib.parse import urlencode
 
 import websocket
 
-from backend.app.core.models import STTSegment
-from backend.app.core.models import SynthesizedSegment
-from backend.app.benchmark.streaming_cascade import run_streaming_cascade
-from backend.app.integrations.i_deepl import DeepLTranslationProvider
-from backend.app.integrations.i_elevenlabs import ElevenLabsTTSProvider
+from app.core.models import STTSegment
+from app.core.models import SynthesizedSegment
+from app.benchmark.streaming_cascade import run_streaming_cascade
+from app.integrations.i_deepl import DeepLTranslationProvider
+from app.integrations.i_elevenlabs import ElevenLabsTTSProvider
 
 
 DEEPGRAM_URL = "wss://api.deepgram.com/v1/listen"
@@ -356,17 +356,20 @@ def transcribe_streaming(
 
         print(f"[AUDIO] Segment {segment_id}: {audio_file}")
 
-    translated_segments = run_streaming_cascade(
-        str(path),
-        stt_provider=stt_provider,
-        translation_provider=translation_provider,
-        source_lang="DE",
-        target_lang=target_lang,
-        tts_provider=tts_provider,
-        on_audio=save_audio if enable_tts else None,
-        on_segment=received_segments.append,
-        started_at=started_at,
-    )
+    try:
+        translated_segments = run_streaming_cascade(
+            str(path),
+            stt_provider=stt_provider,
+            translation_provider=translation_provider,
+            source_lang="DE",
+            target_lang=target_lang,
+            tts_provider=tts_provider,
+            on_audio=save_audio if enable_tts else None,
+            on_segment=received_segments.append,
+            started_at=started_at,
+        )
+    finally:
+        translation_provider.close()
 
     final_segments = [
         segment

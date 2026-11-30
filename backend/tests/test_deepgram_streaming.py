@@ -4,7 +4,7 @@ import queue
 import time
 import wave
 
-from backend.app.integrations import i_deepgram_streaming, i_deepl
+from app.integrations import i_deepgram_streaming, i_deepl
 
 def test_nur_finalisierte_abschnitte_uebersetzen(
     monkeypatch, tmp_path
@@ -35,6 +35,7 @@ def test_nur_finalisierte_abschnitte_uebersetzen(
         {
             "type": "Results",
             "is_final": True,
+            "speech_final": False,
             "channel": {
                 "alternatives": [
                     {"transcript": "Guten Tag"}
@@ -77,6 +78,9 @@ def test_nur_finalisierte_abschnitte_uebersetzen(
         def __init__(self, api_key, **kwargs):
             assert api_key == "test-key"
 
+        def close(self):
+            pass
+
         def translate_text(self, text, *, source_lang, target_lang):
             assert source_lang == "DE"
             assert target_lang == "EN-US"
@@ -105,6 +109,7 @@ def test_nur_finalisierte_abschnitte_uebersetzen(
     assert len(result["interim_results"]) == 1
     assert len(result["final_results"]) == 1
     assert translated_texts == ["Guten Tag"]
+    assert result["final_results"][0]["speech_final"] is False
 
     assert result["transcript"] == "Guten Tag"
     assert result["provider"] == "deepgram"
@@ -319,7 +324,7 @@ def test_streaming_speichert_audio_vor_ende_der_eingabe(
     from pathlib import Path
     from threading import Event
 
-    from backend.app.integrations import i_elevenlabs
+    from app.integrations import i_elevenlabs
 
     monkeypatch.setenv("DEEPGRAM_API_KEY", "test-key")
     monkeypatch.setenv("DEEPL_API_KEY", "test-key")
@@ -416,6 +421,9 @@ def test_streaming_speichert_audio_vor_ende_der_eingabe(
         def __init__(self, api_key, **kwargs):
             assert api_key == "test-key"
 
+        def close(self):
+            pass
+
         def translate_text(self, text, *, source_lang, target_lang):
             assert source_lang == "DE"
             assert target_lang == "EN-US"
@@ -511,3 +519,21 @@ def test_streaming_speichert_audio_vor_ende_der_eingabe(
         output_path.read_text(encoding="utf-8")
     )
     assert saved_result == result
+
+def test_wrapper_closes_translation_provider_on_failure(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    audio = tmp_path / "input.wav"
+    audio.write_bytes(b"unused by simulated cascade")
+    closed = []
+    provider = SimpleNamespace(close=lambda: closed.append(True))
+    monkeypatch.setattr(i_deepgram_streaming, "DeepLTranslationProvider", lambda: provider)
+
+    def fail(*args, **kwargs):
+        assert kwargs["translation_provider"] is provider
+        raise RuntimeError("simulated cascade failure")
+
+    monkeypatch.setattr(i_deepgram_streaming, "run_streaming_cascade", fail)
+    with pytest.raises(RuntimeError, match="simulated cascade failure"):
+        i_deepgram_streaming.transcribe_streaming(str(audio))
+    assert closed == [True]
