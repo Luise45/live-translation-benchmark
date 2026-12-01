@@ -106,3 +106,35 @@ class FakeWebSocket:
 
     def sent_of(self, event_type):
         return [m for m in self.sent if m["type"] == event_type]
+
+@pytest.fixture(autouse=True)
+def _env(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setattr(i_openai, "CHUNK_FRAMES", TEST_CHUNK_FRAMES)
+
+
+@pytest.fixture
+def install_ws(monkeypatch):
+    """Ersetzt websocket.create_connection durch eine Fake-Instanz."""
+    def _install(fake=None, raises=None):
+        calls = []
+
+        def create_connection(url, **kwargs):
+            calls.append((url, kwargs))
+            if raises is not None:
+                raise raises
+            return fake
+
+        monkeypatch.setattr(i_openai.websocket, "create_connection", create_connection)
+        return calls
+    return _install
+
+
+@pytest.fixture
+def wav_in(tmp_path):
+    return make_wav(tmp_path / "in.wav", make_pcm(1200))  # 3 Chunks: 480/480/240
+
+
+@pytest.fixture
+def wav_out(tmp_path):
+    return tmp_path / "out.wav"
