@@ -188,3 +188,31 @@ class TestConnectionAndAuth:
         with pytest.raises(RuntimeError, match="OpenAI: Incorrect API key provided"):
             i_openai.translate(wav_in, wav_out)
         assert fake.closed
+
+# input validation tests
+class TestInputValidation:
+    def test_same_input_and_output_path(self, install_ws, wav_in):
+        calls = install_ws(FakeWebSocket())
+        with pytest.raises(ValueError, match="must be different"):
+            i_openai.translate(wav_in, wav_in)
+        assert calls == []
+
+    @pytest.mark.parametrize("rate,channels", [(16000, 1), (48000, 1), (24000, 2)])
+    def test_wrong_audio_format(self, tmp_path, install_ws, wav_out, rate, channels):
+        bad = make_wav(tmp_path / "bad.wav", make_pcm(480 * channels), rate, channels)
+        calls = install_ws(FakeWebSocket())
+        with pytest.raises(ValueError, match="24 kHz, mono, PCM16"):
+            i_openai.translate(bad, wav_out)
+        assert calls == []
+
+    def test_empty_recording(self, tmp_path, install_ws, wav_out):
+        empty = make_wav(tmp_path / "empty.wav", b"")
+        calls = install_ws(FakeWebSocket())
+        with pytest.raises(ValueError, match="empty"):
+            i_openai.translate(empty, wav_out)
+        assert calls == []
+
+    def test_missing_input_file(self, tmp_path, install_ws, wav_out):
+        install_ws(FakeWebSocket())
+        with pytest.raises(FileNotFoundError):
+            i_openai.translate(tmp_path / "nope.wav", wav_out)
