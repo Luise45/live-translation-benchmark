@@ -1,19 +1,18 @@
 
-"""
-Einheitliche Schnittstellen für Benchmark-Kandidaten und Streaming-Provider.
-"""
+"""Shared interfaces for benchmark candidates and streaming providers."""
 
 from collections.abc import Callable
 from pathlib import Path
+from threading import Event
 from typing import Protocol
 
 from app.core.models import CandidateResult, StageResult, STTSegment
 
 
-# Schnittstelle für vollständige Benchmark-Kandidaten
+# Interface for complete benchmark candidates
 
 class Candidate(Protocol):
-    """Gemeinsame Schnittstelle für S2S- und Kaskaden-Kandidaten."""
+    """Shared interface for S2S and cascade candidates."""
 
     name: str
     provider: str
@@ -25,23 +24,19 @@ class Candidate(Protocol):
         source_language: str,
         target_language: str,
     ) -> CandidateResult:
-        """Verarbeitet eine Audiodatei in einer Übersetzungsrichtung.
+        """Process one audio file in one translation direction.
 
-        Der Kandidat übernimmt providerspezifische Audioaufbereitung,
-        Sprachcodes und Integrationsaufrufe.
-
-        Das Ergebnis enthält übersetztes Audio als vollständige
-        WAV-Datei in bytes. Nicht verfügbare Transkripte und die
-        unbekannte Zeit bis zur ersten Audioausgabe werden mit
-        None angegeben.
+        The candidate owns audio preparation, language mapping and API calls.
+        Return complete WAV bytes, or None for text-only output. The runner persists audio separately.
+        Unavailable transcripts and first-audio latency may be None.
         """
         ...
 
 
-# Bestehende Schnittstellen für dateibasierte Benchmarks
+# Existing file-based benchmark interfaces
 
 class STTCandidate(Protocol):
-    """Schnittstelle für einen einzelnen STT-Schritt."""
+    """Interface for one file-based STT stage."""
 
     name: str
 
@@ -50,7 +45,7 @@ class STTCandidate(Protocol):
 
 
 class TranslationCandidate(Protocol):
-    """Schnittstelle für einen einzelnen Übersetzungsschritt."""
+    """Interface for one translation stage."""
 
     name: str
 
@@ -59,7 +54,7 @@ class TranslationCandidate(Protocol):
 
 
 class TTSCandidate(Protocol):
-    """Schnittstelle für einen einzelnen TTS-Schritt mit Dateiausgabe."""
+    """Interface for one TTS stage with file output."""
 
     name: str
 
@@ -71,28 +66,27 @@ class TTSCandidate(Protocol):
         ...
 
 
-# Schnittstellen für die Streaming-Kaskade
+# Streaming cascade interfaces
 
 class StreamingSTTProvider(Protocol):
     name: str
 
     def stream(
         self,
-        audio_path: str,
+        audio_path: Path,
         on_segment: Callable[[STTSegment], None],
         *,
         started_at: float,
+        source_language: str,
+        cancel_event: Event,
     ) -> None:
-        """Liefert STT-Segmente in Empfangsreihenfolge.
+        """Deliver STT segments sequentially in reception order.
 
-        started_at ist der gemeinsame time.perf_counter()-Startwert.
-        received_at_seconds wird relativ zu diesem Wert gemessen.
-
-        on_segment wird für jedes Segment nacheinander aufgerufen.
-        Finale Segmente besitzen innerhalb des Streams eindeutige IDs.
-
-        Nach Rückkehr werden keine weiteren Segmente geliefert.
-        Fehler werden als Exceptions weitergegeben.
+        Use source_language for this stream and stop promptly when cancel_event is set.
+        started_at is the common time.perf_counter() origin;
+        received_at_seconds is relative to that origin.
+        Final segments have unique IDs within this stream. No callbacks may
+        occur after return. Propagate failures as exceptions.
         """
         ...
 
@@ -104,10 +98,10 @@ class TranslationProvider(Protocol):
         self,
         text: str,
         *,
-        source_lang: str,
-        target_lang: str,
+        source_language: str,
+        target_language: str,
     ) -> str:
-        """Übersetzt einen Text; Fehler werden als Exceptions gemeldet."""
+        """Translate text; report failures as exceptions."""
         ...
 
 
@@ -115,10 +109,10 @@ class TTSProvider(Protocol):
     name: str
 
     def synthesize(self, text: str) -> bytes:
-        """Erzeugt Audiodaten; Fehler werden als Exceptions gemeldet."""
+        """Generate audio; report failures as exceptions."""
         ...
 
     @property
     def audio_format(self) -> str:
-        """Format der zurückgegebenen Audiodaten, beispielsweise mp3."""
+        """Output audio format, for example mp3. Read-only implementations are allowed."""
         ...
