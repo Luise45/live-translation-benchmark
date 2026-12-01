@@ -138,3 +138,53 @@ def wav_in(tmp_path):
 @pytest.fixture
 def wav_out(tmp_path):
     return tmp_path / "out.wav"
+
+
+# connection and auth tests
+class TestConnectionAndAuth:
+    def test_connects_with_url_bearer_header_and_timeout(self, install_ws, wav_in, wav_out):
+        fake = FakeWebSocket()
+        calls = install_ws(fake)
+
+        i_openai.translate(wav_in, wav_out, "en")
+
+        assert len(calls) == 1
+        url, kwargs = calls[0]
+        assert url == "wss://api.openai.com/v1/realtime/translations?model=gpt-realtime-translate"
+        assert url.startswith("wss://")
+        assert kwargs["header"] == ["Authorization: Bearer sk-test"]
+        assert kwargs["timeout"] == 60
+
+    def test_missing_api_key_raises_before_connecting(self, monkeypatch, install_ws, wav_in, wav_out):
+        monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+        calls = install_ws(FakeWebSocket())
+
+        with pytest.raises(ValueError, match="OPENAI_API_KEY"):
+            i_openai.translate(wav_in, wav_out)
+        assert calls == []
+
+    def test_empty_api_key_is_treated_as_missing(self, monkeypatch, install_ws, wav_in, wav_out):
+        monkeypatch.setenv("OPENAI_API_KEY", "")
+        calls = install_ws(FakeWebSocket())
+
+        with pytest.raises(ValueError, match="OPENAI_API_KEY"):
+            i_openai.translate(wav_in, wav_out)
+        assert calls == []
+
+    def test_invalid_key_rejected_on_handshake(self, install_ws, wav_in, wav_out):
+        exc = websocket.WebSocketBadStatusException("Handshake status 401 Unauthorized", 401)
+        install_ws(raises=exc)
+
+        with pytest.raises(websocket.WebSocketBadStatusException) as info:
+            i_openai.translate(wav_in, wav_out)
+        assert info.value.status_code == 401
+
+    def test_invalid_key_error_event_from_server(self, install_ws, wav_in, wav_out):
+        fake = FakeWebSocket(after_update=[
+            {"type": "error", "error": {"code": "invalid_api_key",
+                                        "message": "Incorrect API key provided"}}])
+        install_ws(fake)
+
+        with pytest.raises(RuntimeError, match="OpenAI: Incorrect API key provided"):
+            i_openai.translate(wav_in, wav_out)
+        assert fake.closed
