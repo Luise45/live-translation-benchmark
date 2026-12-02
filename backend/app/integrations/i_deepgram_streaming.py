@@ -49,6 +49,7 @@ class DeepgramStreamMetadata:
     chunks_sent: int = 0
     audio_finished_at_seconds: float | None = None
     request_id: str | None = None
+    audio_started_at_seconds: float | None = None
 
 
 def normalize_language(language: str) -> str:
@@ -146,6 +147,7 @@ class DeepgramStreamingProvider:
                     )
                     frames_sent = 0
                     send_started = time.perf_counter()
+                    metadata.audio_started_at_seconds = send_started - started_at
 
                     while not stop.is_set() and not cancel_event.is_set():
                         raw_chunk = audio.readframes(frames_per_chunk)
@@ -298,14 +300,17 @@ def transcribe_streaming(
     *,
     source_lang: str = "DE",
     smart_format: bool = True,
+    warm_up: bool = False,
+    tts_timeout_seconds: float = 10.0,
 ) -> dict:
     """Compatibility entry point; orchestration lives in app.benchmark.
 
     New callers should import app.benchmark.streaming_deepgram_deepl instead.
     """
     from app.benchmark.streaming_deepgram_deepl import transcribe_streaming as run
-    return run(audio_path, output_path, target_lang,
-               source_lang=source_lang, smart_format=smart_format, enable_tts=enable_tts)
+    return run(audio_path, output_path, target_lang=target_lang,
+               source_lang=source_lang, smart_format=smart_format, enable_tts=enable_tts,
+               warm_up=warm_up, tts_timeout_seconds=tts_timeout_seconds)
 
 
 def main():
