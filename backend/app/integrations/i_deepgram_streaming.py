@@ -1,13 +1,10 @@
-"""
-Deepgram Nova-3 Streaming Speech-to-Text.
+"""Deepgram Nova-3 streaming STT.
 
-Überträgt eine WAV-Datei in zeitlich getakteten Audio-Chunks
-und empfängt vorläufige und finale Transkripte per WebSocket.
-"""
+Sends paced WAV chunks and receives interim/final transcripts over WebSocket."""
 
-import argparse
 import json
 import os
+import re
 import struct
 import threading
 import time
@@ -20,8 +17,6 @@ from urllib.parse import urlencode
 import websocket
 
 from app.core.models import STTSegment
-from app.benchmark.streaming_cascade import run_streaming_cascade
-from app.integrations.i_deepl import DeepLTranslationProvider
 
 
 DEEPGRAM_URL = "wss://api.deepgram.com/v1/listen"
@@ -30,7 +25,7 @@ RECEIVE_TIMEOUT = 20
 
 
 def to_mono(pcm_data: bytes, channels: int) -> bytes:
-    """Wandelt Stereo-PCM16 bei Bedarf in Mono-PCM16 um."""
+    """Convert stereo PCM16 to mono when needed."""
     if channels == 1:
         return pcm_data
 
@@ -46,7 +41,7 @@ def to_mono(pcm_data: bytes, channels: int) -> bytes:
 
 @dataclass
 class DeepgramStreamMetadata:
-    """Technische Angaben einer Deepgram-Streaming-Sitzung."""
+    """Metadata for one Deepgram streaming session."""
 
     original_channels: int
     sample_rate: int
@@ -56,26 +51,40 @@ class DeepgramStreamMetadata:
     request_id: str | None = None
 
 
+def normalize_language(language: str) -> str:
+    """Normalize language codes; the provider validates language support."""
+    code = language.strip().replace("_", "-").lower()
+    if not re.fullmatch(r"[a-z]{2,3}(?:-[a-z]{2})?", code):
+        raise ValueError("Expected a language code such as de, ru or en-US.")
+    return code
+
+
 class DeepgramStreamingProvider:
-    """Überträgt WAV-Audio und liefert Deepgram-STT-Segmente."""
+    """Stream WAV audio with an explicit language and cooperative cancellation."""
 
     name = "deepgram"
 
-    def __init__(self) -> None:
+    def __init__(self, *, smart_format: bool = True) -> None:
+        self.smart_format = smart_format
         self.metadata: DeepgramStreamMetadata | None = None
 
     def stream(
         self,
-        audio_path: str,
+        audio_path: Path,
         on_segment: Callable[[STTSegment], None],
         *,
         started_at: float,
+        source_language: str,
+        cancel_event: threading.Event,
     ) -> None:
         self.metadata = None
+        language = normalize_language(source_language)
+        if cancel_event.is_set():
+            return
 
         api_key = (os.getenv("DEEPGRAM_API_KEY") or "").strip()
         if not api_key:
-            raise RuntimeError("DEEPGRAM_API_KEY ist nicht gesetzt.")
+            raise RuntimeError('Missing environment variable: DEEPGRAM_API_KEY')
 
         path = Path(audio_path)
 
@@ -88,12 +97,12 @@ class DeepgramStreamingProvider:
 
         if compression != "NONE" or sample_width != 2:
             raise ValueError(
-                "Unterstützt wird nur unkomprimiertes PCM16-WAV."
+                'Only uncompressed PCM16 WAV is supported.'
             )
 
         if channels not in (1, 2):
             raise ValueError(
-                "Die WAV-Datei muss Mono oder Stereo sein."
+                'The WAV file must be mono or stereo.'
             )
 
         metadata = DeepgramStreamMetadata(
@@ -105,13 +114,14 @@ class DeepgramStreamingProvider:
 
         parameters = urlencode({
             "model": "nova-3",
-            "language": "de",
+            "language": language,
             "encoding": "linear16",
             "sample_rate": sample_rate,
             "channels": 1,
             "interim_results": "true",
             "endpointing": 300,
-            "smart_format": "true",
+            # Formatting affects WER/entity evaluation; keep references consistent.
+            "smart_format": str(self.smart_format).lower(),
         })
 
         ws = websocket.create_connection(
@@ -137,7 +147,7 @@ class DeepgramStreamingProvider:
                     frames_sent = 0
                     send_started = time.perf_counter()
 
-                    while not stop.is_set():
+                    while not stop.is_set() and not cancel_event.is_set():
                         raw_chunk = audio.readframes(frames_per_chunk)
 
                         if not raw_chunk:
@@ -154,13 +164,13 @@ class DeepgramStreamingProvider:
                             deadline - time.perf_counter(),
                         )
 
-                        if stop.wait(delay):
+                        if stop.wait(delay) or cancel_event.is_set():
                             return
 
                         ws.send_binary(to_mono(raw_chunk, channels))
                         metadata.chunks_sent += 1
 
-                if not stop.is_set():
+                if not stop.is_set() and not cancel_event.is_set():
                     metadata.audio_finished_at_seconds = (
                         time.perf_counter() - started_at
                     )
@@ -186,9 +196,11 @@ class DeepgramStreamingProvider:
             next_segment_id = 1
 
             while True:
+                if cancel_event.is_set():
+                    break
                 if sender_errors:
                     raise RuntimeError(
-                        "Audioübertragung fehlgeschlagen."
+                        'Audio transmission failed.'
                     ) from sender_errors[0]
 
                 if (
@@ -197,8 +209,7 @@ class DeepgramStreamingProvider:
                     > RECEIVE_TIMEOUT
                 ):
                     raise TimeoutError(
-                        "Deepgram hat die Streaming-Sitzung "
-                        "nicht rechtzeitig abgeschlossen."
+                        'Deepgram did not finish the streaming session in time.'
                     )
 
                 try:
@@ -209,17 +220,16 @@ class DeepgramStreamingProvider:
                     message = ""
 
                 if not message:
-                    # CloseStream kann bereits beantwortet werden,
-                    # bevor der Sender seinen Abschluss signalisiert.
+                    # CloseStream may be answered
+                    # before the sender signals completion.
                     if not sender_done.wait(timeout=1.0):
                         raise RuntimeError(
-                            "WebSocket wurde während der "
-                            "Audioübertragung geschlossen."
+                            'WebSocket closed during audio transmission.'
                         )
 
                     if sender_errors:
                         raise RuntimeError(
-                            "Audioübertragung fehlgeschlagen."
+                            'Audio transmission failed.'
                         ) from sender_errors[0]
 
                     break
@@ -232,8 +242,8 @@ class DeepgramStreamingProvider:
 
                 if event.get("type") == "Error":
                     raise RuntimeError(
-                        "Deepgram meldet einen Fehler: "
-                        + str(event.get("description", "Unbekannt"))
+                        'Deepgram reported an error: '
+                        + str(event.get("description", 'Unknown'))
                     )
 
                 if event.get("type") != "Results":
@@ -284,174 +294,23 @@ def transcribe_streaming(
     audio_path: str,
     output_path: str = "results/streaming/deepgram_stt.json",
     target_lang: str = "EN-US",
+    *,
+    source_lang: str = "DE",
+    smart_format: bool = True,
 ) -> dict:
-    """Startet die Deepgram–DeepL-Kaskade und speichert das Ergebnis."""
+    """Compatibility entry point; orchestration lives in app.benchmark.
 
-    path = Path(audio_path)
-    if not path.is_file():
-        raise FileNotFoundError(f"Audiodatei fehlt: {path}")
+    New callers should import app.benchmark.streaming_deepgram_deepl instead.
+    """
+    from app.benchmark.streaming_deepgram_deepl import transcribe_streaming as run
+    return run(audio_path, output_path, target_lang,
+               source_lang=source_lang, smart_format=smart_format)
 
-    stt_provider = DeepgramStreamingProvider()
-    translation_provider = DeepLTranslationProvider()
-
-    received_segments: list[STTSegment] = []
-    started_at = time.perf_counter()
-
-    try:
-        translated_segments = run_streaming_cascade(
-            str(path),
-            stt_provider=stt_provider,
-            translation_provider=translation_provider,
-            source_lang="DE",
-            target_lang=target_lang,
-            on_segment=received_segments.append,
-            started_at=started_at,
-        )
-    finally:
-        translation_provider.close()
-
-    final_segments = [
-        segment
-        for segment in received_segments
-        if segment.is_final
-    ]
-
-    if not final_segments:
-        raise RuntimeError(
-            "Keine finalen Transkriptionsergebnisse erhalten."
-        )
-
-    metadata = stt_provider.metadata
-    if metadata is None:
-        raise RuntimeError(
-            "Deepgram hat keine Sitzungsmetadaten bereitgestellt."
-        )
-
-    # Das bisherige JSON-Format bleibt für bestehende Aufrufer erhalten.
-    interim_results = [
-        {
-            "text": segment.text,
-            "received_at_seconds": round(
-                segment.received_at_seconds, 3
-            ),
-        }
-        for segment in received_segments
-        if not segment.is_final
-    ]
-
-    final_results = [
-        {
-            "segment_id": segment.segment_id,
-            "text": segment.text,
-            "start": segment.start_seconds,
-            "duration": segment.duration_seconds,
-            "speech_final": segment.speech_final,
-            "received_at_seconds": round(
-                segment.received_at_seconds, 3
-            ),
-        }
-        for segment in final_segments
-    ]
-
-    translation_results = [
-        {
-            "segment_id": segment.source.segment_id,
-            "original_text": segment.source.text,
-            "translated_text": segment.text,
-            "translation_seconds": round(
-                segment.translation_seconds, 3
-            ),
-            "completed_at_seconds": round(
-                segment.completed_at_seconds, 3
-            ),
-        }
-        for segment in translated_segments
-    ]
-
-    transcript = " ".join(
-        segment.text for segment in final_segments
-    )
-
-    audio_finished_at = metadata.audio_finished_at_seconds
-
-    result = {
-        "input_audio": str(path),
-        "provider": stt_provider.name,
-        "model": "nova-3",
-        "language": "de",
-        "original_channels": metadata.original_channels,
-        "stream_channels": 1,
-        "sample_rate": metadata.sample_rate,
-        "audio_duration_seconds": round(
-            metadata.audio_duration_seconds, 3
-        ),
-        "audio_finished_at_seconds": (
-            round(audio_finished_at, 3)
-            if audio_finished_at is not None
-            else None
-        ),
-        "chunk_ms": CHUNK_MS,
-        "chunks_sent": metadata.chunks_sent,
-        "interim_results": interim_results,
-        "final_results": final_results,
-        "transcript": transcript,
-        "translation_provider": translation_provider.name,
-        "target_language": target_lang,
-        "translation_results": translation_results,
-        "translated_segments": len(translation_results),
-        "total_elapsed_seconds": round(
-            time.perf_counter() - started_at, 3
-        ),
-        "request_id": metadata.request_id,
-    }
-
-    target = Path(output_path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(
-        json.dumps(result, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
-
-    print("\n=== STREAMING-ERGEBNIS ===")
-    print("Transkript:", transcript)
-    print("Audio-Dauer:", result["audio_duration_seconds"], "s")
-    print("Gesamtdauer:", result["total_elapsed_seconds"], "s")
-    print("JSON:", target)
-
-    return result
 
 def main():
-    parser = argparse.ArgumentParser(
-        description="Deepgram Nova-3 Streaming-STT"
-    )
-    parser.add_argument("audio", help="Pfad zur WAV-Testdatei")
-    parser.add_argument(
-        "--output",
-        default="results/streaming/deepgram_stt.json",
-        help="Pfad zur Ergebnisdatei",
-    )
-    parser.add_argument(
-        "--target-lang",
-        default="EN-US",
-        help="DeepL-Zielsprache, z. B. EN-US, FR oder ES",
-    )
-    args = parser.parse_args()
-
-    try:
-        transcribe_streaming(
-            args.audio,
-            args.output,
-            target_lang=args.target_lang,
-        )
-    except (
-        OSError,
-        ValueError,
-        RuntimeError,
-        TimeoutError,
-        wave.Error,
-        websocket.WebSocketException,
-    ) as error:
-        parser.exit(1, f"Streaming fehlgeschlagen: {error}\n")
+    """Preserve the previous module CLI while moving orchestration."""
+    from app.benchmark.streaming_deepgram_deepl import main as run
+    run()
 
 
 if __name__ == "__main__":
