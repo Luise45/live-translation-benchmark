@@ -216,3 +216,262 @@ class TestInputValidation:
         install_ws(FakeWebSocket())
         with pytest.raises(FileNotFoundError):
             i_openai.translate(tmp_path / "nope.wav", wav_out)
+
+
+class TestRequest:
+    def test_session_update_contains_config(self, install_ws, wav_in, wav_out):
+        fake = FakeWebSocket()
+        install_ws(fake)
+
+        i_openai.translate(wav_in, wav_out, "de")
+
+        update = fake.sent_of("session.update")
+        assert len(update) == 1
+        audio_cfg = update[0]["session"]["audio"]
+        assert audio_cfg["input"]["transcription"]["model"] == "gpt-realtime-whisper"
+        assert audio_cfg["output"]["language"] == "de"
+
+    def test_default_target_language_is_english(self, install_ws, wav_in, wav_out):
+        fake = FakeWebSocket()
+        install_ws(fake)
+        i_openai.translate(wav_in, wav_out)
+        assert fake.sent_of("session.update")[0]["session"]["audio"]["output"]["language"] == "en"
+
+    def test_audio_is_sent_in_chunks_and_complete(self, install_ws, wav_in, wav_out):
+        fake = FakeWebSocket()
+        install_ws(fake)
+
+        i_openai.translate(wav_in, wav_out)
+
+        appends = fake.sent_of("session.input_audio_buffer.append")
+        chunks = [base64.b64decode(m["audio"]) for m in appends]
+        assert [len(c) for c in chunks] == [480 * 2, 480 * 2, 240 * 2]
+        assert b"".join(chunks) == make_pcm(1200)
+
+    def test_message_order_update_then_audio_then_close(self, install_ws, wav_in, wav_out):
+        fake = FakeWebSocket()
+        install_ws(fake)
+
+        i_openai.translate(wav_in, wav_out)
+
+        types = [m["type"] for m in fake.sent]
+        assert types[0] == "session.update"
+        assert types[-1] == "session.close"
+        assert set(types[1:-1]) == {"session.input_audio_buffer.append"}
+        assert types.count("session.close") == 1
+
+    def test_audio_is_paced_in_realtime(self, install_ws, tmp_path, wav_out, monkeypatch):
+        """3 Chunks à 20 ms dürfen nicht sofort, sondern müssen zeitlich gestreckt gesendet werden."""
+        pcm = make_pcm(TEST_CHUNK_FRAMES * 5)  
+        src = make_wav(tmp_path / "in.wav", pcm)
+        fake = FakeWebSocket()
+        install_ws(fake)
+
+        import time
+        t0 = time.perf_counter()
+        i_openai.translate(src, wav_out)
+        elapsed = time.perf_counter() - t0
+
+        assert elapsed >= 0.08  
+
+class TestResponseHandling:
+    def test_returns_transcripts_and_latency(self, install_ws, wav_in, wav_out):
+        install_ws(FakeWebSocket())
+
+        source, translation, latency = i_openai.translate(wav_in, wav_out)
+
+        assert source == "Hallo Welt"
+        assert translation == "Hello world"
+        assert set(latency) == {"first_audio_latency_ms", "completion_lag_ms",
+                                "input_duration_seconds"}
+        assert latency["first_audio_latency_ms"] is not None
+        assert latency["first_audio_latency_ms"] >= 0
+        assert latency["completion_lag_ms"] is not None
+        assert latency["input_duration_seconds"] == pytest.approx(1200 / RATE, abs=1e-3)
+
+    def test_output_wav_written_with_all_audio_deltas(self, install_ws, wav_in, wav_out):
+        install_ws(FakeWebSocket())
+
+        i_openai.translate(wav_in, wav_out)
+
+        with wave.open(str(wav_out), "rb") as w:
+            assert (w.getnchannels(), w.getsampwidth(), w.getframerate()) == (1, 2, RATE)
+            assert w.readframes(w.getnframes()) == AUDIO_OUT
+
+    def test_unknown_events_are_ignored(self, install_ws, wav_in, wav_out):
+        events = [{"type": "session.something.new", "foo": "bar"}] + default_output_events()
+        install_ws(FakeWebSocket(after_close=events))
+
+        source, translation, _ = i_openai.translate(wav_in, wav_out)
+        assert (source, translation) == ("Hallo Welt", "Hello world")
+
+    def test_empty_audio_delta_is_skipped(self, install_ws, wav_in, wav_out):
+        events = [{"type": "session.output_audio.delta", "delta": ""},
+                  audio_delta(AUDIO_OUT)]
+        install_ws(FakeWebSocket(after_close=events))
+
+        i_openai.translate(wav_in, wav_out)
+        with wave.open(str(wav_out), "rb") as w:
+            assert w.readframes(w.getnframes()) == AUDIO_OUT
+
+    def test_only_empty_audio_deltas_raises(self, install_ws, wav_in, wav_out):
+        events = [{"type": "session.output_audio.delta", "delta": ""}]
+        install_ws(FakeWebSocket(after_close=events))
+
+        with pytest.raises(RuntimeError, match="without translated audio"):
+            i_openai.translate(wav_in, wav_out)
+        assert not wav_out.exists()
+
+    def test_no_output_audio_raises_and_writes_no_file(self, install_ws, wav_in, wav_out):
+        events = [{"type": "session.output_transcript.delta", "delta": "Hello"}]
+        install_ws(FakeWebSocket(after_close=events))
+
+        with pytest.raises(RuntimeError, match="without translated audio"):
+            i_openai.translate(wav_in, wav_out)
+        assert not wav_out.exists()
+
+    @pytest.mark.parametrize("extra", [
+        {"sample_rate": 16000},
+        {"channels": 2},
+        {"format": "g711_ulaw"},
+    ])
+    def test_unexpected_audio_format_raises(self, install_ws, wav_in, wav_out, extra):
+        install_ws(FakeWebSocket(after_close=[audio_delta(**extra)]))
+
+        with pytest.raises(RuntimeError, match="unexpected audio format"):
+            i_openai.translate(wav_in, wav_out)
+
+    def test_explicit_matching_audio_format_is_accepted(self, install_ws, wav_in, wav_out):
+        events = [audio_delta(sample_rate=RATE, channels=1, format="pcm16")]
+        install_ws(FakeWebSocket(after_close=events))
+        i_openai.translate(wav_in, wav_out)
+        assert wav_out.exists()
+
+    def test_invalid_base64_audio_raises(self, install_ws, wav_in, wav_out):
+        events = [{"type": "session.output_audio.delta", "delta": "%%%not-base64%%%"}]
+        install_ws(FakeWebSocket(after_close=events))
+
+        with pytest.raises(ValueError):  # binascii.Error ist ein ValueError
+            i_openai.translate(wav_in, wav_out)
+
+    def test_receive_loop_ends_on_session_closed(self, install_ws, wav_in, wav_out):
+        """Nach session.closed wird nichts mehr gelesen; die Queue darf Reste enthalten."""
+        fake = FakeWebSocket()
+        install_ws(fake)
+        i_openai.translate(wav_in, wav_out)
+        assert fake.closed
+
+
+
+class TestErrors:
+    def test_error_event_with_message(self, install_ws, wav_in, wav_out):
+        fake = FakeWebSocket(after_update=[
+            {"type": "session.updated"},
+            {"type": "error", "error": {"message": "boom"}}])
+        install_ws(fake)
+
+        with pytest.raises(RuntimeError, match="OpenAI: boom"):
+            i_openai.translate(wav_in, wav_out)
+
+    def test_error_event_without_message_falls_back_to_dict(self, install_ws, wav_in, wav_out):
+        fake = FakeWebSocket(after_update=[
+            {"type": "session.updated"},
+            {"type": "error", "error": {"code": "server_error"}}])
+        install_ws(fake)
+
+        with pytest.raises(RuntimeError, match="server_error"):
+            i_openai.translate(wav_in, wav_out)
+
+    def test_rate_limit_error_event(self, install_ws, wav_in, wav_out):
+        fake = FakeWebSocket(after_update=[
+            {"type": "error", "error": {"code": "rate_limit_exceeded",
+                                        "message": "Rate limit reached for requests"}}])
+        install_ws(fake)
+
+        with pytest.raises(RuntimeError, match="Rate limit reached"):
+            i_openai.translate(wav_in, wav_out)
+        assert fake.closed
+        assert not wav_out.exists()
+
+    def test_rate_limit_on_handshake_http_429(self, install_ws, wav_in, wav_out):
+        exc = websocket.WebSocketBadStatusException("Handshake status 429 Too Many Requests", 429)
+        install_ws(raises=exc)
+
+        with pytest.raises(websocket.WebSocketBadStatusException) as info:
+            i_openai.translate(wav_in, wav_out)
+        assert info.value.status_code == 429
+
+    def test_error_event_during_streaming_after_close_request(self, install_ws, wav_in, wav_out):
+        fake = FakeWebSocket(after_close=[{"type": "error", "error": {"message": "late failure"}}])
+        install_ws(fake)
+
+        with pytest.raises(RuntimeError, match="late failure"):
+            i_openai.translate(wav_in, wav_out)
+        assert fake.closed
+
+    def test_empty_message_means_connection_ended(self, install_ws, wav_in, wav_out):
+        fake = FakeWebSocket(after_update=[{"type": "session.updated"}, ""])
+        install_ws(fake)
+
+        with pytest.raises(RuntimeError, match="Connection ended before session.closed"):
+            i_openai.translate(wav_in, wav_out)
+        assert fake.closed
+
+    def test_connection_dropped_during_receive(self, install_ws, wav_in, wav_out):
+        fake = FakeWebSocket(after_update=[
+            {"type": "session.updated"},
+            websocket.WebSocketConnectionClosedException("Connection to remote host was lost.")])
+        install_ws(fake)
+
+        with pytest.raises(websocket.WebSocketConnectionClosedException):
+            i_openai.translate(wav_in, wav_out)
+        assert fake.closed
+        assert not wav_out.exists()
+
+    def test_connection_dropped_before_session_created(self, install_ws, wav_in, wav_out):
+        fake = FakeWebSocket()
+        fake.q = queue.Queue()  # session.created entfernen
+        fake.q.put(websocket.WebSocketConnectionClosedException("lost"))
+        install_ws(fake)
+
+        with pytest.raises(websocket.WebSocketConnectionClosedException):
+            i_openai.translate(wav_in, wav_out)
+        assert fake.closed
+
+    def test_timeout_while_waiting_for_events(self, install_ws, wav_in, wav_out):
+        fake = FakeWebSocket(after_update=[
+            {"type": "session.updated"},
+            websocket.WebSocketTimeoutException("timed out")])
+        install_ws(fake)
+
+        with pytest.raises(websocket.WebSocketTimeoutException):
+            i_openai.translate(wav_in, wav_out)
+        assert fake.closed
+
+    def test_timeout_on_connect(self, install_ws, wav_in, wav_out):
+        install_ws(raises=websocket.WebSocketTimeoutException("connect timed out"))
+        with pytest.raises(websocket.WebSocketTimeoutException):
+            i_openai.translate(wav_in, wav_out)
+
+    def test_server_never_sends_session_closed_times_out(self, install_ws, wav_in, wav_out):
+        """Server liefert Audio, aber nie session.closed -> recv läuft in den Timeout."""
+        fake = FakeWebSocket(close_event=False)
+        install_ws(fake)
+
+        with pytest.raises(websocket.WebSocketTimeoutException):
+            i_openai.translate(wav_in, wav_out)
+        assert fake.closed
+
+    def test_sender_failure_is_wrapped_with_cause(self, install_ws, wav_in, wav_out):
+        original = BrokenPipeError("send failed")
+        fake = FakeWebSocket(send_error=original)
+        install_ws(fake)
+
+        with pytest.raises(RuntimeError, match="Audio sending failed") as info:
+            i_openai.translate(wav_in, wav_out)
+        assert info.value.__cause__ is original
+        assert fake.aborted  
+        assert fake.closed
+        assert not wav_out.exists()
+
+
