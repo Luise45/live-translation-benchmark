@@ -1,14 +1,16 @@
-"""Compose streaming Deepgram and DeepL; keep API transport in integrations."""
+"""Compose streaming STT, translation and optional TTS; persist their outputs."""
 
 import argparse
 import json
-import os
+from contextlib import ExitStack
+from datetime import datetime, timezone
 from uuid import uuid4
 from pathlib import Path
 import time
 import wave
 
 import websocket
+import requests
 
 from app.benchmark.streaming_cascade import run_streaming_cascade
 from app.benchmark.streaming_evaluation import segment_metrics_ms
@@ -23,40 +25,39 @@ from app.integrations.i_elevenlabs import ElevenLabsTTSProvider
 def transcribe_streaming(
     audio_path: str,
     output_path: str = "results/streaming/deepgram_stt.json",
-    target_lang: str = "EN-US",
-    enable_tts: bool = False,
     *,
-    source_lang: str = "DE",
+    target_lang: str,
+    source_lang: str,
+    enable_tts: bool = False,
     smart_format: bool = True,
+    warm_up: bool = False,
+    tts_timeout_seconds: float = 10.0,
 ) -> dict:
-    """Run the Deepgram-DeepL cascade and persist its result."""
+    """Run the cascade with explicit languages and persist text/audio metrics.
+
+    Client initialization and optional DeepL warm-up precede the common clock.
+    Total elapsed time includes both; TTFA starts at the input sender's epoch
+    and ends when the first complete synthesized segment reaches save_audio.
+    """
 
     path = Path(audio_path)
     if not path.is_file():
         raise FileNotFoundError(f"Audio file not found: {path}")
-
-    # Validate TTS configuration before any provider request.
-    if enable_tts:
-        for variable in ("ELEVEN_API_KEY", "VOICE_ID"):
-            if not (os.getenv(variable) or "").strip():
-                raise RuntimeError(f"Missing environment variable: {variable}")
 
     source_code = normalize_language(source_lang)
     target_code = normalize_language(target_lang)
     source_for_providers = source_code.upper()
     deepl_target = "EN-US" if target_code == "en" else target_code.upper()
     stt_provider = DeepgramStreamingProvider(smart_format=smart_format)
-    tts_provider = ElevenLabsTTSProvider() if enable_tts else None
     target = Path(output_path)
     # Use a unique directory so repeated runs do not overwrite segment files.
+    timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S_%fZ")
     audio_dir = (
-        target.parent / f"{target.stem}_audio_{uuid4().hex}"
+        target.parent / f"{target.stem}_audio_{timestamp}_{uuid4().hex[:8]}"
         if enable_tts else None
     )
     audio_results: list[dict] = []
     received_segments: list[STTSegment] = []
-    started_at = time.perf_counter()
-    translation_provider = DeepLTranslationProvider()
 
     def save_audio(segment: SynthesizedSegment) -> None:
         """Save each completed segment directly in the TTS worker."""
@@ -69,7 +70,7 @@ def transcribe_streaming(
         segment_id = segment.source.source.segment_id
 
         audio_dir.mkdir(parents=True, exist_ok=True)
-        audio_file = audio_dir / f"segment_{sequence:06d}.mp3"
+        audio_file = audio_dir / f"segment_{sequence:06d}.{segment.audio_format}"
         audio_file.write_bytes(segment.audio)
 
         audio_results.append({
@@ -79,21 +80,31 @@ def transcribe_streaming(
             "provider": segment.provider,
             "audio_format": segment.audio_format,
             "audio_path": str(audio_file),
-            "synthesis_seconds": round(
-                segment.synthesis_seconds, 3
-            ),
-            "completed_at_seconds": round(
-                segment.completed_at_seconds, 3
-            ),
-            "available_at_seconds": round(available_at, 3),
-            "saved_at_seconds": round(
-                time.perf_counter() - started_at, 3
-            ),
+            "queue_wait_seconds": segment.queue_wait_seconds,
+            "synthesis_seconds": segment.synthesis_seconds,
+            "completed_at_seconds": segment.completed_at_seconds,
+            "available_at_seconds": available_at,
+            "saved_at_seconds": time.perf_counter() - started_at,
         })
 
         print(f"[AUDIO] Segment {segment_id}: {audio_file}")
 
-    try:
+    preparation_started = time.perf_counter()
+    with ExitStack() as resources:
+        # Construct TTS first so missing configuration fails before paid calls.
+        tts_provider = (
+            ElevenLabsTTSProvider(target_language=target_code, timeout_seconds=tts_timeout_seconds)
+            if enable_tts else None
+        )
+        if tts_provider is not None:
+            resources.callback(tts_provider.close)
+        translation_provider = DeepLTranslationProvider()
+        resources.callback(translation_provider.close)
+        initialized_at = time.perf_counter()
+        if warm_up:
+            translation_provider.warm_up()
+        started_at = time.perf_counter()
+        warm_up_seconds = started_at - initialized_at if warm_up else 0.0
         translated_segments = run_streaming_cascade(
             path,
             stt_provider=stt_provider,
@@ -105,8 +116,6 @@ def transcribe_streaming(
             on_segment=received_segments.append,
             started_at=started_at,
         )
-    finally:
-        translation_provider.close()
 
     final_segments = [
         segment
@@ -125,13 +134,11 @@ def transcribe_streaming(
             'Deepgram did not provide session metadata.'
         )
 
-    # Preserve existing JSON fields for callers; new metadata is additive.
+    # Keep timestamps at full precision; see time_basis and ttfa_basis below.
     interim_results = [
         {
             "text": segment.text,
-            "received_at_seconds": round(
-                segment.received_at_seconds, 3
-            ),
+            "received_at_seconds": segment.received_at_seconds,
         }
         for segment in received_segments
         if not segment.is_final
@@ -144,9 +151,7 @@ def transcribe_streaming(
             "start": segment.start_seconds,
             "duration": segment.duration_seconds,
             "speech_final": segment.speech_final,
-            "received_at_seconds": round(
-                segment.received_at_seconds, 3
-            ),
+            "received_at_seconds": segment.received_at_seconds,
         }
         for segment in final_segments
     ]
@@ -156,13 +161,9 @@ def transcribe_streaming(
             "segment_id": segment.source.segment_id,
             "original_text": segment.source.text,
             "translated_text": segment.text,
-            "queue_wait_seconds": round(segment.queue_wait_seconds, 3),
-            "translation_seconds": round(
-                segment.translation_seconds, 3
-            ),
-            "completed_at_seconds": round(
-                segment.completed_at_seconds, 3
-            ),
+            "queue_wait_seconds": segment.queue_wait_seconds,
+            "translation_seconds": segment.translation_seconds,
+            "completed_at_seconds": segment.completed_at_seconds,
         }
         for segment in translated_segments
     ]
@@ -173,7 +174,14 @@ def transcribe_streaming(
 
     audio_finished_at = metadata.audio_finished_at_seconds
 
-    total_seconds = time.perf_counter() - started_at
+    finished_at = time.perf_counter()
+    total_seconds = finished_at - preparation_started
+    input_start = metadata.audio_started_at_seconds
+    first_available = audio_results[0]["available_at_seconds"] if audio_results else None
+    first_audio_latency = (
+        first_available - input_start
+        if first_available is not None and input_start is not None else None
+    )
     result = {
         "input_audio": str(path),
         "provider": stt_provider.name,
@@ -183,14 +191,9 @@ def transcribe_streaming(
         "original_channels": metadata.original_channels,
         "stream_channels": 1,
         "sample_rate": metadata.sample_rate,
-        "audio_duration_seconds": round(
-            metadata.audio_duration_seconds, 3
-        ),
-        "audio_finished_at_seconds": (
-            round(audio_finished_at, 3)
-            if audio_finished_at is not None
-            else None
-        ),
+        "audio_duration_seconds": metadata.audio_duration_seconds,
+        "audio_started_at_seconds": input_start,
+        "audio_finished_at_seconds": audio_finished_at,
         "chunk_ms": CHUNK_MS,
         "chunks_sent": metadata.chunks_sent,
         "interim_results": interim_results,
@@ -199,18 +202,35 @@ def transcribe_streaming(
         "translation_provider": translation_provider.name,
         "target_language": deepl_target,
         "requested_target_language": target_lang,
-        "time_basis": "seconds_since_run_start_including_connection_setup",
-        "translation_initialization": "client_created_before_segment_processing; first_request_connection_cost_included",
+        "time_basis": "seconds_since_measurement_start_after_client_setup_and_optional_warm_up",
+        "ttfa_basis": "input_send_start_to_first_complete_audio_segment",
+        "setup_seconds": initialized_at - preparation_started,
+        "warm_up_enabled": warm_up,
+        "warm_up_seconds": warm_up_seconds,
+        "measured_elapsed_seconds": finished_at - started_at,
+        "translation_initialization": "usage_request_before_measurement" if warm_up else "client_only; first_request_connection_cost_included",
         "translation_results": translation_results,
         "metrics_ms": {
             "total_processing_ms": total_seconds * 1000,
+            "setup_ms": (initialized_at - preparation_started) * 1000,
+            "warm_up_ms": warm_up_seconds * 1000,
+            "measured_elapsed_ms": (finished_at - started_at) * 1000,
+            "time_to_first_audio_ms": first_audio_latency * 1000 if first_audio_latency is not None else None,
+            "audio_started_at_ms": input_start * 1000 if input_start is not None else None,
+            "audio_segments": [
+                {"segment_id": item["segment_id"],
+                 "queue_wait_ms": item["queue_wait_seconds"] * 1000,
+                 "synthesis_ms": item["synthesis_seconds"] * 1000,
+                 "completed_at_ms": item["completed_at_seconds"] * 1000,
+                 "available_at_ms": item["available_at_seconds"] * 1000,
+                 "saved_at_ms": item["saved_at_seconds"] * 1000}
+                for item in audio_results
+            ],
             "audio_finished_at_ms": audio_finished_at * 1000 if audio_finished_at is not None else None,
             "segments": segment_metrics_ms(translated_segments),
         },
         "translated_segments": len(translation_results),
-        "total_elapsed_seconds": round(
-            total_seconds, 3
-        ),
+        "total_elapsed_seconds": total_seconds,
         "request_id": metadata.request_id,
     }
 
@@ -219,11 +239,9 @@ def transcribe_streaming(
             "tts_provider": tts_provider.name,
             "audio_results": audio_results,
             "synthesized_segments": len(audio_results),
-            "time_to_first_audio_seconds": (
-                audio_results[0]["available_at_seconds"]
-                if audio_results
-                else None
-            ),
+            "time_to_first_audio_seconds": first_audio_latency,
+            "first_audio_available_at_seconds": first_available,
+            "tts_timeout_seconds": tts_timeout_seconds,
         })
 
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -252,14 +270,18 @@ def main():
     )
     parser.add_argument(
         "--target-lang",
-        default="EN-US",
+        required=True,
         help='DeepL target language, e.g. EN-US, FR or ES',
     )
-    parser.add_argument("--source-lang", default="DE", help="Source language, e.g. de, es, ru")
+    parser.add_argument("--source-lang", required=True, help="Source language, e.g. de, es, ru")
     parser.add_argument("--no-smart-format", action="store_true",
                         help="Disable transcript formatting for controlled evaluation")
     parser.add_argument("--tts", action="store_true",
                         help="Synthesize translated segments with ElevenLabs")
+    parser.add_argument("--warm-up", action="store_true",
+                        help="Warm the DeepL connection with a usage request before measurement")
+    parser.add_argument("--tts-timeout", type=float, default=10.0,
+                        help="TTS connection/read inactivity timeout in seconds (default: 10)")
     args = parser.parse_args()
 
     try:
@@ -270,6 +292,8 @@ def main():
             source_lang=args.source_lang,
             smart_format=not args.no_smart_format,
             enable_tts=args.tts,
+            warm_up=args.warm_up,
+            tts_timeout_seconds=args.tts_timeout,
         )
     except (
         OSError,
@@ -278,6 +302,7 @@ def main():
         TimeoutError,
         wave.Error,
         websocket.WebSocketException,
+        requests.RequestException,
     ) as error:
         parser.exit(1, f"Streaming failed: {error}\n")
 
