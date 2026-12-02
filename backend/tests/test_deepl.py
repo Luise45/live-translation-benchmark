@@ -147,3 +147,21 @@ def test_provider_requires_explicit_language_direction(monkeypatch):
 
     with pytest.raises(TypeError):
         i_deepl.DeepLTranslationProvider().translate("text")
+
+
+def test_warm_up_is_explicit_and_uses_usage_request(monkeypatch):
+    import pytest
+    from types import SimpleNamespace
+
+    monkeypatch.setenv("DEEPL_API_KEY", "test-placeholder")
+    calls = []
+    monkeypatch.setattr(i_deepl.deepl, "DeepLClient", lambda *a, **k: SimpleNamespace(
+        get_usage=lambda: calls.append("usage"), close=lambda: calls.append("close"),
+    ))
+    with i_deepl.DeepLTranslator() as provider:
+        assert calls == []
+        provider.warm_up()
+        assert calls == ["usage"]
+    assert calls == ["usage", "close"]
+    with pytest.raises(RuntimeError, match="closed"):
+        provider.warm_up()
