@@ -9,7 +9,7 @@ class DeepLTranslator:
     """Owns a client for sequential calls from one translation worker.
 
     Client construction precedes segment timing. The first request may still
-    include connection establishment; no warm-up request is made.
+    include connection establishment unless warm_up() is explicitly requested.
     Do not share this instance between concurrent workers without checking
     the SDK's thread-safety guarantees.
     """
@@ -34,6 +34,16 @@ class DeepLTranslator:
             target_lang=target_language,
         )
         return result.text
+
+    def warm_up(self) -> None:
+        """Make an optional usage request before a warmed benchmark run.
+
+        This does not translate text. It attempts to establish a reusable
+        connection; reuse on a later request is not guaranteed by the network.
+        """
+        if self._client is None:
+            raise RuntimeError("DeepL translator is closed.")
+        self._client.get_usage()
 
     def __enter__(self) -> "DeepLTranslator":
         return self
