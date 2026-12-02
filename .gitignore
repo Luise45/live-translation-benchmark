@@ -38,3 +38,6 @@ testdata/noise/*.zip
 !testdata/noise/README.md
 
 *.egg-info/
+
+# --- XY-151: Dynamically generated stressed audio ---
+testdata/stress_output/
