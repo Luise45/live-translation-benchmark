@@ -1,5 +1,6 @@
 """Provider-independent streaming cascade for STT, translation and TTS."""
 
+import logging
 import time
 from collections.abc import Callable
 from queue import Queue
@@ -18,6 +19,8 @@ from app.core.models import (
 )
 
 
+logger = logging.getLogger(__name__)
+
 def run_streaming_cascade(
     audio_path: Path,
     *,
@@ -33,7 +36,7 @@ def run_streaming_cascade(
     """Process finalized segments with independent translation and TTS workers.
 
     Both queues preserve reception order. STT receives the explicit source
-    language and the shared cancellation event. Translation queue wait is
+    language and the shared cancellation event. Queue wait for each stage is
     measured separately from provider time.
 
     Keep callbacks short: on_segment runs in STT, on_audio in the TTS worker.
@@ -57,15 +60,26 @@ def run_streaming_cascade(
     )
 
     stt_segments: Queue[tuple[STTSegment, float] | None] = Queue()
-    translated_segments: Queue[TranslatedSegment | None] = Queue()
+    translated_segments: Queue[tuple[TranslatedSegment, float] | None] = Queue()
     processing_errors: Queue[Exception] = Queue()
     failed = Event()
 
     results: list[TranslatedSegment] = []
 
-    def record_error(error: Exception) -> None:
+    def log_failure(stage: str, error: Exception, segment_id: int | None = None) -> None:
+        # Exception messages and tracebacks can contain provider responses or keys.
+        # Preserve the original exception for the caller, but log only safe context.
+        logger.error(
+            "Streaming cascade failure: stage=%s segment_id=%s error_type=%s",
+            stage, segment_id, type(error).__name__,
+            extra={"cascade_stage": stage, "segment_id": segment_id,
+                   "error_type": type(error).__name__},
+        )
+
+    def record_error(stage: str, error: Exception, segment_id: int) -> None:
         processing_errors.put(error)
         failed.set()
+        log_failure(stage, error, segment_id)
 
     def receive_segment(segment: STTSegment) -> None:
         if on_segment is not None:
@@ -127,10 +141,10 @@ def run_streaming_cascade(
                     results.append(translated)
 
                     if tts_provider is not None and not failed.is_set():
-                        translated_segments.put(translated)
+                        translated_segments.put((translated, time.perf_counter()))
 
                 except Exception as error:
-                    record_error(error)
+                    record_error("translation", error, segment.segment_id)
 
         finally:
             # Signal the end of TTS input after the final translation.
@@ -142,13 +156,15 @@ def run_streaming_cascade(
             return
 
         while True:
-            segment = translated_segments.get()
+            queued = translated_segments.get()
 
-            if segment is None:
+            if queued is None:
                 return
 
             if failed.is_set():
                 continue
+
+            segment, queued_at = queued
 
             try:
                 synthesis_started = time.perf_counter()
@@ -166,6 +182,7 @@ def run_streaming_cascade(
                 on_audio(
                     SynthesizedSegment(
                         source=segment,
+                        queue_wait_seconds=synthesis_started - queued_at,
                         audio=audio,
                         audio_format=tts_provider.audio_format,
                         provider=tts_provider.name,
@@ -179,7 +196,7 @@ def run_streaming_cascade(
                 )
 
             except Exception as error:
-                record_error(error)
+                record_error("tts", error, segment.source.segment_id)
 
     translation_worker = Thread(
         target=translate_segments,
@@ -215,8 +232,9 @@ def run_streaming_cascade(
             on_segment=receive_segment,
             started_at=cascade_started_at,
         )
-    except Exception:
+    except Exception as error:
         failed.set()
+        log_failure("stt", error)
         raise
     finally:
         stt_segments.put(None)
