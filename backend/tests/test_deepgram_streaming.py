@@ -1,3 +1,5 @@
+from threading import Event
+from app.benchmark import streaming_deepgram_deepl as cascade
 import json
 import pytest
 import queue
@@ -6,8 +8,14 @@ import wave
 
 from app.integrations import i_deepgram_streaming, i_deepl
 
+@pytest.mark.parametrize(("source", "target", "api_source", "api_target", "smart_format"), [
+    ("de", "EN-US", "DE", "EN-US", True),
+    ("ru", "de", "RU", "DE", False),
+    ("es", "en", "ES", "EN-US", True),
+    ("en-us", "de", "EN", "DE", True),
+])
 def test_nur_finalisierte_abschnitte_uebersetzen(
-    monkeypatch, tmp_path
+    monkeypatch, tmp_path, source, target, api_source, api_target, smart_format
 ):
     """Nur finale Deepgram-Ergebnisse werden mit DeepL übersetzt."""
 
@@ -66,11 +74,14 @@ def test_nur_finalisierte_abschnitte_uebersetzen(
         def close(self):
             pass
 
-    monkeypatch.setattr(
-        i_deepgram_streaming.websocket,
-        "create_connection",
-        lambda *args, **kwargs: FakeWebSocket(),
-    )
+    def connect(url, **kwargs):
+        from urllib.parse import parse_qs, urlparse
+        parameters = parse_qs(urlparse(url).query)
+        assert parameters["language"] == [source]
+        assert parameters["smart_format"] == [str(smart_format).lower()]
+        return FakeWebSocket()
+
+    monkeypatch.setattr(i_deepgram_streaming.websocket, "create_connection", connect)
 
     translated_texts = []
 
@@ -82,8 +93,8 @@ def test_nur_finalisierte_abschnitte_uebersetzen(
             pass
 
         def translate_text(self, text, *, source_lang, target_lang):
-            assert source_lang == "DE"
-            assert target_lang == "EN-US"
+            assert source_lang == api_source
+            assert target_lang == api_target
 
             translated_texts.append(text)
 
@@ -103,7 +114,9 @@ def test_nur_finalisierte_abschnitte_uebersetzen(
     result = i_deepgram_streaming.transcribe_streaming(
         str(audio_path),
         output_path=str(output_path),
-        target_lang="EN-US",
+        target_lang=target,
+        source_lang=source,
+        smart_format=smart_format,
     )
 
     assert len(result["interim_results"]) == 1
@@ -114,7 +127,9 @@ def test_nur_finalisierte_abschnitte_uebersetzen(
     assert result["transcript"] == "Guten Tag"
     assert result["provider"] == "deepgram"
     assert result["translation_provider"] == "deepl"
-    assert result["target_language"] == "EN-US"
+    assert result["target_language"] == api_target
+    assert result["language"] == source
+    assert result["smart_format"] is smart_format
     assert result["translated_segments"] == 1
 
     final_segment = result["final_results"][0]
@@ -127,6 +142,7 @@ def test_nur_finalisierte_abschnitte_uebersetzen(
     assert translation["original_text"] == final_segment["text"]
     assert translation["translated_text"] == "Hello"
     assert translation["translation_seconds"] >= 0
+    assert translation["queue_wait_seconds"] >= 0
 
     assert (
         final_segment["received_at_seconds"]
@@ -155,6 +171,11 @@ def test_nur_finalisierte_abschnitte_uebersetzen(
     )
 
     assert saved_result == result
+    metrics = saved_result["metrics_ms"]
+    assert metrics["total_processing_ms"] >= 0
+    assert metrics["segments"][0]["translation_ms"] >= 0
+    assert metrics["segments"][0]["queue_wait_ms"] >= 0
+    assert metrics["segments"][0]["segment_id"] == translation["segment_id"]
 
 def test_streaming_provider_liefert_segmente(monkeypatch, tmp_path):
     """Der Provider erhält IDs, Reihenfolge und STT-Zeitangaben."""
@@ -242,6 +263,8 @@ def test_streaming_provider_liefert_segmente(monkeypatch, tmp_path):
         str(audio_path),
         on_segment=segments.append,
         started_at=started_at,
+        source_language="de",
+        cancel_event=Event(),
     )
 
     elapsed = time.perf_counter() - started_at
@@ -312,6 +335,8 @@ def test_provider_setzt_alte_metadaten_zurueck(monkeypatch):
             "unused.wav",
             on_segment=lambda segment: None,
             started_at=time.perf_counter(),
+            source_language="de",
+            cancel_event=Event(),
         )
 
     assert provider.metadata is None
@@ -527,13 +552,110 @@ def test_wrapper_closes_translation_provider_on_failure(monkeypatch, tmp_path):
     audio.write_bytes(b"unused by simulated cascade")
     closed = []
     provider = SimpleNamespace(close=lambda: closed.append(True))
-    monkeypatch.setattr(i_deepgram_streaming, "DeepLTranslationProvider", lambda: provider)
+    monkeypatch.setattr(cascade, "DeepLTranslationProvider", lambda: provider)
 
     def fail(*args, **kwargs):
         assert kwargs["translation_provider"] is provider
         raise RuntimeError("simulated cascade failure")
 
-    monkeypatch.setattr(i_deepgram_streaming, "run_streaming_cascade", fail)
+    monkeypatch.setattr(cascade, "run_streaming_cascade", fail)
     with pytest.raises(RuntimeError, match="simulated cascade failure"):
         i_deepgram_streaming.transcribe_streaming(str(audio))
     assert closed == [True]
+
+
+@pytest.mark.parametrize("language", ["", "Russian", "../de"])
+def test_invalid_source_language_rejected_before_connection(language):
+    with pytest.raises(ValueError, match="language code"):
+        i_deepgram_streaming.DeepgramStreamingProvider().stream(
+            "unused.wav", lambda segment: None, started_at=0,
+            source_language=language, cancel_event=Event(),
+        )
+
+
+@pytest.mark.parametrize("entrypoint", [cascade, i_deepgram_streaming])
+@pytest.mark.parametrize("enable_tts", [False, True])
+def test_cli_forwards_language_and_format_options(monkeypatch, entrypoint, enable_tts):
+    import sys
+
+    calls = []
+    monkeypatch.setattr(cascade, "transcribe_streaming", lambda *a, **k: calls.append((a, k)))
+    monkeypatch.setattr(sys, "argv", [
+        "streaming", "input.wav", "--source-lang", "ru", "--target-lang", "de",
+        "--no-smart-format",
+    ] + (["--tts"] if enable_tts else []))
+    entrypoint.main()
+    assert calls[0][1] == {"target_lang": "de", "source_lang": "ru", "smart_format": False, "enable_tts": enable_tts}
+
+
+@pytest.mark.parametrize("failure_stage", ["translation", "tts"])
+def test_worker_failure_cancels_audio_upload(monkeypatch, tmp_path, failure_stage):
+    from app.benchmark.streaming_cascade import run_streaming_cascade
+
+    monkeypatch.setenv("DEEPGRAM_API_KEY", "test-placeholder")
+    path = tmp_path / "long.wav"
+    with wave.open(str(path), "wb") as audio:
+        audio.setnchannels(1)
+        audio.setsampwidth(2)
+        audio.setframerate(16000)
+        audio.writeframes(b"\0\0" * 160000)
+
+    class Socket:
+        def __init__(self):
+            self.messages = queue.Queue()
+            self.chunks = 0
+            self.closed = False
+
+        def settimeout(self, timeout):
+            pass
+
+        def send_binary(self, data):
+            self.chunks += 1
+            if self.chunks == 1:
+                self.messages.put(json.dumps({
+                    "type": "Results", "is_final": True,
+                    "channel": {"alternatives": [{"transcript": "Hello"}]},
+                }))
+
+        def recv(self):
+            try:
+                return self.messages.get(timeout=.01)
+            except queue.Empty:
+                raise i_deepgram_streaming.websocket.WebSocketTimeoutException()
+
+        def send(self, data):
+            self.messages.put("")
+
+        def close(self):
+            self.closed = True
+
+    socket = Socket()
+    monkeypatch.setattr(i_deepgram_streaming.websocket, "create_connection", lambda *a, **k: socket)
+    failure = RuntimeError("simulated failure")
+
+    class Translator:
+        name = "translator"
+
+        def translate(self, text, *, source_language, target_language):
+            if failure_stage == "translation":
+                raise failure
+            return "translated"
+
+    class TTS:
+        name = "tts"
+        audio_format = "wav"
+
+        def synthesize(self, text):
+            raise failure
+
+    provider = i_deepgram_streaming.DeepgramStreamingProvider()
+    with pytest.raises(RuntimeError) as caught:
+        run_streaming_cascade(
+            path, stt_provider=provider, translation_provider=Translator(),
+            source_language="en", target_language="DE",
+            tts_provider=TTS(), on_audio=lambda item: None,
+        )
+    assert caught.value.__cause__ is failure
+    assert socket.closed
+    assert 0 < socket.chunks < 100
+    assert provider.metadata.audio_finished_at_seconds is None

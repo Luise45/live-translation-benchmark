@@ -1,8 +1,9 @@
-"""Providerunabhängige Streaming-Kaskade für STT, Übersetzung und TTS."""
+"""Provider-independent streaming cascade for STT, translation and TTS."""
 
 import time
 from collections.abc import Callable
 from queue import Queue
+from pathlib import Path
 from threading import Event, Thread
 
 from app.core.interfaces import (
@@ -18,50 +19,44 @@ from app.core.models import (
 
 
 def run_streaming_cascade(
-    audio_path: str,
+    audio_path: Path,
     *,
     stt_provider: StreamingSTTProvider,
     translation_provider: TranslationProvider,
-    source_lang: str = "DE",
-    target_lang: str = "EN-US",
+    source_language: str,
+    target_language: str,
     tts_provider: TTSProvider | None = None,
     on_audio: Callable[[SynthesizedSegment], None] | None = None,
     on_segment: Callable[[STTSegment], None] | None = None,
     started_at: float | None = None,
 ) -> list[TranslatedSegment]:
-    """Verarbeitet STT, Übersetzung und optional TTS unabhängig.
+    """Process finalized segments with independent translation and TTS workers.
 
-    Finale STT-Segmente werden in Empfangsreihenfolge übersetzt.
-    Ein separater TTS-Worker verarbeitet die Übersetzungen ebenfalls
-    nacheinander. TTS blockiert dadurch nicht den Übersetzungs-Worker.
+    Both queues preserve reception order. STT receives the explicit source
+    language and the shared cancellation event. Translation queue wait is
+    measured separately from provider time.
 
-    on_segment läuft im STT-Empfangspfad.
-    on_audio läuft im TTS-Worker.
-    Beide Callbacks sollten nur kurz arbeiten.
-
-    started_at ist ein gemeinsamer time.perf_counter()-Startwert.
-    Die Funktion wartet auf beide Worker und gibt die Übersetzungen
-    zurück. Bereits ausgegebene Audiosegmente bleiben bei späteren
-    Fehlern bestehen.
-
-    Provider müssen ihre Netzwerkaufrufe durch Zeitlimits begrenzen.
+    Keep callbacks short: on_segment runs in STT, on_audio in the TTS worker.
+    After a failure, skip pending work; in-flight requests may finish.
+    Provider timeouts must bound requests. Join both workers before returning.
+    Already emitted audio remains available to the caller.
     """
 
     if tts_provider is not None and on_audio is None:
         raise ValueError(
-            "Bei aktiviertem TTS muss on_audio angegeben werden."
+            "TTS requires an on_audio callback."
         )
 
     if tts_provider is None and on_audio is not None:
         raise ValueError(
-            "Für on_audio muss ein TTS-Provider angegeben werden."
+            "An on_audio callback requires a TTS provider."
         )
 
     cascade_started_at = (
         time.perf_counter() if started_at is None else started_at
     )
 
-    stt_segments: Queue[STTSegment | None] = Queue()
+    stt_segments: Queue[tuple[STTSegment, float] | None] = Queue()
     translated_segments: Queue[TranslatedSegment | None] = Queue()
     processing_errors: Queue[Exception] = Queue()
     failed = Event()
@@ -84,38 +79,41 @@ def run_streaming_cascade(
             and segment.text.strip()
             and not failed.is_set()
         ):
-            stt_segments.put(segment)
+            stt_segments.put((segment, time.perf_counter()))
 
     def translate_segments() -> None:
         try:
             while True:
-                segment = stt_segments.get()
+                queued = stt_segments.get()
 
-                if segment is None:
+                if queued is None:
                     return
 
                 if failed.is_set():
                     continue
+
+                segment, queued_at = queued
 
                 try:
                     translation_started = time.perf_counter()
 
                     text = translation_provider.translate(
                         segment.text,
-                        source_lang=source_lang,
-                        target_lang=target_lang,
+                        source_language=source_language,
+                        target_language=target_language,
                     )
 
                     translation_finished = time.perf_counter()
 
                     if not text.strip():
                         raise ValueError(
-                            "Leere Übersetzung für Segment "
+                            "Empty translation for segment "
                             f"{segment.segment_id}."
                         )
 
                     translated = TranslatedSegment(
                         source=segment,
+                        queue_wait_seconds=translation_started - queued_at,
                         text=text,
                         provider=translation_provider.name,
                         translation_seconds=(
@@ -135,7 +133,7 @@ def run_streaming_cascade(
                     record_error(error)
 
         finally:
-            # Erst nach der letzten Übersetzung endet die TTS-Eingabe.
+            # Signal the end of TTS input after the final translation.
             if tts_provider is not None:
                 translated_segments.put(None)
 
@@ -161,7 +159,7 @@ def run_streaming_cascade(
 
                 if not audio:
                     raise ValueError(
-                        "Leere TTS-Ausgabe für Segment "
+                        "Empty TTS output for segment "
                         f"{segment.source.segment_id}."
                     )
 
@@ -203,7 +201,7 @@ def run_streaming_cascade(
     try:
         translation_worker.start()
     except Exception:
-        # Auch bei einem Startfehler keinen wartenden TTS-Thread hinterlassen.
+        # Do not leave a waiting TTS thread behind if startup fails.
         if tts_worker is not None:
             translated_segments.put(None)
             tts_worker.join()
@@ -211,10 +209,15 @@ def run_streaming_cascade(
 
     try:
         stt_provider.stream(
-            audio_path,
+            Path(audio_path),
+            source_language=source_language,
+            cancel_event=failed,
             on_segment=receive_segment,
             started_at=cascade_started_at,
         )
+    except Exception:
+        failed.set()
+        raise
     finally:
         stt_segments.put(None)
         translation_worker.join()
@@ -224,7 +227,7 @@ def run_streaming_cascade(
 
     if not processing_errors.empty():
         raise RuntimeError(
-            "Die Verarbeitung in der Streaming-Kaskade ist fehlgeschlagen."
+            "Streaming cascade processing failed."
         ) from processing_errors.get()
 
     return results

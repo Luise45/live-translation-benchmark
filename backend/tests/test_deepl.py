@@ -15,9 +15,10 @@ def test_deepl_uebersetzung(monkeypatch):
             pass
 
         def translate_text(self, text, source_lang, target_lang):
+            source_language, target_language = source_lang, target_lang
             assert text == "Guten Tag"
-            assert source_lang == "DE"
-            assert target_lang == "EN-US"
+            assert source_language == "DE"
+            assert target_language == "EN-US"
 
             class Result:
                 text = "Hello"
@@ -59,14 +60,15 @@ def test_streaming_reuses_client_and_isolates_runs(monkeypatch):
 
     monkeypatch.setattr(i_deepl.deepl, "DeepLClient", FakeClient)
     first = i_deepl.DeepLTranslator()
-    assert first.translate("one") == "translated one"
-    assert first.translate("two") == "translated two"
+    assert len(clients) == 1  # Constructed before the first segment.
+    assert first.translate("one", source_language="DE", target_language="EN-US") == "translated one"
+    assert first.translate("two", source_language="DE", target_language="EN-US") == "translated two"
     assert len(clients) == 1
     first.close()
     assert clients[0].closed
 
     second = i_deepl.DeepLTranslator()
-    second.translate("three")
+    second.translate("three", source_language="DE", target_language="EN-US")
     assert len(clients) == 2
     second.close()
 
@@ -89,12 +91,15 @@ def test_standalone_translation_closes_client_on_failure(monkeypatch):
 
 
 def test_deepl_provider_leitet_parameter_weiter(monkeypatch):
-    """Der Adapter übergibt Text und Sprachen unverändert."""
+    """The provider forwards text and explicit language parameters."""
+    from types import SimpleNamespace
+    monkeypatch.setenv("DEEPL_API_KEY", "test-placeholder")
+    monkeypatch.setattr(i_deepl.deepl, "DeepLClient", lambda *a, **k: SimpleNamespace(close=lambda: None))
 
     calls = []
 
-    def fake_translate_text(self, text, *, source_lang, target_lang):
-        calls.append((text, source_lang, target_lang))
+    def fake_translate_text(self, text, *, source_language, target_language):
+        calls.append((text, source_language, target_language))
         return "Bonjour"
 
     monkeypatch.setattr(
@@ -107,10 +112,38 @@ def test_deepl_provider_leitet_parameter_weiter(monkeypatch):
 
     result = provider.translate(
         "Guten Tag",
-        source_lang="DE",
-        target_lang="FR",
+        source_language="DE",
+        target_language="FR",
     )
 
     assert provider.name == "deepl"
     assert result == "Bonjour"
     assert calls == [("Guten Tag", "DE", "FR")]
+
+
+def test_context_manager_closes_client_without_suppressing_error(monkeypatch):
+    import pytest
+    from types import SimpleNamespace
+
+    monkeypatch.setenv("DEEPL_API_KEY", "test-placeholder")
+    closed = []
+    monkeypatch.setattr(i_deepl.deepl, "DeepLClient", lambda *a, **k: SimpleNamespace(
+        translate_text=lambda *a, **k: SimpleNamespace(text="translated"),
+        close=lambda: closed.append(True),
+    ))
+    with pytest.raises(ValueError, match="test failure"):
+        with i_deepl.DeepLTranslator() as translator:
+            translator.translate("text", source_language="RU", target_language="DE")
+            raise ValueError("test failure")
+    translator.close()  # Closing twice is safe.
+    assert closed == [True]
+
+
+def test_provider_requires_explicit_language_direction(monkeypatch):
+    from types import SimpleNamespace
+    monkeypatch.setenv("DEEPL_API_KEY", "test-placeholder")
+    monkeypatch.setattr(i_deepl.deepl, "DeepLClient", lambda *a, **k: SimpleNamespace(close=lambda: None))
+    import pytest
+
+    with pytest.raises(TypeError):
+        i_deepl.DeepLTranslationProvider().translate("text")
