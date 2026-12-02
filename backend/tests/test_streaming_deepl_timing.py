@@ -1,3 +1,4 @@
+from app.benchmark import streaming_deepgram_deepl as cascade
 from types import SimpleNamespace
 
 import json
@@ -77,9 +78,9 @@ def test_uebersetzung_waehrend_audio(monkeypatch, tmp_path):
         lambda *args, **kwargs: FakeWebSocket(),
     )
 
-    def fake_translate(text, *, source_lang, target_lang):
-        assert source_lang == "DE"
-        assert target_lang == "EN-US"
+    def fake_translate(text, *, source_language, target_language):
+        assert source_language == "DE"
+        assert target_language == "EN-US"
 
         # Erste Übersetzung künstlich verlangsamen
         if text == "Guten Tag":
@@ -99,7 +100,7 @@ def test_uebersetzung_waehrend_audio(monkeypatch, tmp_path):
         )
 
     monkeypatch.setattr(
-        i_deepgram_streaming, "DeepLTranslationProvider", create_translator
+        cascade, "DeepLTranslationProvider", create_translator
     )
 
     result = i_deepgram_streaming.transcribe_streaming(
