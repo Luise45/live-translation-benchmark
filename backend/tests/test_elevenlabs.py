@@ -1,160 +1,134 @@
-"""Tests der ElevenLabs-Anbindung ohne Netzwerkzugriff."""
+"""ElevenLabs contract tests without provider requests."""
 
-import json
 from io import BytesIO
-from urllib.error import HTTPError
+import wave
 
 import pytest
+import requests
 
 from app.integrations import i_elevenlabs
 
 
 @pytest.fixture
-def elevenlabs_env(monkeypatch):
+def sessions(monkeypatch):
     monkeypatch.setenv("ELEVEN_API_KEY", "test-key")
-    monkeypatch.setenv("VOICE_ID", "test-voice")
+    monkeypatch.setenv("VOICE_ID", "legacy-voice")
+    monkeypatch.delenv("ELEVENLABS_VOICE_ID", raising=False)
+    created = []
+
+    class Session:
+        def __init__(self):
+            self.headers = {}
+            self.calls = []
+            self.closed = False
+            self.status = 200
+            self.body = b"\x01\x00\x02\x00"
+            created.append(self)
+
+        def post(self, url, **kwargs):
+            assert not self.closed
+            self.calls.append((url, kwargs))
+            response = requests.Response()
+            response.status_code = self.status
+            response._content = self.body
+            return response
+
+        def close(self):
+            self.closed = True
+
+    monkeypatch.setattr(i_elevenlabs.requests, "Session", Session)
+    return created
 
 
-def test_provider_sendet_text_und_liefert_audio(
-    monkeypatch, elevenlabs_env
-):
-    expected_audio = b"fake-mp3-audio"
-    requests = []
-
-    class FakeResponse:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, exc_type, exc_value, traceback):
-            return False
-
-        def read(self):
-            return expected_audio
-
-    def fake_urlopen(request, *, timeout):
-        requests.append(request)
-
-        assert request.full_url == (
-            "https://api.elevenlabs.io/v1/"
-            "text-to-speech/test-voice"
-        )
-        assert request.get_method() == "POST"
-        assert timeout == 120
-
-        headers = {
-            key.lower(): value
-            for key, value in request.header_items()
-        }
-        assert headers["xi-api-key"] == "test-key"
-        assert headers["content-type"] == "application/json"
-        assert headers["accept"] == "audio/mpeg"
-
-        payload = json.loads(request.data.decode("utf-8"))
-        assert payload == {
-            "text": "Hello",
-            "model_id": "eleven_flash_v2_5",
-        }
-
-        return FakeResponse()
-
-    monkeypatch.setattr(i_elevenlabs, "urlopen", fake_urlopen)
-
-    provider = i_elevenlabs.ElevenLabsTTSProvider()
-    audio = provider.synthesize("Hello")
-
-    assert provider.name == "elevenlabs"
-    assert provider.audio_format == "mp3"
-    assert audio == expected_audio
-    assert len(requests) == 1
+def test_wav_language_timeout_and_session_reuse(sessions):
+    with i_elevenlabs.ElevenLabsTTSProvider(target_language="EN-US", timeout_seconds=7) as provider:
+        first = provider.synthesize("Hello")
+        provider.synthesize("Again")
+        assert provider.audio_format == "wav"
+    assert len(sessions) == 1
+    session = sessions[0]
+    assert session.closed
+    assert session.headers["xi-api-key"] == "test-key"
+    assert len(session.calls) == 2
+    url, options = session.calls[0]
+    assert url.endswith("/text-to-speech/legacy-voice")
+    assert options == {
+        "params": {"output_format": "pcm_24000"},
+        "json": {"text": "Hello", "model_id": "eleven_flash_v2_5", "language_code": "en"},
+        "headers": {"Accept": "application/octet-stream"},
+        "timeout": 7, "allow_redirects": False,
+    }
+    with wave.open(BytesIO(first), "rb") as audio:
+        assert (audio.getnchannels(), audio.getsampwidth(), audio.getframerate()) == (1, 2, 24000)
+        assert audio.getnframes() == 2
+        assert audio.readframes(2) == session.body
+    provider.close()  # Idempotent.
+    with pytest.raises(RuntimeError, match="closed"):
+        provider.synthesize("Hello")
 
 
-def test_bisherige_dateiausgabe_bleibt_erhalten(monkeypatch, tmp_path):
-    calls = []
-
-    def fake_synthesize_audio(text):
-        calls.append(text)
-        return b"fake-mp3-audio"
-
-    monkeypatch.setattr(
-        i_elevenlabs,
-        "synthesize_audio",
-        fake_synthesize_audio,
-    )
-
-    output_path = tmp_path / "audio" / "segment.mp3"
-
-    result = i_elevenlabs.synthesize_mp3(
-        "Hello",
-        str(output_path),
-    )
-
-    assert calls == ["Hello"]
-    assert result == str(output_path)
-    assert output_path.read_bytes() == b"fake-mp3-audio"
+def test_new_voice_variable_takes_precedence(monkeypatch, sessions):
+    monkeypatch.setenv("ELEVENLABS_VOICE_ID", "preferred-voice")
+    with i_elevenlabs.ElevenLabsTTSProvider(target_language="ru") as provider:
+        provider.synthesize("Text")
+    assert sessions[0].calls[0][0].endswith("/preferred-voice")
+    assert sessions[0].calls[0][1]["json"]["language_code"] == "ru"
 
 
-def test_leerer_text_startet_keine_anfrage(monkeypatch, elevenlabs_env):
-    def unexpected_request(*args, **kwargs):
-        pytest.fail("Bei leerem Text darf keine Anfrage erfolgen.")
-
-    monkeypatch.setattr(
-        i_elevenlabs,
-        "urlopen",
-        unexpected_request,
-    )
-
-    with pytest.raises(ValueError, match="Text darf nicht leer sein"):
-        i_elevenlabs.ElevenLabsTTSProvider().synthesize("   ")
+def test_legacy_mp3_api_and_file_output(sessions, tmp_path):
+    target = tmp_path / "audio" / "segment.mp3"
+    assert i_elevenlabs.synthesize_mp3("Hello", str(target)) == str(target)
+    assert target.read_bytes() == sessions[0].body
+    assert sessions[0].calls[0][1]["params"] == {"output_format": "mp3_44100_128"}
+    assert "language_code" not in sessions[0].calls[0][1]["json"]
+    assert sessions[0].closed
 
 
-def test_leere_audioantwort_wird_abgelehnt(monkeypatch, elevenlabs_env):
-    class EmptyResponse:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, exc_type, exc_value, traceback):
-            return False
-
-        def read(self):
-            return b""
-
-    monkeypatch.setattr(
-        i_elevenlabs,
-        "urlopen",
-        lambda *args, **kwargs: EmptyResponse(),
-    )
-
-    with pytest.raises(RuntimeError, match="keine Audiodaten"):
-        i_elevenlabs.ElevenLabsTTSProvider().synthesize("Hello")
+def test_empty_text_does_not_send_request(sessions):
+    with i_elevenlabs.ElevenLabsTTSProvider() as provider:
+        with pytest.raises(ValueError, match="empty"):
+            provider.synthesize("  ")
+    assert sessions[0].calls == []
 
 
-def test_api_fehler_wird_weitergegeben(monkeypatch, elevenlabs_env):
-    error_body = json.dumps({
-        "detail": {
-            "status": "quota_exceeded",
-            "message": "Test quota exhausted",
-        }
-    }).encode("utf-8")
+@pytest.mark.parametrize("body", [b"", b"\x01"])
+def test_invalid_audio_is_rejected_and_session_closed(sessions, body):
+    with pytest.raises((ValueError, RuntimeError)):
+        with i_elevenlabs.ElevenLabsTTSProvider() as provider:
+            sessions[0].body = body
+            provider.synthesize("Hello")
+    assert sessions[0].closed
 
-    original_error = HTTPError(
-        url="https://api.elevenlabs.io",
-        code=429,
-        msg="Too Many Requests",
-        hdrs=None,
-        fp=BytesIO(error_body),
-    )
 
-    def failing_urlopen(*args, **kwargs):
-        raise original_error
+def test_http_error_is_safe_and_session_closed(sessions):
+    with pytest.raises(RuntimeError, match="HTTP 429.*quota_exceeded") as caught:
+        with i_elevenlabs.ElevenLabsTTSProvider() as provider:
+            sessions[0].status = 429
+            sessions[0].body = b'{"detail":{"status":"quota_exceeded","message":"private secret"}}'
+            provider.synthesize("Hello")
+    assert "private" not in str(caught.value)
+    assert sessions[0].closed
 
-    monkeypatch.setattr(
-        i_elevenlabs,
-        "urlopen",
-        failing_urlopen,
-    )
 
-    with pytest.raises(RuntimeError, match="HTTP 429") as caught:
-        i_elevenlabs.ElevenLabsTTSProvider().synthesize("Hello")
+@pytest.mark.parametrize("timeout", [0, -1, float("nan"), float("inf")])
+def test_invalid_timeout_is_rejected_without_session(sessions, timeout):
+    with pytest.raises(ValueError, match="timeout"):
+        i_elevenlabs.ElevenLabsTTSProvider(timeout_seconds=timeout)
+    assert not sessions
 
-    assert "quota_exceeded" in str(caught.value)
-    assert caught.value.__cause__ is original_error
+
+def test_missing_voice_fails_before_session(monkeypatch, sessions):
+    monkeypatch.delenv("VOICE_ID")
+    with pytest.raises(RuntimeError, match="ELEVENLABS_VOICE_ID"):
+        i_elevenlabs.ElevenLabsTTSProvider()
+    assert not sessions
+
+
+def test_connection_failure_closes_session(monkeypatch, sessions):
+    with pytest.raises(requests.Timeout):
+        with i_elevenlabs.ElevenLabsTTSProvider() as provider:
+            def fail(*args, **kwargs):
+                raise requests.Timeout("simulated timeout")
+            monkeypatch.setattr(sessions[0], "post", fail)
+            provider.synthesize("Hello")
+    assert sessions[0].closed
