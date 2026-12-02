@@ -124,7 +124,7 @@ class TranslatedSegment:
 
 @dataclass
 class SynthesizedSegment:
-    """Generated audio associated with a translated segment."""
+    """Generated audio; queue, synthesis and completion times are in seconds."""
 
     source: TranslatedSegment
     audio: bytes
@@ -132,3 +132,4 @@ class SynthesizedSegment:
     provider: str
     synthesis_seconds: float
     completed_at_seconds: float
+    queue_wait_seconds: float = 0.0
