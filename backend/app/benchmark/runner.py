@@ -105,7 +105,15 @@ def load_cases_from_metadata(metadata_path: Path) -> list[BenchmarkCase]:
     for turn in meta["turns"]:
         audio_path = base_dir / turn["audio_file"]
         if not audio_path.is_file():
-            raise SystemExit(f"Audio file not found: {audio_path}")
+            # Fallback: WAV lies directly next to the metadata file
+            fallback = base_dir / Path(turn["audio_file"]).name
+            if fallback.is_file():
+                audio_path = fallback
+            else:
+                raise SystemExit(
+                    f"Audio file not found: {audio_path} (also tried {fallback})"
+                )
+     
     cases.append(BenchmarkCase(
             id=f"{meta['dialogue_id']}_{turn['turn_id']}",
             audio_path=audio_path,
