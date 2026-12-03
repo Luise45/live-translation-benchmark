@@ -35,6 +35,56 @@ def load_audio(file_path: Path) -> tuple[np.ndarray, int]:
         
     return audio, sr
 
+def apply_noise(audio_data: np.ndarray, noise_data: np.ndarray, snr_db: float) -> np.ndarray:
+    """
+    Mix background noise into audio at a specific SNR (Signal-to-Noise Ratio).
+    
+    Args:
+        audio_data: Clean speech signal (1D numpy array).
+        noise_data: Background noise signal (1D numpy array).
+        snr_db: Target Signal-to-Noise Ratio in decibels (e.g., 10 for moderate noise).
+        
+    Returns:
+        Mixed audio signal with background noise.
+    """
+    # Ensure noise is at least as long as the audio (loop if necessary)
+    if len(noise_data) < len(audio_data):
+        repeat_times = (len(audio_data) // len(noise_data)) + 1
+        noise_data = np.tile(noise_data, repeat_times)
+    
+    # Cut noise to exact audio length
+    noise_segment = noise_data[:len(audio_data)]
+
+    # Calculate signal power (mean square)
+    signal_power = np.mean(audio_data ** 2)
+    
+    # If audio is completely silent, just return it
+    if signal_power == 0:
+        return audio_data
+
+    # Calculate target noise power for the given SNR
+    # Formula: SNR = 10 * log10(P_signal / P_noise) => P_noise = P_signal / 10^(SNR/10)
+    noise_power = signal_power / (10 ** (snr_db / 10))
+    
+    # Calculate current noise power
+    current_noise_power = np.mean(noise_segment ** 2)
+    
+    # Scale noise to target power
+    if current_noise_power > 0:
+        scale_factor = np.sqrt(noise_power / current_noise_power)
+        noise_segment = noise_segment * scale_factor
+
+    # Mix audio and noise
+    mixed = audio_data + noise_segment
+
+    # Prevent clipping (keep peak below 0.99 to avoid distortion)
+    peak = np.max(np.abs(mixed))
+    if peak > 0.99:
+        mixed = mixed * (0.99 / peak)
+
+    return mixed
+
+
 
 
 
