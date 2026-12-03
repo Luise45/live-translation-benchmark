@@ -93,15 +93,52 @@ def _append_record(record: RunRecord, run_dir: Path) -> None:
     with (run_dir / "results.jsonl").open("a", encoding="utf-8") as f:
         f.write(json.dumps(data, ensure_ascii=False, default=str) + "\n")
 
+# neu: runner should read the source and target language from the metadata file, not from the command line
+def load_cases_from_metadata(metadata_path: Path) -> list[BenchmarkCase]:
+    """Build one BenchmarkCase per turn from a dialogue metadata JSON.
+    audio_file paths in the metadata are relative to the metadata file.
+    Source and target language are taken from each turn.
+    """
+    meta = json.loads(metadata_path.read_text(encoding="utf-8-sig"))
+    base_dir = metadata_path.parent
+    cases = []
+    for turn in meta["turns"]:
+        audio_path = base_dir / turn["audio_file"]
+        if not audio_path.is_file():
+            raise SystemExit(f"Audio file not found: {audio_path}")
+        cases.append(BenchmarkCase(
+            id=f"{meta['dialogue_id']}_{turn['turn_id']}",  # e.g. d1_t01
+            audio_path=audio_path,
+            source_language=turn["source_language"],
+            target_language=turn["target_language"],
+        ))
+    return cases
+
 def main() -> None:
+    #new main part. Pasing --metadata is preferred, but --audio with --source and --target is still supported.
     parser = argparse.ArgumentParser(description="Run the live translation benchmark")
-    parser.add_argument("--candidates", nargs="+", required=True, choices=available_candidates())
-    parser.add_argument("--audio", nargs="+", type=Path, required=True)
-    parser.add_argument("--source", required=True)
-    parser.add_argument("--target", required=True)
+    parser.add_argument("--candidates", nargs="+", required=True,
+                        choices=available_candidates())
+    parser.add_argument("--metadata", nargs="+", type=Path,
+                        help="Dialogue metadata JSON file(s). Languages are read per turn.")
+    parser.add_argument("--audio", nargs="+", type=Path,
+                        help="WAV files (alternative to --metadata)")
+    parser.add_argument("--source", help="Source language (with --audio)")
+    parser.add_argument("--target", help="Target language (with --audio)")
     parser.add_argument("--repetitions", type=int, default=1)
     parser.add_argument("--output-dir", type=Path, default=Path("results"))
     args = parser.parse_args()
+
+    if args.metadata:
+        cases = [c for m in args.metadata for c in load_cases_from_metadata(m)]
+    elif args.audio and args.source and args.target:
+        cases = [
+            BenchmarkCase(id=p.stem, audio_path=p,
+                          source_language=args.source, target_language=args.target)
+            for p in args.audio
+        ]
+    else:
+        parser.error("Use either --metadata, or --audio together with --source and --target")
 
     cases = [
         BenchmarkCase(id=p.stem, audio_path=p,
