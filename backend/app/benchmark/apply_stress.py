@@ -84,13 +84,6 @@ def apply_noise(audio_data: np.ndarray, noise_data: np.ndarray, snr_db: float) -
 
     return mixed
 
-
-
-
-
-import numpy as np
-from scipy.signal import butter, sosfiltfilt, resample_poly
-
 def apply_telephony(audio_data: np.ndarray, sample_rate: int) -> tuple[np.ndarray, int]:
     """
     Simulates telephony quality (Narrowband 8kHz).
@@ -120,3 +113,46 @@ def apply_telephony(audio_data: np.ndarray, sample_rate: int) -> tuple[np.ndarra
 # Test logic (for local verification)
 if __name__ == "__main__":
     print("Telephony function is ready for integration.")
+
+def main():
+    """Main function to orchestrate the stress testing pipeline."""
+    # Load configuration (we will make this dynamic via CLI in the next step)
+    config_path = "backend/app/benchmark/configs/stress_config.yaml"
+    config = load_config(config_path)
+
+    baseline_dir = Path(config["baseline_dir"])
+    output_dir = Path(config["output_dir"])
+    
+    # Create output directory if it doesn't exist
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    # Load the noise file once (efficient)
+    noise_path = Path(config["noise_source"])
+    noise_data, noise_sr = load_audio(noise_path)
+    print(f"Loaded noise source: {noise_path.name} (SR: {noise_sr} Hz)")
+
+    # Process each baseline WAV file
+    for wav_file in baseline_dir.glob("*.wav"):
+        print(f"\nProcessing: {wav_file.name}")
+        
+        # Load clean baseline audio
+        audio_data, audio_sr = load_audio(wav_file)
+
+        # 1. Apply Moderate Noise (SNR 10 dB)
+        noisy_audio = apply_noise(audio_data, noise_data, config["snr_db"])
+        noisy_path = output_dir / f"{wav_file.stem}_noise_moderate.wav"
+        sf.write(noisy_path, noisy_audio, audio_sr, subtype='PCM_16')
+        print(f"  -> Created: {noisy_path.name}")
+
+        # 2. Apply Telephony Effect (8 kHz Narrowband)
+        telephony_audio, telephony_sr = apply_telephony(audio_data, audio_sr)
+        telephony_path = output_dir / f"{wav_file.stem}_narrowband_8k.wav"
+        sf.write(telephony_path, telephony_audio, telephony_sr, subtype='PCM_16')
+        print(f"  -> Created: {telephony_path.name}")
+
+    print("\nAll stressed variants generated successfully!")
+
+
+# Standard Python entry point
+if __name__ == "__main__":
+    main()    
