@@ -19,6 +19,11 @@ from scipy.signal import butter, sosfiltfilt, resample_poly
 # Fixed seed for reproducibility (Metrics PDF Section 18)
 SEED = 42
 
+def load_config(config_path: str) -> dict:
+    """Load YAML configuration file."""
+    with open(config_path, 'r', encoding='utf-8') as f:
+        return yaml.safe_load(f)
+
 
 
 
