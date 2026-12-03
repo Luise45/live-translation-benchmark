@@ -116,17 +116,19 @@ if __name__ == "__main__":
 
 def main():
     """Main function to orchestrate the stress testing pipeline."""
-    # Load configuration (we will make this dynamic via CLI in the next step)
-    config_path = "backend/app/benchmark/configs/stress_config.yaml"
-    config = load_config(config_path)
+    # Parse command line arguments
+    parser = argparse.ArgumentParser(description="Apply stress conditions to baseline audio.")
+    parser.add_argument("--config", type=str, required=True, help="Path to the YAML config file.")
+    args = parser.parse_args()
+
+    # Load configuration dynamically
+    config = load_config(args.config)
 
     baseline_dir = Path(config["baseline_dir"])
     output_dir = Path(config["output_dir"])
-    
-    # Create output directory if it doesn't exist
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    # Load the noise file once (efficient)
+    # Load the noise file once
     noise_path = Path(config["noise_source"])
     noise_data, noise_sr = load_audio(noise_path)
     print(f"Loaded noise source: {noise_path.name} (SR: {noise_sr} Hz)")
@@ -134,8 +136,6 @@ def main():
     # Process each baseline WAV file
     for wav_file in baseline_dir.glob("*.wav"):
         print(f"\nProcessing: {wav_file.name}")
-        
-        # Load clean baseline audio
         audio_data, audio_sr = load_audio(wav_file)
 
         # 1. Apply Moderate Noise (SNR 10 dB)
@@ -152,7 +152,5 @@ def main():
 
     print("\nAll stressed variants generated successfully!")
 
-
-# Standard Python entry point
 if __name__ == "__main__":
-    main()    
+    main()
