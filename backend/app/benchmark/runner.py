@@ -106,16 +106,24 @@ def load_cases_from_metadata(metadata_path: Path) -> list[BenchmarkCase]:
         audio_path = base_dir / turn["audio_file"]
         if not audio_path.is_file():
             raise SystemExit(f"Audio file not found: {audio_path}")
-        cases.append(BenchmarkCase(
-            id=f"{meta['dialogue_id']}_{turn['turn_id']}",  # e.g. d1_t01
+    cases.append(BenchmarkCase(
+            id=f"{meta['dialogue_id']}_{turn['turn_id']}",
             audio_path=audio_path,
             source_language=turn["source_language"],
             target_language=turn["target_language"],
+            reference=turn.get("reference_translation"),
+        
+            tags={
+                "dialogue_id": meta["dialogue_id"],
+                "turn_id": turn["turn_id"],
+                "speaker": turn["speaker"],
+                "metadata_file": str(metadata_path),
+            },
         ))
     return cases
 
 def main() -> None:
-    #new main part. Pasing --metadata is preferred, but --audio with --source and --target is still supported.
+    #neu main part. Pasing --metadata is preferred, but --audio with --source and --target is still supported.
     parser = argparse.ArgumentParser(description="Run the live translation benchmark")
     parser.add_argument("--candidates", nargs="+", required=True,
                         choices=available_candidates())
@@ -128,7 +136,8 @@ def main() -> None:
     parser.add_argument("--repetitions", type=int, default=1)
     parser.add_argument("--output-dir", type=Path, default=Path("results"))
     args = parser.parse_args()
-
+    #end
+    
     if args.metadata:
         cases = [c for m in args.metadata for c in load_cases_from_metadata(m)]
     elif args.audio and args.source and args.target:
