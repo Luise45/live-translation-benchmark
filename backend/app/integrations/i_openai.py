@@ -26,13 +26,20 @@ from pathlib import Path
 
 import websocket
 from dotenv import load_dotenv
-
+from array import array
 
 # Verbindung herstellen und Audio zerlegen. Audiomesswerte pro Sekunde unf Messwerte pro Nachricht. Wss für WebSocket Secure Verbindung. 
 URL = "wss://api.openai.com/v1/realtime/translations?model=gpt-realtime-translate"
 SAMPLE_RATE = 24000
 CHUNK_FRAMES = 4800  
 BYTES_PER_SAMPLE = 2  # PCM16
+SILENCE_PEAK = 200  # von 32768, ca. -44 dBFS
+
+def _is_silent(pcm: bytes) -> bool:
+    """True if a PCM16 chunk contains no audible signal."""
+    samples = array("h")
+    samples.frombytes(pcm)
+    return not samples or max(abs(s) for s in samples) < SILENCE_PEAK
 
 # receive wartet auf die Nachricht vom Server. Event ist was gerade passiert z.B session created oder error mit exception. 
 def receive(ws):
@@ -86,6 +93,7 @@ def translate(audio_path: Path, output_path: Path, target_language: str = "en"):
     stop = threading.Event()
     sender_errors, transcript, source_transcript, audio_chunks = [], [], [], []
     sender = None
+    last_speech_index = 0
 
     #Verbindung wird geöffnet
     ws = websocket.create_connection(
@@ -147,13 +155,15 @@ def translate(audio_path: Path, output_path: Path, target_language: str = "en"):
                         or event.get("format", "pcm16") != "pcm16"):
                     raise RuntimeError("Received unexpected audio format")
                 data = base64.b64decode(event["delta"], validate=True)
+                #print(f"{received_at - timing['input_start']:6.2f}s  {len(data):6d} bytes  peak={max(data) if data else 0}")
                 if data:
                     audio_chunks.append(data)
-                    # Track the arrival of the first and last non-empty audio chunks.
-                    if timing["first_output_audio"] is None:
-                        timing["first_output_audio"] = received_at
-
-                    timing["last_output_audio"] = received_at   
+                    if not _is_silent(data):
+                        last_speech_index = len(audio_chunks)
+                        if timing["first_output_audio"] is None:
+                            timing["first_output_audio"] = received_at
+                        timing["last_output_audio"] = received_at
+                 
                
             elif event["type"] == "session.input_transcript.delta":
                 source_transcript.append(event["delta"])
@@ -175,14 +185,15 @@ def translate(audio_path: Path, output_path: Path, target_language: str = "en"):
 
     if sender_errors:
         raise RuntimeError("Audio sending failed") from sender_errors[0]
-    if not audio_chunks:
-        raise RuntimeError("Session finished without translated audio")
+    if not last_speech_index:
+        raise RuntimeError("Session finished without audible translated audio")
 
     with wave.open(str(output_path), "wb") as audio:
         audio.setnchannels(1)
         audio.setsampwidth(2)
         audio.setframerate(SAMPLE_RATE)
-        audio.writeframes(b"".join(audio_chunks))
+        # Trailing silence is cut, silence at the start and in the middle stays
+        audio.writeframes(b"".join(audio_chunks[:last_speech_index]))
    
    # Latenz berechnen und zurückgeben.
     latency = {
