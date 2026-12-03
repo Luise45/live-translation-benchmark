@@ -157,11 +157,7 @@ def main() -> None:
     else:
         parser.error("Use either --metadata, or --audio together with --source and --target")
 
-    cases = [
-        BenchmarkCase(id=p.stem, audio_path=p,
-         source_language=args.source, target_language=args.target)
-        for p in args.audio
-    ]
+    
     records = run_benchmark(BenchmarkConfig(
         candidates=args.candidates, cases=cases,
         repetitions=args.repetitions, output_dir=args.output_dir,
