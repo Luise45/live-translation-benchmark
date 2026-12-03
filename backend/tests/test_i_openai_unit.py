@@ -475,3 +475,43 @@ class TestErrors:
         assert not wav_out.exists()
 
 
+class TestCleanup:
+    def test_connection_closed_after_success(self, install_ws, wav_in, wav_out):
+        fake = FakeWebSocket()
+        install_ws(fake)
+        i_openai.translate(wav_in, wav_out)
+        assert fake.close_calls == 1
+        assert fake.sent_of("session.close")  
+
+    def test_connection_closed_after_error(self, install_ws, wav_in, wav_out):
+        fake = FakeWebSocket(after_update=[{"type": "error", "error": {"message": "x"}}])
+        install_ws(fake)
+        with pytest.raises(RuntimeError):
+            i_openai.translate(wav_in, wav_out)
+        assert fake.close_calls == 1
+
+    def test_sender_stops_after_error(self, install_ws, tmp_path, wav_out):
+        long_audio = make_wav(tmp_path / "long.wav", make_pcm(TEST_CHUNK_FRAMES * 100)) 
+        fake = FakeWebSocket(after_update=[
+            {"type": "session.updated"},
+            {"type": "error", "error": {"message": "stop now"}}])
+        install_ws(fake)
+
+        with pytest.raises(RuntimeError, match="stop now"):
+            i_openai.translate(long_audio, wav_out)
+
+        sent_before = len(fake.sent)
+        import time
+        time.sleep(0.1)
+        assert len(fake.sent) == sent_before               
+        assert len(fake.sent_of("session.input_audio_buffer.append")) < 100
+        assert fake.sent_of("session.close") == []
+
+    def test_no_connection_leak_on_validation_error(self, install_ws, tmp_path, wav_out):
+        calls = install_ws(FakeWebSocket())
+        bad = make_wav(tmp_path / "bad.wav", make_pcm(480), rate=16000)
+        with pytest.raises(ValueError):
+            i_openai.translate(bad, wav_out)
+        assert calls == []
+
+
