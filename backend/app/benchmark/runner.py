@@ -114,7 +114,7 @@ def load_cases_from_metadata(metadata_path: Path) -> list[BenchmarkCase]:
                     f"Audio file not found: {audio_path} (also tried {fallback})"
                 )
      
-    cases.append(BenchmarkCase(
+        cases.append(BenchmarkCase(
             id=f"{meta['dialogue_id']}_{turn['turn_id']}",
             audio_path=audio_path,
             source_language=turn["source_language"],
