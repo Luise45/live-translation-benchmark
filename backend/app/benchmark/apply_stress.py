@@ -24,7 +24,16 @@ def load_config(config_path: str) -> dict:
     with open(config_path, 'r', encoding='utf-8') as f:
         return yaml.safe_load(f)
 
-
+def load_audio(file_path: Path) -> tuple[np.ndarray, int]:
+    """Load audio file and convert to mono."""
+    # Read audio as float64, always as 2D array (channels, samples)
+    audio, sr = sf.read(file_path, dtype='float64', always_2d=True)
+    
+    # Convert to mono by averaging channels if stereo/multi-channel
+    if audio.shape[1] > 1:
+        audio = audio.mean(axis=1)
+        
+    return audio, sr
 
 
 
