@@ -1,4 +1,23 @@
+"""
+apply_stress.py - Dynamically generates stressed audio variants for
+Robustness Check (XY-151).
 
+Reads clean baseline WAV files and produces two stressed variants:
+- noise_moderate: background noise at SNR 10 dB
+- narrowband_8k: telephony quality (8 kHz, bandpass 300-3400 Hz)
+
+Output goes to testdata/stress_output/ (gitignored).
+"""
+
+import argparse
+import yaml
+import numpy as np
+import soundfile as sf
+from pathlib import Path
+from scipy.signal import butter, sosfiltfilt, resample_poly
+
+# Fixed seed for reproducibility (Metrics PDF Section 18)
+SEED = 42
 
 
 
