@@ -26,12 +26,11 @@ def load_config(config_path: str) -> dict:
 
 def load_audio(file_path: Path) -> tuple[np.ndarray, int]:
     """Load audio file and convert to mono."""
-    # Read audio as float64, always as 2D array (channels, samples)
+    # Read audio as float64, always as 2D array (samples, channels)
     audio, sr = sf.read(file_path, dtype='float64', always_2d=True)
     
-    # Convert to mono by averaging channels if stereo/multi-channel
-    if audio.shape[1] > 1:
-        audio = audio.mean(axis=1)
+    # Always convert to 1D mono array by averaging channels
+    audio = audio.mean(axis=1)
         
     return audio, sr
 
@@ -89,10 +88,11 @@ def apply_telephony(audio_data: np.ndarray, sample_rate: int) -> tuple[np.ndarra
     Simulates telephony quality (Narrowband 8kHz).
     1. Bandpass filter (300 Hz - 3400 Hz)
     2. Downsampling to 8000 Hz
-    
-    Returns:
-        tuple: (filtered_audio_data, target_sample_rate)
     """
+    # Fix: Pad very short audio to at least 100 samples to prevent ValueError
+    if len(audio_data) < 100:
+        audio_data = np.pad(audio_data, (0, 100 - len(audio_data)))
+
     # 1. Bandpass filter (300Hz - 3400Hz)
     low, high = 300, 3400
     nyq = 0.5 * sample_rate
@@ -102,17 +102,12 @@ def apply_telephony(audio_data: np.ndarray, sample_rate: int) -> tuple[np.ndarra
     # 2. Downsample to 8000 Hz
     target_sr = 8000
     if sample_rate != target_sr:
-        # Calculate up/down factors for resample_poly
         gcd = np.gcd(sample_rate, target_sr)
         up = target_sr // gcd
         down = sample_rate // gcd
         filtered = resample_poly(filtered, up, down)
         
     return filtered, target_sr
-
-# Test logic (for local verification)
-if __name__ == "__main__":
-    print("Telephony function is ready for integration.")
 
 def main():
     """Main function to orchestrate the stress testing pipeline."""
@@ -129,7 +124,6 @@ def main():
     noise_data, noise_sr = load_audio(noise_path)
     print(f"Loaded noise source: {noise_path.name} (SR: {noise_sr} Hz)")
 
-    # Loop über beide Sprachpaar-Ordner
     for baseline_dir_str in baseline_dirs:
         baseline_dir = Path(baseline_dir_str)
         print(f"\n--- Processing directory: {baseline_dir} ---")
@@ -151,3 +145,6 @@ def main():
             print(f"  -> Created: {telephony_path.name}")
 
     print("\nAll stressed variants generated successfully!")
+
+if __name__ == "__main__":
+    main()
