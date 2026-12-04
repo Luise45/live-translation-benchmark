@@ -94,6 +94,7 @@ def translate(audio_path: Path, output_path: Path, target_language: str = "en"):
 
     # Vorbereitungen für das spätere Senden und Empfangen. Die Aufgaben sind: Stoppsignal für threads, Fehler sammenl, Platzhalter.
     sender_errors, transcript, source_transcript, audio_chunks = [], [], [], []
+    stop = threading.Event()
     sender = None
     last_speech_index = 0
 
