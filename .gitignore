@@ -44,3 +44,4 @@ testdata/stress_output/
 
 # --- XY-151: Baseline Audio (large files) ---
 testdata/dialogue_01_de-ben/audio/*.wav
+testdata/dialogue_01_de-tr/audio/*.wav
