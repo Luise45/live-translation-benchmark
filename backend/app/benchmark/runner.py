@@ -75,8 +75,10 @@ def _run_one(candidate: Candidate, case: BenchmarkCase, repetition: int, run_dir
         case.source_language, 
         case.target_language,
     )
-        audio_file = f"audio/{candidate.name}__{case.id}__r{repetition}.wav"
-        (run_dir / audio_file).write_bytes(result.translated_audio)
+        if result.translated_audio is not None:
+            destination = f"audio/{candidate.name}__{case.id}__r{repetition}.wav"
+            (run_dir / destination).write_bytes(result.translated_audio)
+            audio_file = destination
     except Exception as exc: #ein fehlögeschlagerern Fall soll Lauf nicht abbrechen
         error = f"{type(exc).__name__}: {exc}"
     wall_ms = (time.perf_counter() - start) * 1000.0
