@@ -41,3 +41,6 @@ testdata/noise/**/*.zip
 
 # --- XY-151: Dynamically generated stressed audio ---
 testdata/stress_output/
+
+# --- XY-151: Baseline Audio (large files) ---
+testdata/dialogue_01_de-ben/audio/*.wav
