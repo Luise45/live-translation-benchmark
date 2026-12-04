@@ -116,41 +116,38 @@ if __name__ == "__main__":
 
 def main():
     """Main function to orchestrate the stress testing pipeline."""
-    # Parse command line arguments
     parser = argparse.ArgumentParser(description="Apply stress conditions to baseline audio.")
     parser.add_argument("--config", type=str, required=True, help="Path to the YAML config file.")
     args = parser.parse_args()
 
-    # Load configuration dynamically
     config = load_config(args.config)
-
-    baseline_dir = Path(config["baseline_dir"])
+    baseline_dirs = config["baseline_dirs"]
     output_dir = Path(config["output_dir"])
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    # Load the noise file once
     noise_path = Path(config["noise_source"])
     noise_data, noise_sr = load_audio(noise_path)
     print(f"Loaded noise source: {noise_path.name} (SR: {noise_sr} Hz)")
 
-    # Process each baseline WAV file
-    for wav_file in baseline_dir.glob("*.wav"):
-        print(f"\nProcessing: {wav_file.name}")
-        audio_data, audio_sr = load_audio(wav_file)
+    # Loop über beide Sprachpaar-Ordner
+    for baseline_dir_str in baseline_dirs:
+        baseline_dir = Path(baseline_dir_str)
+        print(f"\n--- Processing directory: {baseline_dir} ---")
+        
+        for wav_file in baseline_dir.glob("*.wav"):
+            print(f"\nProcessing: {wav_file.name}")
+            audio_data, audio_sr = load_audio(wav_file)
 
-        # 1. Apply Moderate Noise (SNR 10 dB)
-        noisy_audio = apply_noise(audio_data, noise_data, config["snr_db"])
-        noisy_path = output_dir / f"{wav_file.stem}_noise_moderate.wav"
-        sf.write(noisy_path, noisy_audio, audio_sr, subtype='PCM_16')
-        print(f"  -> Created: {noisy_path.name}")
+            # 1. Apply Moderate Noise (SNR 10 dB)
+            noisy_audio = apply_noise(audio_data, noise_data, config["snr_db"])
+            noisy_path = output_dir / f"{wav_file.stem}_noise_moderate.wav"
+            sf.write(noisy_path, noisy_audio, audio_sr, subtype='PCM_16')
+            print(f"  -> Created: {noisy_path.name}")
 
-        # 2. Apply Telephony Effect (8 kHz Narrowband)
-        telephony_audio, telephony_sr = apply_telephony(audio_data, audio_sr)
-        telephony_path = output_dir / f"{wav_file.stem}_narrowband_8k.wav"
-        sf.write(telephony_path, telephony_audio, telephony_sr, subtype='PCM_16')
-        print(f"  -> Created: {telephony_path.name}")
+            # 2. Apply Telephony Effect (8 kHz Narrowband)
+            telephony_audio, telephony_sr = apply_telephony(audio_data, audio_sr)
+            telephony_path = output_dir / f"{wav_file.stem}_narrowband_8k.wav"
+            sf.write(telephony_path, telephony_audio, telephony_sr, subtype='PCM_16')
+            print(f"  -> Created: {telephony_path.name}")
 
     print("\nAll stressed variants generated successfully!")
-
-if __name__ == "__main__":
-    main()

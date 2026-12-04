@@ -1,0 +1,7 @@
+# Configuration for Robustness Check (XY-151)
+baseline_dirs:
+  - "testdata/dialogue_01_de-ben/audio/"
+  - "testdata/dialogue_01_de-tr/audio/"
+output_dir: "testdata/stress_output/"
+noise_source: "testdata/noise/DEMAND/ooffice_48k_ch01.wav"
+snr_db: 10
