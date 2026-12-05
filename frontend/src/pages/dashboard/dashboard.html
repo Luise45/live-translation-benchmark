@@ -1,17 +1,20 @@
 <section class="dashboard-page">
-  <header class="dashboard-introduction">
-    <h1>Dashboard</h1>
-
-    <a class="new-benchmark-link" routerLink="/runs">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M12 5v14M5 12h14"></path>
-      </svg>
-      Neuen Benchmark konfigurieren
-    </a>
-  </header>
-
   <section class="recent-runs-card" aria-labelledby="recent-runs-heading">
-    <h2 id="recent-runs-heading">Letzte Runs</h2>
+    <header class="recent-runs-header">
+      <div class="recent-runs-heading">
+        <h1 id="recent-runs-heading">Letzte Runs</h1>
+      </div>
+      <a
+        class="view-all-runs-link"
+        routerLink="/runs"
+        [queryParams]="{ section: 'history' }"
+      >
+        Alle Runs anzeigen
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 12h14m-6-6 6 6-6 6"></path>
+        </svg>
+      </a>
+    </header>
 
     <div class="recent-runs-table-wrapper">
       <table class="recent-runs-table">
@@ -82,6 +85,7 @@
                 }"
               ></ng-container>
             </td>
+          </tr>
 
           <tr *ngIf="recentBenchmarkRuns.length === 0">
             <td colspan="6" class="empty-runs-message">Keine beendeten Runs vorhanden.</td>
@@ -90,6 +94,13 @@
       </table>
     </div>
   </section>
+
+  <a class="new-benchmark-link" routerLink="/runs">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 5v14M5 12h14"></path>
+    </svg>
+    Neuen Benchmark konfigurieren
+  </a>
 
   <!--  testsets, sprachen, candidates -->
   <ng-template
