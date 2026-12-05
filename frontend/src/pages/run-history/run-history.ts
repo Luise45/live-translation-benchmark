@@ -26,6 +26,9 @@ export class RunHistory implements OnInit {
   @ViewChild('detailSection')
   detailSection?: ElementRef<HTMLElement>;
 
+  @ViewChild('historyAccordion')
+  historyAccordion?: ElementRef<HTMLDetailsElement>;
+
   readonly runs = runHistoryMockData;
   readonly entriesPerPageOptions = [5, 10, 20];
 
@@ -49,6 +52,12 @@ export class RunHistory implements OnInit {
 
     if (Number.isInteger(requestedRunId) && this.runs.some((run) => run.id === requestedRunId)) {
       this.toggleRunDetails(requestedRunId);
+    }
+  }
+
+  setHistoryExpanded(isExpanded: boolean): void {
+     if (this.historyAccordion) {
+      this.historyAccordion.nativeElement.open = isExpanded;
     }
   }
 
