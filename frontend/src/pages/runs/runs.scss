@@ -184,75 +184,6 @@ input:focus-visible {
   background: #dfe9ff;
 }
 
-/* ansicht der provider karussel/kachel */
-.view-switch {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-
-  padding: 4px;
-  border: 1px solid #e1e8f4;
-  border-radius: 9px;
-  background: #f1f5fc;
-}
-
-.view-switch-button {
-  display: grid;
-  place-items: center;
-
-  width: 38px;
-  height: 35px;
-  padding: 6px;
-
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: #617592;
-}
-
-.view-switch-button svg {
-  width: 22px;
-  height: 22px;
-
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  pointer-events: none;
-}
-
-.view-switch-button:hover:not(.active) {
-  background: #e3ebf9;
-}
-
-.view-switch-button.active {
-  background: var(--runs-primary-blue);
-  color: #ffffff;
-}
-
-/* kandidatenkarten */
-.candidate-display {
-  margin-top: 14px;
-}
-
-.candidate-list {
-  display: grid;
-  gap: 10px;
-  min-width: 0;
-  grid-auto-rows: 110px;
-}
-
-.candidate-list.grid-view,
-.candidate-list.carousel-view {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-.candidate-display.carousel-layout {
-  display: grid;
-  grid-template-columns: 36px minmax(0, 1fr) 36px;
-  align-items: center;
-  gap: 8px;
-}
-
 .candidate-card {
   display: flex;
   align-items: flex-start;
@@ -321,85 +252,11 @@ input:focus-visible {
   overflow-wrap: anywhere;
 }
 
-.architecture-label {
-  padding: 3px 7px;
-  border-radius: 20px;
-
-  background: #e5ebff;
-  color: #385cc1;
-
-  font-size: 10px;
-  font-weight: 700;
-}
-
 .no-candidates {
   grid-column: 1 / -1;
   margin: 0;
   padding: 20px;
   color: #64748b;
-}
-
-/* karussellpfeile, paginator */
-.carousel-arrow,
-.pagination-button {
-  display: grid;
-  place-items: center;
-
-  width: 36px;
-  height: 38px;
-
-  border: 1px solid #d6dfed;
-  border-radius: 8px;
-  background: #ffffff;
-  color: #28539d;
-}
-
-.carousel-arrow svg,
-.pagination-button svg {
-  width: 19px;
-  height: 19px;
-
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-
-  pointer-events: none;
-}
-
-.carousel-arrow:hover:not(:disabled),
-.pagination-button:hover:not(:disabled) {
-  background: #edf4ff;
-}
-
-.carousel-arrow:disabled,
-.pagination-button:disabled {
-  opacity: 0.35;
-}
-
-.carousel-arrow:focus:not(:focus-visible) {
-  outline: none;
-  box-shadow: none;
-}
-
-.carousel-arrow:focus-visible {
-  outline: 2px solid var(--runs-focus-blue);
-  outline-offset: 2px;
-}
-
-.candidate-pagination {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  margin-top: 15px;
-}
-
-.pagination-current-page {
-  color: #456080;
-  font-size: 12px;
-  font-weight: 600;
 }
 
 .configuration-bottom-row {
@@ -529,17 +386,6 @@ input:focus-visible {
   }
 }
 
-@media (max-width: 900px) {
-  .candidate-list.grid-view {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .candidate-list.carousel-view {
-    grid-template-columns: repeat(5, minmax(155px, 1fr));
-    overflow-x: auto;
-  }
-}
-
 @media (max-width: 700px) {
 
   .configuration-toggle {
@@ -574,10 +420,6 @@ input:focus-visible {
     grid-column: 1 / -1;
   }
 
-  .candidate-list.grid-view {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .configuration-bottom-row {
     grid-template-columns: 1fr;
     gap: 16px;
@@ -585,11 +427,5 @@ input:focus-visible {
 
   .start-run-button {
     grid-column: auto;
-  }
-}
-
-@media (max-width: 480px) {
-  .candidate-list.grid-view {
-    grid-template-columns: 1fr;
   }
 }
