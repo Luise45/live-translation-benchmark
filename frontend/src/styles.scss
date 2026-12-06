@@ -110,6 +110,133 @@ h3 {
   outline: none;
 }
 
-.candidate-search input:focus-visible {
+.candidate-search:focus-within input:focus-visible {
   outline: none;
+}
+
+/* dropdown für architekturtyp, testsets, sprachen */
+.configuration-dropdown {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+.configuration-dropdown-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+
+  min-height: 44px;
+  padding: 9px 12px;
+
+  border: 1px solid #d0dced;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #273e65;
+
+  cursor: pointer;
+  list-style: none;
+}
+
+.configuration-dropdown-toggle::-webkit-details-marker {
+  display: none;
+}
+
+.configuration-dropdown-toggle::marker {
+  content: '';
+}
+
+.configuration-dropdown-toggle > svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.configuration-dropdown-toggle:hover {
+  border-color: #a8c1f5;
+  background: #f8faff;
+}
+
+.configuration-dropdown-toggle:focus-visible {
+  outline: 3px solid #7da4f9;
+  outline-offset: 2px;
+}
+
+/* geöffnetes dropdown */
+.configuration-dropdown[open] .configuration-dropdown-toggle {
+  border-color: #80a3f0;
+  background: #eef3ff;
+}
+
+.configuration-dropdown[open] .configuration-dropdown-toggle > svg {
+  transform: rotate(180deg);
+}
+
+/* optionsliste */
+.configuration-dropdown-options {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  z-index: 10;
+
+  width: 100%;
+  padding: 5px;
+
+  border: 1px solid #d0dced;
+  border-radius: 9px;
+  background: #ffffff;
+  box-shadow: 0 10px 24px #17254220;
+}
+
+/* klickbare optionen für architektur, testsets */
+.configuration-dropdown-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+
+  width: 100%;
+  padding: 10px 12px;
+
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #273e65;
+
+  text-align: left;
+  cursor: pointer;
+}
+
+.configuration-dropdown-option:hover {
+  background: #f0f4ff;
+}
+
+.configuration-dropdown-option.selected {
+  background: #eef3ff;
+  color: #315be8;
+  font-weight: 600;
+}
+
+.configuration-dropdown-option:focus-visible {
+  outline: 2px solid #7da4f9;
+  outline-offset: -2px;
+}
+
+.configuration-dropdown-option svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }

@@ -1,23 +1,83 @@
 <section class="candidates-page" aria-label="Verfügbare Candidates">
-  <label class="candidate-search">
-    <svg
-      class="candidate-search-icon"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-    >
-      <circle cx="11" cy="11" r="7"></circle>
-      <path d="M20 20l-4-4"></path>
-    </svg>
+  <div class="candidate-toolbar">
+    <label class="candidate-search">
+      <svg
+        class="candidate-search-icon"
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+      >
+        <circle cx="11" cy="11" r="7"></circle>
+        <path d="M20 20l-4-4"></path>
+      </svg>
 
-    <input
-      #candidateSearchInput
-      type="search"
-      aria-label="Candidates suchen"
-      placeholder="Candidates suchen ..."
-      [value]="candidateSearchText"
-      (input)="candidateSearchText = candidateSearchInput.value"
-    />
-  </label>
+      <input
+        #candidateSearchInput
+        type="search"
+        aria-label="Candidates suchen"
+        placeholder="Candidates suchen ..."
+        [value]="candidateSearchText"
+        (input)="candidateSearchText = candidateSearchInput.value"
+      />
+    </label>
+
+    <details
+      #architectureDropdown
+      class="configuration-dropdown"
+    >
+      <summary class="configuration-dropdown-toggle">
+        <span>
+          Architekturtyp:
+          {{ selectedArchitecture === 'all'
+            ? 'Alle'
+            : architectureLabels[selectedArchitecture] }}
+        </span>
+
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m6 9 6 6 6-6"></path>
+        </svg>
+      </summary>
+
+      <div
+        class="configuration-dropdown-options"
+        role="group"
+        aria-label="Architekturtypen"
+      >
+        <button
+          type="button"
+          class="configuration-dropdown-option"
+          [class.selected]="selectedArchitecture === 'all'"
+          [attr.aria-pressed]="selectedArchitecture === 'all'"
+          (click)="selectedArchitecture = 'all'; architectureDropdown.open = false"
+        >
+          <span>Alle Architekturen</span>
+
+          @if (selectedArchitecture === 'all') {
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m5 12 4 4L19 6"></path>
+            </svg>
+          }
+        </button>
+
+        @for (architecture of architectureTypes; track architecture) {
+          <button
+            type="button"
+            class="configuration-dropdown-option"
+            [class.selected]="selectedArchitecture === architecture"
+            [attr.aria-pressed]="selectedArchitecture === architecture"
+            (click)="selectedArchitecture = architecture; architectureDropdown.open = false"
+          >
+            <span>{{ architectureLabels[architecture] }}</span>
+
+            @if (selectedArchitecture === architecture) {
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m5 12 4 4L19 6"></path>
+              </svg>
+            }
+          </button>
+        }
+      </div>
+    </details>
+  </div>
 
   <ul class="candidate-grid">
     @for (candidate of filteredCandidates; track candidate.id) {
@@ -32,7 +92,7 @@
       </li>
     } @empty {
       <li class="candidate-empty">
-        Keine Candidates verfügbar.
+        Keine passenden Candidates gefunden.
       </li>
     }
   </ul>

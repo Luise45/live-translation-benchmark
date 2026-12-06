@@ -30,12 +30,6 @@
   font-weight: 600;
 }
 
-.candidate-description {
-  margin: 12px 0 0;
-  color: var(--color-secondary-text);
-  font-size: 13px;
-}
-
 .candidate-empty {
   color: var(--color-secondary-text);
 }
@@ -61,8 +55,16 @@
   background: #ffffff;
 }
 
-.candidates-page > .candidate-search {
-  width: 100%;
-  max-width: 420px;
+.candidate-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 350px) minmax(0, 240px);
+  align-items: stretch;
+  gap: 10px;
   margin-bottom: 16px;
 }
+
+.candidate-toolbar > .candidate-search {
+  width: 100%;
+  min-height: 44px;
+}
+

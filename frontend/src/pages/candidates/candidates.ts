@@ -11,6 +11,7 @@ export class Candidates {
   readonly candidates = mockCandidates;
 
   candidateSearchText = '';
+  selectedArchitecture: CandidateArchitecture | 'all' = 'all';
 
   readonly architectureLabels: Record<CandidateArchitecture, string> = {
     direct_s2s: 'Direct S2S',
@@ -19,14 +20,25 @@ export class Candidates {
     opaque_integrated: 'Integrated',
   };
 
+  readonly architectureTypes = Object.keys(
+    this.architectureLabels
+  ) as CandidateArchitecture[];
+
   get filteredCandidates(): Candidate[] {
     const searchText = this.candidateSearchText.trim().toLowerCase();
 
-    return this.candidates.filter(candidate =>
-      candidate.name.toLowerCase().includes(searchText) ||
-      candidate.components.some(component =>
-        component.providerName.toLowerCase().includes(searchText)
-      )
-    );
+    return this.candidates.filter(candidate => {
+      const matchesSearch =
+        candidate.name.toLowerCase().includes(searchText) ||
+        candidate.components.some((component) =>
+          component.providerName.toLowerCase().includes(searchText)
+        );
+
+      const matchesArchitecture =
+        this.selectedArchitecture === 'all' ||
+        candidate.architecture === this.selectedArchitecture;
+
+      return matchesSearch && matchesArchitecture;
+    });
   }
 }
