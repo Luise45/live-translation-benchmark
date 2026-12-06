@@ -68,3 +68,48 @@ h3 {
     --font-size-h3: 20px;
   }
 }
+
+// searchbar
+.candidate-search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+
+  min-width: 0;
+  padding: 0 11px;
+
+  border: 1px solid #d0dced;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.candidate-search:focus-within {
+  border: 2px solid #315be8;
+  padding: 0 10px;
+  outline: none;
+}
+
+.candidate-search-icon {
+  width: 23px;
+  height: 23px;
+  flex-shrink: 0;
+
+  fill: none;
+  stroke: #496a9f;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.candidate-search input {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 0;
+
+  border: 0;
+  background: transparent;
+  outline: none;
+}
+
+.candidate-search input:focus-visible {
+  outline: none;
+}

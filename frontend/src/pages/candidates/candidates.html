@@ -1,6 +1,26 @@
 <section class="candidates-page" aria-label="Verfügbare Candidates">
+  <label class="candidate-search">
+    <svg
+      class="candidate-search-icon"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      <circle cx="11" cy="11" r="7"></circle>
+      <path d="M20 20l-4-4"></path>
+    </svg>
+
+    <input
+      #candidateSearchInput
+      type="search"
+      aria-label="Candidates suchen"
+      placeholder="Candidates suchen ..."
+      [value]="candidateSearchText"
+      (input)="candidateSearchText = candidateSearchInput.value"
+    />
+  </label>
+
   <ul class="candidate-grid">
-    @for (candidate of candidates; track candidate.id) {
+    @for (candidate of filteredCandidates; track candidate.id) {
       <li class="candidate-card">
         <h2 class="candidate-name">
           {{ candidate.name }}
@@ -9,7 +29,6 @@
         <span class="candidate-architecture">
           {{ architectureLabels[candidate.architecture] }}
         </span>
-        
       </li>
     } @empty {
       <li class="candidate-empty">

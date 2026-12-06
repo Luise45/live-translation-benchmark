@@ -1,5 +1,5 @@
 import { Component } from '@angular/core';
-import { CandidateArchitecture } from '../../models/candidate.model';
+import type { CandidateArchitecture, Candidate } from '../../models/candidate.model';
 import { mockCandidates } from '../../mock-data/candidate.mock-data';
 
 @Component({
@@ -10,10 +10,23 @@ import { mockCandidates } from '../../mock-data/candidate.mock-data';
 export class Candidates {
   readonly candidates = mockCandidates;
 
+  candidateSearchText = '';
+
   readonly architectureLabels: Record<CandidateArchitecture, string> = {
     direct_s2s: 'Direct S2S',
     full_cascade: 'Full Cascade',
     hybrid: 'Hybrid',
     opaque_integrated: 'Integrated',
   };
+
+  get filteredCandidates(): Candidate[] {
+    const searchText = this.candidateSearchText.trim().toLowerCase();
+
+    return this.candidates.filter(candidate =>
+      candidate.name.toLowerCase().includes(searchText) ||
+      candidate.components.some(component =>
+        component.providerName.toLowerCase().includes(searchText)
+      )
+    );
+  }
 }

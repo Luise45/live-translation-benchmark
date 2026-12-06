@@ -4,7 +4,7 @@
 
 .candidate-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
   margin: 0;
   padding: 0;
@@ -40,8 +40,29 @@
   color: var(--color-secondary-text);
 }
 
+@media (max-width: 1100px) {
+  .candidate-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 550px) {
   .candidate-grid {
     grid-template-columns: 1fr;
   }
+}
+
+.candidates-page {
+  width: 100%;
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: #ffffff;
+}
+
+.candidates-page > .candidate-search {
+  width: 100%;
+  max-width: 420px;
+  margin-bottom: 16px;
 }
