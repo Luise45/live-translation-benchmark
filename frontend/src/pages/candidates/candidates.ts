@@ -2,10 +2,7 @@ import { Component } from '@angular/core';
 
 @Component({
   selector: 'app-candidates',
-  template: `
-    <section>
-      <h1>Candidates</h1>
-    </section>
-  `,
+  templateUrl: './candidates.html',
+  styleUrl: './candidates.scss',
 })
 export class Candidates {}
