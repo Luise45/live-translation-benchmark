@@ -1,7 +1,7 @@
 from time import perf_counter
 
 from backend.app.core.models import BenchmarkResult
-# Ablauf und Zeitmessung
+# Ablauf und Zeitmessung für Latency
 
 class CascadeCandidate:
     def __init__(self, stt: STT, translator: Translator, tts: TTS):
