@@ -13,6 +13,7 @@ import { RunHistory } from '../run-history/run-history';
 
 type CandidateView = 'carousel' | 'grid';
 
+// derzeit provider anstatt vollständige candidate pipeline 
 type BenchmarkCandidate = {
   id: string;
   providerName: string;
