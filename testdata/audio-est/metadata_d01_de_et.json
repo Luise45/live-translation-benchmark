@@ -1,0 +1,627 @@
+{
+  "schema_version": "1.0",
+  "dialogue_id": "d01",
+  "title": "Höhere Mobilfunkrechnung nach Rabattende",
+  "client_language": "et",
+  "agent_language": "de",
+  "instructions": {
+    "usage": "Eine Kopie pro Sprache und Baseline-Dialog erstellen.",
+    "paths": "Alle Dateipfade sind relativ zum Ordner dieser metadata.json; vorgeschlagene Pfade müssen geprüft werden.",
+    "timing": "start_seconds und end_seconds sind Schnittgrenzen in Sekunden ab Beginn der vollständigen Originalaufnahme; end_seconds ist exklusiv. Unbekannte Zeiten sind null.",
+    "text": "script_text ist der geplante Text; source_transcript ist vorläufig aus script_text übernommen und anhand der Aufnahme zu korrigieren. reference_translation steht in der target_language.",
+    "annotations": "Kritische Fakten gemeinsam je Baseline festlegen. Pro Fakt ein Eintrag. expected_value nur bei konkreten Werten setzen, sonst null. Akzeptierte Varianten sind Beispiele, keine vollständige Liste.",
+    "release": "status erst nach vollständiger Prüfung auf approved setzen. Keine unbekannten Schnittzeiten in freigegebenen Dateien belassen."
+  },
+  "recording": {
+    "recording_id": "full_dialogue",
+    "audio_file": "recordings/d01_de_et_full.wav",
+    "recorded_on": null,
+    "permission": {
+      "status": "pending",
+      "allowed_use": null,
+      "access": null,
+      "evidence_reference": null
+    }
+  },
+  "turn_audio_format": {
+    "container": "wav",
+    "encoding": "PCM_S16LE",
+    "sample_rate_hz": 24000,
+    "channels": 1
+  },
+  "review": {
+    "status": "pending",
+    "reviewer_id": null,
+    "reviewed_on": null,
+    "checks": {
+      "complete": null,
+      "audio_playable": null,
+      "audio_format_valid": null,
+      "paths_valid": null,
+      "cuts_checked": null,
+      "transcripts_checked": null,
+      "references_checked": null,
+      "annotations_checked": null
+    }
+  },
+  "turns": [
+    {
+      "turn_id": "t01",
+      "speaker": "client",
+      "source_language": "et",
+      "target_language": "de",
+      "audio_file": "audio/d01_t01_client_et.wav",
+      "original_recording_id": "full_dialogue",
+      "start_seconds": 0.578,
+      "end_seconds": 13.737,
+      "script_text": "Tere päevast! Vaatan praegu oma mobiiliarvet. Sel kuul on see viis eurot suurem kui tavaliselt. Ma pole aga ühtegi lisateenust tellinud. Kas saaksite vaadata, millest see vahe tuleb?",
+      "source_transcript": "Tere päevast! Vaatan praegu oma mobiiliarvet. Sel kuul on see viis eurot suurem kui tavaliselt. Ma pole aga ühtegi lisateenust tellinud. Kas saaksite vaadata, millest see vahe tuleb?",
+      "reference_translation": "Guten Tag. Ich schaue gerade auf meine Handyrechnung. Diesen Monat sind es fünf Euro mehr als sonst. Ich habe aber nichts dazugebucht. Können Sie mal nachsehen, woher das kommt?",
+      "critical_information": [
+        {
+          "id": "t01_fact_01",
+          "meaning": "Rechnung fünf Euro höher",
+          "expected_value": "5 EUR",
+          "accepted_target_variants": [
+            "fünf Euro mehr"
+          ]
+        },
+        {
+          "id": "t01_fact_02",
+          "meaning": "Keine Zusatzleistung dazugebucht",
+          "expected_value": null,
+          "accepted_target_variants": [
+            "nichts dazugebucht"
+          ]
+        }
+      ],
+      "terminology": [
+        {
+          "source_term": "mobiiliarve",
+          "accepted_translations": [
+            "Handyrechnung"
+          ]
+        },
+        {
+          "source_term": "lisateenus",
+          "accepted_translations": [
+            "Zusatzleistung"
+          ]
+        }
+      ]
+    },
+    {
+      "turn_id": "t02",
+      "speaker": "agent",
+      "source_language": "de",
+      "target_language": "et",
+      "audio_file": "audio/d01_t02_agent_de.wav",
+      "original_recording_id": "full_dialogue",
+      "start_seconds": 13.963,
+      "end_seconds": 23.29,
+      "script_text": "Ja, ich sehe mir die Rechnung an. Wie ist Ihr Name, und haben Sie Ihre Vertragsnummer zur Hand? Nennen Sie mir bitte auch die Anschrift, unter der der Vertrag läuft.",
+      "source_transcript": "Ja, ich sehe mir die Rechnung an. Wie ist Ihr Name, und haben Sie Ihre Vertragsnummer zur Hand? Nennen Sie mir bitte auch die Anschrift, unter der der Vertrag läuft.",
+      "reference_translation": "Jah, vaatan teie arve üle. Kuidas on teie nimi? Kas teil on lepingunumber käepärast? Palun öelge ka, milline aadress on lepingus kirjas.",
+      "critical_information": [
+        {
+          "id": "t02_fact_01",
+          "meaning": "Frage nach dem Namen",
+          "expected_value": null,
+          "accepted_target_variants": [
+            "teie nimi"
+          ]
+        },
+        {
+          "id": "t02_fact_02",
+          "meaning": "Frage nach der Vertragsnummer",
+          "expected_value": null,
+          "accepted_target_variants": [
+            "lepingunumber"
+          ]
+        },
+        {
+          "id": "t02_fact_03",
+          "meaning": "Frage nach der Vertragsanschrift",
+          "expected_value": null,
+          "accepted_target_variants": [
+            "aadress on lepingus kirjas"
+          ]
+        }
+      ],
+      "terminology": [
+        {
+          "source_term": "Vertragsnummer",
+          "accepted_translations": [
+            "lepingunumber"
+          ]
+        },
+        {
+          "source_term": "Anschrift",
+          "accepted_translations": [
+            "aadress"
+          ]
+        }
+      ]
+    },
+    {
+      "turn_id": "t03",
+      "speaker": "client",
+      "source_language": "et",
+      "target_language": "de",
+      "audio_file": "audio/d01_t03_client_et.wav",
+      "original_recording_id": "full_dialogue",
+      "start_seconds": 23.521,
+      "end_seconds": 39.471,
+      "script_text": "Laura Neumann. Lepingu number on viis, kaheksa, kolm, üks, seitse, neli. Aadress on Gartenstraße kaheksateist, Hannover. Postiindeks on kolm, null, üks, viis, üheksa.",
+      "source_transcript": "Laura Neumann. Lepingu number on viis, kaheksa, kolm, üks, seitse, neli. Aadress on Gartenstraße kaheksateist, Hannover. Postiindeks on kolm, null, üks, viis, üheksa.",
+      "reference_translation": "Laura Neumann. Die Vertragsnummer ist fünf, acht, drei, eins, sieben, vier. Die Adresse ist Gartenstraße achtzehn in Hannover, Postleitzahl drei, null, eins, fünf, neun.",
+      "critical_information": [
+        {
+          "id": "t03_fact_01",
+          "meaning": "Name der Kundin",
+          "expected_value": "Laura Neumann",
+          "accepted_target_variants": [
+            "Laura Neumann"
+          ]
+        },
+        {
+          "id": "t03_fact_02",
+          "meaning": "Vertragsnummer",
+          "expected_value": "583174",
+          "accepted_target_variants": [
+            "583174"
+          ]
+        },
+        {
+          "id": "t03_fact_03",
+          "meaning": "Straße und Hausnummer",
+          "expected_value": "Gartenstraße 18",
+          "accepted_target_variants": [
+            "Gartenstraße 18"
+          ]
+        },
+        {
+          "id": "t03_fact_04",
+          "meaning": "Ort",
+          "expected_value": "Hannover",
+          "accepted_target_variants": [
+            "Hannover"
+          ]
+        },
+        {
+          "id": "t03_fact_05",
+          "meaning": "Postleitzahl",
+          "expected_value": "30159",
+          "accepted_target_variants": [
+            "30159"
+          ]
+        }
+      ],
+      "terminology": [
+        {
+          "source_term": "lepingu number",
+          "accepted_translations": [
+            "Vertragsnummer"
+          ]
+        },
+        {
+          "source_term": "postiindeks",
+          "accepted_translations": [
+            "Postleitzahl"
+          ]
+        }
+      ]
+    },
+    {
+      "turn_id": "t04",
+      "speaker": "agent",
+      "source_language": "de",
+      "target_language": "et",
+      "audio_file": "audio/d01_t04_agent_de.wav",
+      "original_recording_id": "full_dialogue",
+      "start_seconds": 39.471,
+      "end_seconds": 50.751,
+      "script_text": "Danke, Frau Neumann. Ich habe den Vertrag geöffnet. Sie haben den Tarif Mobil Flex zwanzig mit zwanzig Gigabyte. Geht es um die Novemberrechnung über vierundzwanzig Euro neunzig?",
+      "source_transcript": "Danke, Frau Neumann. Ich habe den Vertrag geöffnet. Sie haben den Tarif Mobil Flex zwanzig mit zwanzig Gigabyte. Geht es um die Novemberrechnung über vierundzwanzig Euro neunzig?",
+      "reference_translation": "Aitäh, proua Neumann. Mul on nüüd teie leping ees. Teil on pakett Mobil Flex kakskümmend, mis sisaldab kakskümmend gigabaiti andmemahtu. Kas mõtlete novembrikuu arvet summas kakskümmend neli eurot ja üheksakümmend senti?",
+      "critical_information": [
+        {
+          "id": "t04_fact_01",
+          "meaning": "Tarifbezeichnung",
+          "expected_value": "Mobil Flex 20",
+          "accepted_target_variants": [
+            "Mobil Flex kakskümmend"
+          ]
+        },
+        {
+          "id": "t04_fact_02",
+          "meaning": "Datenvolumen",
+          "expected_value": "20 GB",
+          "accepted_target_variants": [
+            "kakskümmend gigabaiti"
+          ]
+        },
+        {
+          "id": "t04_fact_03",
+          "meaning": "Novemberrechnung",
+          "expected_value": "November",
+          "accepted_target_variants": [
+            "novembrikuu arve"
+          ]
+        },
+        {
+          "id": "t04_fact_04",
+          "meaning": "Rechnungsbetrag",
+          "expected_value": "24,90 EUR",
+          "accepted_target_variants": [
+            "kakskümmend neli eurot ja üheksakümmend senti"
+          ]
+        }
+      ],
+      "terminology": [
+        {
+          "source_term": "Tarif",
+          "accepted_translations": [
+            "pakett"
+          ]
+        },
+        {
+          "source_term": "Datenvolumen",
+          "accepted_translations": [
+            "andmemaht"
+          ]
+        }
+      ]
+    },
+    {
+      "turn_id": "t05",
+      "speaker": "client",
+      "source_language": "et",
+      "target_language": "de",
+      "audio_file": "audio/d01_t05_client_et.wav",
+      "original_recording_id": "full_dialogue",
+      "start_seconds": 50.977,
+      "end_seconds": 68.138,
+      "script_text": "Jah, täpselt. Seni oli arve üheksateist eurot ja üheksakümmend senti. Mõtlesin juba, et äkki muutsin äpis kogemata mõnda seadet. Tegelikult vaatasin seal ainult, kui palju mul andmemahtu alles on.",
+      "source_transcript": "Jah, täpselt. Seni oli arve üheksateist eurot ja üheksakümmend senti. Mõtlesin juba, et äkki muutsin äpis kogemata mõnda seadet. Tegelikult vaatasin vaatasin seal ainult, kui palju mul andmemahtu alles on.",
+      "reference_translation": "Ja, genau. Bisher waren es neunzehn Euro neunzig. Ich dachte schon, ich hätte aus Versehen in der App irgendetwas umgestellt. Aber eigentlich habe ich da nur nach meinem Datenvolumen geschaut.",
+      "critical_information": [
+        {
+          "id": "t05_fact_01",
+          "meaning": "Bisheriger Rechnungsbetrag",
+          "expected_value": "19,90 EUR",
+          "accepted_target_variants": [
+            "neunzehn Euro neunzig"
+          ]
+        },
+        {
+          "id": "t05_fact_02",
+          "meaning": "Kundin vermutete versehentliche Änderung in der App",
+          "expected_value": null,
+          "accepted_target_variants": [
+            "aus Versehen in der App irgendetwas umgestellt"
+          ]
+        },
+        {
+          "id": "t05_fact_03",
+          "meaning": "In der App nur nach Datenvolumen geschaut",
+          "expected_value": null,
+          "accepted_target_variants": [
+            "nur nach meinem Datenvolumen geschaut"
+          ]
+        }
+      ],
+      "terminology": [
+        {
+          "source_term": "andmemaht",
+          "accepted_translations": [
+            "Datenvolumen"
+          ]
+        }
+      ]
+    },
+    {
+      "turn_id": "t06",
+      "speaker": "agent",
+      "source_language": "de",
+      "target_language": "et",
+      "audio_file": "audio/d01_t06_agent_de.wav",
+      "original_recording_id": "full_dialogue",
+      "start_seconds": 68.365,
+      "end_seconds": 86.061,
+      "script_text": "Ein Tarifwechsel ist hier nicht eingetragen. Ihr Vertrag läuft seit dem ersten November zweitausendfünfundzwanzig. Für die ersten zwölf Monate gab es fünf Euro Rabatt. Der ist am einunddreißigsten Oktober zweitausendsechsundzwanzig ausgelaufen. Deshalb steht jetzt der reguläre Preis auf der Rechnung.",
+      "source_transcript": "Ein Tarifwechsel ist hier nicht eingetragen. Ihr Vertrag läuft seit dem ersten November zweitausendfünfundzwanzig. Für die ersten zwölf Monate gab es fünf Euro Rabatt. Der ist am einunddreißigsten Oktober zweitausendsechsundzwanzig ausgelaufen. Deshalb steht jetzt der reguläre Preis auf der Rechnung.",
+      "reference_translation": "Paketi vahetamise kohta siin märget ei ole. Teie leping kehtib alates kahe tuhande kahekümne viienda aasta esimesest novembrist. Esimesel kaheteistkümnel kuul oli kuutasu viis eurot soodsam. Soodustus lõppes kahe tuhande kahekümne kuuenda aasta kolmekümne esimesel oktoobril. Seetõttu on arvel nüüd tavahind.",
+      "critical_information": [
+        {
+          "id": "t06_fact_01",
+          "meaning": "Kein Tarifwechsel eingetragen",
+          "expected_value": null,
+          "accepted_target_variants": [
+            "paketi vahetamise kohta märget ei ole"
+          ]
+        },
+        {
+          "id": "t06_fact_02",
+          "meaning": "Vertragsbeginn",
+          "expected_value": "2025-11-01",
+          "accepted_target_variants": [
+            "kahe tuhande kahekümne viienda aasta esimesest novembrist"
+          ]
+        },
+        {
+          "id": "t06_fact_03",
+          "meaning": "Rabattdauer",
+          "expected_value": "12 Monate",
+          "accepted_target_variants": [
+            "kaheteistkümnel kuul"
+          ]
+        },
+        {
+          "id": "t06_fact_04",
+          "meaning": "Monatlicher Rabatt",
+          "expected_value": "5 EUR",
+          "accepted_target_variants": [
+            "viis eurot soodsam"
+          ]
+        },
+        {
+          "id": "t06_fact_05",
+          "meaning": "Rabattende",
+          "expected_value": "2026-10-31",
+          "accepted_target_variants": [
+            "kahe tuhande kahekümne kuuenda aasta kolmekümne esimesel oktoobril"
+          ]
+        },
+        {
+          "id": "t06_fact_06",
+          "meaning": "Regulärer Preis wegen Rabattendes",
+          "expected_value": null,
+          "accepted_target_variants": [
+            "soodustus lõppes ja arvel on tavahind"
+          ]
+        }
+      ],
+      "terminology": [
+        {
+          "source_term": "Tarifwechsel",
+          "accepted_translations": [
+            "paketi vahetamine"
+          ]
+        },
+        {
+          "source_term": "Rabatt",
+          "accepted_translations": [
+            "soodustus"
+          ]
+        },
+        {
+          "source_term": "regulärer Preis",
+          "accepted_translations": [
+            "tavahind"
+          ]
+        }
+      ]
+    },
+    {
+      "turn_id": "t07",
+      "speaker": "client",
+      "source_language": "et",
+      "target_language": "de",
+      "audio_file": "audio/d01_t07_client_et.wav",
+      "original_recording_id": "full_dialogue",
+      "start_seconds": 86.377,
+      "end_seconds": 102.889,
+      "script_text": "Ah nii, see soodustus kehtis siis ainult aasta. See oli mul meelest läinud. Aga kakskümmend gigabaiti on mul ikka alles? Ja lepinguperiood ei hakka ju nüüd uuesti otsast peale?",
+      "source_transcript": "Ah nii, see soodustus kehtis siis ainult aasta. See oli mu mul meelest läinud. Aga kakskümmend gigabaiti on mul ikka alles? Ja lepinguperiood e ei hakka ju nüüd uuesti otsast peale?",
+      "reference_translation": "Ach, das war nur für ein Jahr. Das hatte ich nicht mehr im Kopf. Die zwanzig Gigabyte habe ich aber weiterhin? Und die Laufzeit fängt jetzt nicht wieder von vorne an?",
+      "critical_information": [
+        {
+          "id": "t07_fact_01",
+          "meaning": "Rabatt galt nur ein Jahr",
+          "expected_value": "1 Jahr",
+          "accepted_target_variants": [
+            "nur für ein Jahr"
+          ]
+        },
+        {
+          "id": "t07_fact_02",
+          "meaning": "Frage nach Fortbestand des Datenvolumens",
+          "expected_value": "20 GB",
+          "accepted_target_variants": [
+            "zwanzig Gigabyte weiterhin"
+          ]
+        },
+        {
+          "id": "t07_fact_03",
+          "meaning": "Frage, ob Laufzeit nicht neu beginnt",
+          "expected_value": null,
+          "accepted_target_variants": [
+            "Laufzeit fängt nicht wieder von vorne an"
+          ]
+        }
+      ],
+      "terminology": [
+        {
+          "source_term": "lepinguperiood",
+          "accepted_translations": [
+            "Vertragslaufzeit"
+          ]
+        }
+      ]
+    },
+    {
+      "turn_id": "t08",
+      "speaker": "agent",
+      "source_language": "de",
+      "target_language": "et",
+      "audio_file": "audio/d01_t08_agent_de.wav",
+      "original_recording_id": "full_dialogue",
+      "start_seconds": 102.889,
+      "end_seconds": 113.218,
+      "script_text": "Die zwanzig Gigabyte bleiben, und die Laufzeit beginnt nicht neu. Geändert hat sich nur der Preis durch das Rabattende. Ich kann Ihnen die Übersicht dazu noch einmal schicken.",
+      "source_transcript": "Die zwanzig Gigabyte bleiben, und die Laufzeit beginnt nicht neu. Geändert hat sich nur der Preis durch das Rabattende. Ich kann Ihnen die Übersicht dazu noch einmal schicken.",
+      "reference_translation": "Jah, kakskümmend gigabaiti jääb teile alles ja lepinguperiood ei alga uuesti. Soodustuse lõppemise tõttu muutus ainult hind. Võin teile selle kohta ülevaate uuesti saata.",
+      "critical_information": [
+        {
+          "id": "t08_fact_01",
+          "meaning": "Datenvolumen bleibt erhalten",
+          "expected_value": "20 GB",
+          "accepted_target_variants": [
+            "kakskümmend gigabaiti jääb teile alles"
+          ]
+        },
+        {
+          "id": "t08_fact_02",
+          "meaning": "Laufzeit beginnt nicht neu",
+          "expected_value": null,
+          "accepted_target_variants": [
+            "lepinguperiood ei alga uuesti"
+          ]
+        },
+        {
+          "id": "t08_fact_03",
+          "meaning": "Nur Preis wegen Rabattende geändert",
+          "expected_value": null,
+          "accepted_target_variants": [
+            "soodustuse lõppemise tõttu muutus ainult hind"
+          ]
+        },
+        {
+          "id": "t08_fact_04",
+          "meaning": "Übersicht erneut senden angeboten",
+          "expected_value": null,
+          "accepted_target_variants": [
+            "ülevaate uuesti saata"
+          ]
+        }
+      ],
+      "terminology": [
+        {
+          "source_term": "Laufzeit",
+          "accepted_translations": [
+            "lepinguperiood"
+          ]
+        },
+        {
+          "source_term": "Rabattende",
+          "accepted_translations": [
+            "soodustuse lõppemine"
+          ]
+        },
+        {
+          "source_term": "Übersicht",
+          "accepted_translations": [
+            "ülevaade"
+          ]
+        }
+      ]
+    },
+    {
+      "turn_id": "t09",
+      "speaker": "client",
+      "source_language": "et",
+      "target_language": "de",
+      "audio_file": "audio/d01_t09_client_et.wav",
+      "original_recording_id": "full_dialogue",
+      "start_seconds": 113.444,
+      "end_seconds": 130.576,
+      "script_text": "Jah, palun saatke see mulle e-postiga. Siis saan selle rahulikult läbi lugeda. Täna ma esialgu midagi muuta ei soovi ja lepingut ma ka lõpetada ei taha. Tahtsin lihtsalt aru saada, miks arve suurem on.",
+      "source_transcript": "Jah, palun saatke see mulle e-postiga. Siis saan selle rahulikult läbi lugeda. Täna ma esialgu midagi muuta ei soovi ja lepingut ma ka lõpetada ei taha. Tahtsin lihtsalt aru saada, miks arve suurem on.",
+      "reference_translation": "Ja, bitte per E-Mail. Dann lese ich mir das in Ruhe durch. Heute möchte ich erst einmal nichts ändern und auch nicht kündigen. Mir ging es nur darum, die Rechnung zu verstehen.",
+      "critical_information": [
+        {
+          "id": "t09_fact_01",
+          "meaning": "Übersicht per E-Mail gewünscht",
+          "expected_value": null,
+          "accepted_target_variants": [
+            "bitte per E-Mail"
+          ]
+        },
+        {
+          "id": "t09_fact_02",
+          "meaning": "Heute keine Änderung gewünscht",
+          "expected_value": null,
+          "accepted_target_variants": [
+            "heute nichts ändern"
+          ]
+        },
+        {
+          "id": "t09_fact_03",
+          "meaning": "Keine Kündigung gewünscht",
+          "expected_value": null,
+          "accepted_target_variants": [
+            "nicht kündigen"
+          ]
+        }
+      ],
+      "terminology": [
+        {
+          "source_term": "e-postiga",
+          "accepted_translations": [
+            "per E-Mail"
+          ]
+        },
+        {
+          "source_term": "lepingut lõpetada",
+          "accepted_translations": [
+            "Vertrag kündigen"
+          ]
+        }
+      ]
+    },
+    {
+      "turn_id": "t10",
+      "speaker": "agent",
+      "source_language": "de",
+      "target_language": "et",
+      "audio_file": "audio/d01_t10_agent_de.wav",
+      "original_recording_id": "full_dialogue",
+      "start_seconds": 130.916,
+      "end_seconds": 141.245,
+      "script_text": "In Ordnung. Ich schicke die Übersicht an die hinterlegte E-Mail-Adresse. Ich nehme keine Tarifänderung und keine Kündigung auf. Vielen Dank für Ihren Anruf, Frau Neumann. Auf Wiederhören.",
+      "source_transcript": "In Ordnung. Ich schicke die Übersicht an die hinterlegte E-Mail-Adresse. Ich nehme keine Tarifänderung und keine Kündigung auf. Vielen Dank für Ihren Anruf, Frau Neumann. Auf Wiederhören.",
+      "reference_translation": "Selge. Saadan ülevaate lepingus märgitud e-posti aadressile. Ma ei vormista paketi vahetust ega lepingu lõpetamist. Suur tänu kõne eest, proua Neumann. Kuulmiseni!",
+      "critical_information": [
+        {
+          "id": "t10_fact_01",
+          "meaning": "Übersicht an hinterlegte E-Mail-Adresse senden",
+          "expected_value": null,
+          "accepted_target_variants": [
+            "ülevaate lepingus märgitud e-posti aadressile"
+          ]
+        },
+        {
+          "id": "t10_fact_02",
+          "meaning": "Keine Tarifänderung aufgenommen",
+          "expected_value": null,
+          "accepted_target_variants": [
+            "ei vormista paketi vahetust"
+          ]
+        },
+        {
+          "id": "t10_fact_03",
+          "meaning": "Keine Kündigung aufgenommen",
+          "expected_value": null,
+          "accepted_target_variants": [
+            "ei vormista lepingu lõpetamist"
+          ]
+        }
+      ],
+      "terminology": [
+        {
+          "source_term": "Tarifänderung",
+          "accepted_translations": [
+            "paketi vahetus"
+          ]
+        },
+        {
+          "source_term": "Kündigung",
+          "accepted_translations": [
+            "lepingu lõpetamine"
+          ]
+        }
+      ]
+    }
+  ]
+}
