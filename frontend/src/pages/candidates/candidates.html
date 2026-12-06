@@ -1,0 +1,20 @@
+<section class="candidates-page" aria-label="Verfügbare Candidates">
+  <ul class="candidate-grid">
+    @for (candidate of candidates; track candidate.id) {
+      <li class="candidate-card">
+        <h2 class="candidate-name">
+          {{ candidate.name }}
+        </h2>
+
+        <span class="candidate-architecture">
+          {{ architectureLabels[candidate.architecture] }}
+        </span>
+        
+      </li>
+    } @empty {
+      <li class="candidate-empty">
+        Keine Candidates verfügbar.
+      </li>
+    }
+  </ul>
+</section>

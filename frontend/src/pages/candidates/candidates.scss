@@ -1,0 +1,47 @@
+:host {
+  display: block;
+}
+
+.candidate-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.candidate-card {
+  padding: 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: #ffffff;
+}
+
+.candidate-name {
+  margin: 0 0 8px;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.candidate-architecture {
+  color: var(--color-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.candidate-description {
+  margin: 12px 0 0;
+  color: var(--color-secondary-text);
+  font-size: 13px;
+}
+
+.candidate-empty {
+  color: var(--color-secondary-text);
+}
+
+@media (max-width: 550px) {
+  .candidate-grid {
+    grid-template-columns: 1fr;
+  }
+}

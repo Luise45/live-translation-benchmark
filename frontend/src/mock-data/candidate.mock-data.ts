@@ -3,9 +3,8 @@ import { Candidate } from '../models/candidate.model';
 export const mockCandidates: Candidate[] = [
   {
     id: 'demo-aws-cascade',
-    name: 'AWS Cloud Cascade (Demo)',
+    name: 'AWS Cloud Cascade',
     architecture: 'full_cascade',
-    description: 'Beispiel einer vollständigen STT-MT-TTS-Pipeline.',
     components: [
       {
         role: 'speech_to_text',
@@ -26,9 +25,8 @@ export const mockCandidates: Candidate[] = [
   },
   {
     id: 'demo-direct-s2s',
-    name: 'Direct S2S (Demo)',
+    name: 'Direct S2S',
     architecture: 'direct_s2s',
-    description: 'Beispiel einer direkten Audio-zu-Audio-Pipeline.',
     components: [
       {
         role: 'speech_to_speech',
