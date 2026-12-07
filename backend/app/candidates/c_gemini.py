@@ -137,3 +137,10 @@ def prepare_audio(input_path: Path, work_dir: Path) -> tuple[Path, dict]:
 
     return converted_path, {"converted": True, "original_sample_rate": rate,
                             "original_channels": channels}
+
+def estimate_cost_usd(input_duration_s: float, output_duration_s: float) -> float:
+    """Input and output audio are billed as tokens (25 tokens per second)."""
+    tokens_per_s = PRICING["audio_tokens_per_second"]
+    input_cost = input_duration_s * tokens_per_s * PRICING["input_usd_per_1m_tokens"] / 1e6
+    output_cost = output_duration_s * tokens_per_s * PRICING["output_usd_per_1m_tokens"] / 1e6
+    return round(input_cost + output_cost, 6)

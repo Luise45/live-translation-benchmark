@@ -89,3 +89,9 @@ def test_16k_mono_is_not_converted(tmp_path):
     prepared, info = c_gemini.prepare_audio(source, tmp_path)
     assert prepared == source
     assert info["converted"] is False
+
+def test_cost_one_minute_in_and_out():
+    # 60 s * 25 tokens = 1500 tokens each way
+    # 1500 * 3.50 / 1e6 + 1500 * 21.00 / 1e6 = 0.00525 + 0.0315
+    assert c_gemini.estimate_cost_usd(60, 60) == pytest.approx(0.03675)
+    assert c_gemini.estimate_cost_usd(0, 0) == 0
