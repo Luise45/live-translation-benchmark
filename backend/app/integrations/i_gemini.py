@@ -217,3 +217,64 @@ def build_latency(timing: dict, input_duration_s: float) -> dict:
             timing.get("last_output_audio"), timing.get("input_end")),
         "input_duration_seconds": round(input_duration_s, 3),
     }
+
+def translate(audio_path: Path, output_path: Path, target_language: str = "en"):
+    """Translates one WAV file (16 kHz mono PCM16) with Gemini Live Translate.
+
+    Returns (source_transcript, translated_transcript, latency_dict).
+    """
+    audio_path, output_path = Path(audio_path), Path(output_path)
+    if audio_path.resolve() == output_path.resolve():
+        raise ValueError("Input and output paths must be different")
+
+    input_duration_s = check_input_audio(audio_path)
+    api_key = get_api_key()
+
+    timing = {"input_start": None, "input_end": None,
+              "first_output_audio": None, "last_output_audio": None}
+    collected = new_collected()
+    stop = threading.Event()
+    sender_errors = []
+    sender = None
+
+    ws = connect(api_key)
+    try:
+        start_session(ws, target_language)
+
+        # from now on recv() waits only a short time, so we can check the end
+        ws.settimeout(RECV_POLL_S)
+        sender = threading.Thread(
+            target=send_audio,
+            args=(ws, audio_path, timing, stop, sender_errors),
+            daemon=True,
+        )
+        sender.start()
+
+        while not is_finished(timing, time.perf_counter()):
+            if sender_errors:
+                raise RuntimeError("Audio sending failed") from sender_errors[0]
+            try:
+                event = receive(ws)
+            except (ConnectionError, websocket.WebSocketConnectionClosedException):
+                if timing["input_end"] is None:
+                    raise
+                break  # server closed after the input ended: normal end
+            if event is not None:
+                handle_event(event, time.perf_counter(), timing, collected)
+    finally:
+        stop.set()
+        ws.close()
+        if sender is not None:
+            sender.join(timeout=5)
+
+    if sender_errors:
+        raise RuntimeError("Audio sending failed") from sender_errors[0]
+    if not collected["audio"]:
+        raise RuntimeError("Session finished without translated audio")
+
+    write_output_wav(output_path, collected["audio"])
+    return (
+        "".join(collected["source_transcript"]),
+        "".join(collected["translated_transcript"]),
+        build_latency(timing, input_duration_s),
+    )
