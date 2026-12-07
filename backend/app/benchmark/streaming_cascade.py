@@ -3,8 +3,8 @@
 import logging
 import time
 from collections.abc import Callable
-from queue import Queue
 from pathlib import Path
+from queue import Queue
 from threading import Event, Thread
 
 from app.core.interfaces import (
@@ -30,6 +30,8 @@ def run_streaming_cascade(
     target_language: str,
     tts_provider: TTSProvider | None = None,
     on_audio: Callable[[SynthesizedSegment], None] | None = None,
+    on_audio_chunk: Callable[[TranslatedSegment, bytes], None] | None = None,
+    on_skipped_segment: Callable[[STTSegment, str], None] | None = None,
     on_segment: Callable[[STTSegment], None] | None = None,
     started_at: float | None = None,
 ) -> list[TranslatedSegment]:
@@ -83,7 +85,11 @@ def run_streaming_cascade(
 
     def receive_segment(segment: STTSegment) -> None:
         if on_segment is not None:
-            on_segment(segment)
+            try:
+                on_segment(segment)
+            except Exception as error:
+                record_error("on_segment", error, segment.segment_id)
+                return
 
         # Translate stable segments immediately to reduce waiting. Deepgram's
         # speech_final marks a detected pause; waiting preserves more utterance
@@ -120,10 +126,10 @@ def run_streaming_cascade(
                     translation_finished = time.perf_counter()
 
                     if not text.strip():
-                        raise ValueError(
-                            "Empty translation for segment "
-                            f"{segment.segment_id}."
-                        )
+                        logger.warning("Skipping empty translation: segment_id=%s", segment.segment_id)
+                        if on_skipped_segment is not None:
+                            on_skipped_segment(segment, "empty_translation")
+                        continue
 
                     translated = TranslatedSegment(
                         source=segment,
@@ -169,7 +175,17 @@ def run_streaming_cascade(
             try:
                 synthesis_started = time.perf_counter()
 
-                audio = tts_provider.synthesize(segment.text)
+                stream_synthesize = getattr(tts_provider, "synthesize_stream", None)
+                if callable(stream_synthesize):
+                    def receive_chunk(chunk: bytes) -> None:
+                        if failed.is_set():
+                            raise RuntimeError("TTS stream cancelled.")
+                        if on_audio_chunk is not None:
+                            on_audio_chunk(segment, chunk)
+                    audio = stream_synthesize(segment.text, on_chunk=receive_chunk)
+                else:
+                    audio = tts_provider.synthesize(segment.text)
+
 
                 synthesis_finished = time.perf_counter()
 
