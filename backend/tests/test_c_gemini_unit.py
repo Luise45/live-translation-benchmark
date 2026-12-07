@@ -95,3 +95,66 @@ def test_cost_one_minute_in_and_out():
     # 1500 * 3.50 / 1e6 + 1500 * 21.00 / 1e6 = 0.00525 + 0.0315
     assert c_gemini.estimate_cost_usd(60, 60) == pytest.approx(0.03675)
     assert c_gemini.estimate_cost_usd(0, 0) == 0
+
+@pytest.fixture
+def fake_i_gemini(monkeypatch):
+    """Replaces i_gemini.translate with a fake and records the calls."""
+    fake_ws = types.ModuleType("websocket")
+    fake_ws.WebSocketTimeoutException = type("FakeTimeout", (Exception,), {})
+    fake_ws.WebSocketConnectionClosedException = type("FakeClosed", (Exception,), {})
+    monkeypatch.setitem(sys.modules, "websocket", fake_ws)  # if websocket-client is missing
+    i_gemini = importlib.import_module("app.integrations.i_gemini")
+    calls = []
+
+    def fake_translate(audio_path, output_path, target_language):
+        with wave.open(str(audio_path)) as w:
+            calls.append({"rate": w.getframerate(), "channels": w.getnchannels(),
+                          "target": target_language})
+        # 0.5 s translated "audio" at 24 kHz
+        with wave.open(str(output_path), "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(24000)
+            w.writeframes(b"\x00\x00" * 12000)
+        return " Guten Tag ", " Good afternoon ", {"first_audio_latency_ms": 640.0}
+
+    monkeypatch.setattr(i_gemini, "translate", fake_translate)
+    return calls
+
+
+@pytest.mark.parametrize("source, target", [("de", "en"), ("en", "de")])
+def test_both_directions(fake_i_gemini, tmp_path, source, target):
+    audio = write_wav(tmp_path / "in.wav", 24000, 1, seconds=1.0)
+
+    result = c_gemini.GeminiCandidate().translate(audio, source, target)
+
+    # the integration got 16 kHz mono and the right target language
+    assert fake_i_gemini == [{"rate": 16000, "channels": 1, "target": target}]
+
+    # shared result format
+    assert result.candidate == "gemini_s2s"
+    assert result.provider == "google"
+    assert result.architecture == "s2s"
+    assert result.model == "gemini-3.5-live-translate-preview"
+    assert (result.source_language, result.target_language) == (source, target)
+    assert result.source_transcript == "Guten Tag"
+    assert result.translated_transcript == "Good afternoon"
+    assert result.translated_audio[:4] == b"RIFF"
+    assert result.time_to_first_audio_ms == 640.0
+    assert result.input_audio_duration_s == pytest.approx(1.0)
+    assert result.output_audio_duration_s == pytest.approx(0.5)
+    assert result.output_sample_rate == 24000
+    assert result.cost_usd == pytest.approx(c_gemini.estimate_cost_usd(1.0, 0.5))
+    assert result.metadata["audio_conversion"]["converted"] is True
+
+
+def test_missing_audio_file(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        c_gemini.GeminiCandidate().translate(tmp_path / "nope.wav", "de", "en")
+
+
+def test_invalid_language_stops_before_api(fake_i_gemini, tmp_path):
+    audio = write_wav(tmp_path / "in.wav", 16000, 1)
+    with pytest.raises(ValueError):
+        c_gemini.GeminiCandidate().translate(audio, "de", "xyz123")
+    assert fake_i_gemini == []  # integration was not called
