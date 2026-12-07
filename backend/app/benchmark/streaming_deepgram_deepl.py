@@ -11,6 +11,7 @@ import wave
 
 import websocket
 import requests
+import deepl
 
 from app.benchmark.streaming_cascade import run_streaming_cascade
 from app.benchmark.streaming_evaluation import segment_metrics_ms
@@ -57,7 +58,17 @@ def transcribe_streaming(
         if enable_tts else None
     )
     audio_results: list[dict] = []
+    audio_chunks: list[dict] = []
+    skipped_segments: list[dict] = []
     received_segments: list[STTSegment] = []
+
+    def receive_audio_chunk(segment, chunk: bytes) -> None:
+        audio_chunks.append({
+            "segment_id": segment.source.segment_id,
+            "sequence": len(audio_chunks) + 1,
+            "byte_count": len(chunk),
+            "received_at_seconds": time.perf_counter() - started_at,
+        })
 
     def save_audio(segment: SynthesizedSegment) -> None:
         """Save each completed segment directly in the TTS worker."""
@@ -113,7 +124,10 @@ def transcribe_streaming(
             target_language=deepl_target,
             tts_provider=tts_provider,
             on_audio=save_audio if enable_tts else None,
+            on_audio_chunk=receive_audio_chunk if enable_tts else None,
             on_segment=received_segments.append,
+            on_skipped_segment=lambda segment, reason: skipped_segments.append({
+                "segment_id": segment.segment_id, "reason": reason, "status": "skipped"}),
             started_at=started_at,
         )
 
@@ -219,7 +233,7 @@ def transcribe_streaming(
             "audio_started_at_ms": input_start * 1000 if input_start is not None else None,
             "audio_segments": [
                 {"segment_id": item["segment_id"],
-                 "queue_wait_ms": item["queue_wait_seconds"] * 1000,
+                 "queue_wait_ms": item["queue_wait_seconds"] * 1000 if item["queue_wait_seconds"] is not None else None,
                  "synthesis_ms": item["synthesis_seconds"] * 1000,
                  "completed_at_ms": item["completed_at_seconds"] * 1000,
                  "available_at_ms": item["available_at_seconds"] * 1000,
@@ -230,6 +244,7 @@ def transcribe_streaming(
             "segments": segment_metrics_ms(translated_segments),
         },
         "translated_segments": len(translation_results),
+        "skipped_segments": skipped_segments,
         "total_elapsed_seconds": total_seconds,
         "request_id": metadata.request_id,
     }
@@ -237,6 +252,12 @@ def transcribe_streaming(
     if enable_tts:
         result.update({
             "tts_provider": tts_provider.name,
+            "audio_chunks": audio_chunks,
+            "audio_chunk_format": "pcm_s16le_24000_mono" if audio_chunks else None,
+            "time_to_first_audio_chunk_seconds": (
+                audio_chunks[0]["received_at_seconds"] - input_start
+                if audio_chunks and input_start is not None else None
+            ),
             "audio_results": audio_results,
             "synthesized_segments": len(audio_results),
             "time_to_first_audio_seconds": first_audio_latency,
@@ -303,8 +324,9 @@ def main():
         wave.Error,
         websocket.WebSocketException,
         requests.RequestException,
+        deepl.DeepLException,
     ) as error:
-        parser.exit(1, f"Streaming failed: {error}\n")
+        parser.exit(1, f"Streaming failed ({type(error).__name__}).\n")
 
 
 if __name__ == "__main__":
