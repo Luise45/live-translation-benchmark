@@ -109,3 +109,40 @@ def test_invalid_key_rejected_with_401(run):
     with pytest.raises(websocket.WebSocketBadStatusException):
         run(raises=exc)
 
+# Building and sending the request
+def test_session_update_and_audio_chunks(run):
+    _, fake, _, _ = run()
+
+    # Message order: session.update first, session.close last.
+    types = [m["type"] for m in fake.sent]
+    assert types[0] == "session.update" and types[-1] == "session.close"
+
+
+# processing the response events
+def test_response_events_are_processed(run):
+    (source, translation, latency), _, _, out = run()
+    assert (source, translation) == ("Hallo", "Hello")
+    assert latency["first_audio_latency_ms"] >= 0
+    with wave.open(str(out), "rb") as w:
+        assert w.readframes(w.getnframes()) == AUDIO_OUT
+
+# Error cases are handled correctly
+@pytest.mark.parametrize("error", [
+    {"code": "rate_limit_exceeded", "message": "Rate limit reached"},
+    {"code": "server_error", "message": "boom"},
+])
+def test_error_event_raises(run, error):
+    fake = FakeWS(after_update=[{"type": "error", "error": error}])
+    with pytest.raises(RuntimeError, match=error["message"]):
+        run(fake)
+
+
+# Shutdown of connection is handled 
+def test_connection_closed_on_success_and_on_error(run):
+    _, fake, _, _ = run()
+    assert fake.close_calls == 1
+
+    fake = FakeWS(after_update=[{"type": "error", "error": {"message": "x"}}])
+    with pytest.raises(RuntimeError):
+        run(fake)
+    assert fake.close_calls == 1
