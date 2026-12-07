@@ -131,3 +131,20 @@ def test_build_setup_message(i_gemini, target):
     assert config["responseModalities"] == ["AUDIO"]
     assert config["translationConfig"] == {
         "targetLanguageCode": target, "echoTargetLanguage": False}
+
+def test_connect_sends_key_in_header(i_gemini):
+    calls = []
+    i_gemini.websocket.create_connection = lambda url, **kw: calls.append((url, kw)) or "ws"
+    assert i_gemini.connect("AQ.secret") == "ws"
+    url, kwargs = calls[0]
+    assert url == i_gemini.URL
+    assert "AQ.secret" not in url
+    assert kwargs["header"] == ["x-goog-api-key: AQ.secret"]
+
+
+def test_start_session_waits_for_setup_complete(i_gemini):
+    ws = ScriptedWebSocket([FakeTimeout, '{"other": {}}', '{"setupComplete": {}}'])
+    i_gemini.start_session(ws, "de")
+    assert ws.messages == []  # all three messages were read
+    assert ws.sent[0]["setup"]["generationConfig"]["translationConfig"][
+        "targetLanguageCode"] == "de"
