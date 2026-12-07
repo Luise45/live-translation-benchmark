@@ -75,3 +75,13 @@ def test_check_input_audio_wrong(i_gemini, tmp_path, rate, channels, seconds):
     path = write_wav(tmp_path / "in.wav", rate, channels, seconds)
     with pytest.raises(ValueError):
         i_gemini.check_input_audio(path)
+
+def test_get_api_key(i_gemini, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "  AQ.test-key  ")
+    assert i_gemini.get_api_key() == "AQ.test-key"
+
+
+def test_get_api_key_missing(i_gemini, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    with pytest.raises(ValueError, match="GEMINI_API_KEY"):
+        i_gemini.get_api_key()

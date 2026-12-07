@@ -64,3 +64,11 @@ def check_input_audio(audio_path: Path) -> float:
         if audio.getnframes() == 0:
             raise ValueError("Input recording is empty")
         return audio.getnframes() / INPUT_SAMPLE_RATE
+
+
+def get_api_key() -> str:
+    """Reads GEMINI_API_KEY (old "AIza..." and new "AQ...." keys both work)."""
+    api_key = (os.getenv("GEMINI_API_KEY") or "").strip()
+    if not api_key:
+        raise ValueError("Set GEMINI_API_KEY in .env")
+    return api_key
