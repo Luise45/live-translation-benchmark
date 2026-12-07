@@ -476,7 +476,7 @@ def test_streaming_speichert_audio_vor_ende_der_eingabe(
             self.closed = False
             sessions.append(self)
 
-        def post(self, url, *, params, json, headers, timeout, allow_redirects):
+        def post(self, url, *, params, json, headers, timeout, allow_redirects, stream=False):
             import requests
             assert params == {"output_format": "pcm_24000"}
             assert json["language_code"] == "en"
@@ -485,6 +485,7 @@ def test_streaming_speichert_audio_vor_ende_der_eingabe(
             response = requests.Response()
             response.status_code = 200
             response._content = text.encode("utf-16-le")
+            response._content_consumed = True
             return response
 
         def close(self):
@@ -495,6 +496,7 @@ def test_streaming_speichert_audio_vor_ende_der_eingabe(
     result = i_deepgram_streaming.transcribe_streaming(
         str(audio_path),
         output_path=str(output_path),
+        source_lang="DE", target_lang="EN-US",
         enable_tts=True,
     )
 
@@ -569,7 +571,7 @@ def test_wrapper_closes_translation_provider_on_failure(monkeypatch, tmp_path):
 
     monkeypatch.setattr(cascade, "run_streaming_cascade", fail)
     with pytest.raises(RuntimeError, match="simulated cascade failure"):
-        i_deepgram_streaming.transcribe_streaming(str(audio))
+        i_deepgram_streaming.transcribe_streaming(str(audio), source_lang="de", target_lang="en")
     assert closed == [True]
 
 
@@ -750,7 +752,7 @@ def test_both_providers_are_closed_on_setup_or_processing_failure(monkeypatch, t
     monkeypatch.setattr(cascade, "run_streaming_cascade", lambda *a, **k: fail())
     with pytest.raises(RuntimeError, match="simulated failure"):
         cascade.transcribe_streaming(str(path), source_lang="en", target_lang="de",
-                                    enable_tts=True, warm_up=True)
+        enable_tts=True, warm_up=True)
     assert calls == (["translation_closed"] if failure_stage != "initialization" else []) + ["tts_closed"]
 
 
@@ -779,3 +781,46 @@ def test_cli_requires_explicit_language_direction(monkeypatch):
     with pytest.raises(SystemExit) as caught:
         cascade.main()
     assert caught.value.code == 2
+
+
+def test_wrapper_requires_explicit_language_direction():
+    with pytest.raises(TypeError):
+        i_deepgram_streaming.transcribe_streaming('unused.wav')
+
+
+def test_vectorized_stereo_conversion_preserves_pcm16_and_avoids_overflow():
+    import struct
+    data = struct.pack('<8h', 32767, 32767, -32768, -32768, -3, 0, 100, -100)
+    result = i_deepgram_streaming.to_mono(data, 2)
+    assert struct.unpack('<4h', result) == (32767, -32768, -2, 0)
+    with pytest.raises(ValueError):
+        i_deepgram_streaming.to_mono(b'abc', 2)
+
+
+def test_skipped_translation_metadata_is_persisted(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from app.benchmark import streaming_deepgram_deepl as cascade
+    from app.core.models import STTSegment
+    path = tmp_path / 'input.wav'
+    path.write_bytes(b'fake-input')
+    metadata = SimpleNamespace(audio_started_at_seconds=0, audio_finished_at_seconds=1,
+        original_channels=1, sample_rate=24000, audio_duration_seconds=1, chunks_sent=1, request_id='fake')
+    class STT:
+        name = 'fake'
+        def __init__(self, **kwargs):
+            self.metadata = metadata
+        def stream(self, audio_path, on_segment, **kwargs):
+            on_segment(STTSegment(1, 'filler', True))
+    class Translation:
+        name = 'fake'
+        def translate(self, *args, **kwargs):
+            return ''
+        def close(self):
+            pass
+    monkeypatch.setattr(cascade, 'DeepgramStreamingProvider', STT)
+    monkeypatch.setattr(cascade, 'DeepLTranslationProvider', Translation)
+    out = tmp_path / 'report.json'
+    cascade.transcribe_streaming(str(path), str(out), source_lang='de', target_lang='en')
+    saved = json.loads(out.read_text())
+    assert saved['skipped_segments'] == [{'segment_id': 1, 'reason': 'empty_translation', 'status': 'skipped'}]
+    assert saved['translated_segments'] == 0
