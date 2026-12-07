@@ -159,3 +159,31 @@ def send_audio(ws, audio_path: Path, timing: dict, stop: threading.Event,
     except Exception as exc:
         errors.append(exc)
         stop.set()
+
+
+def new_collected() -> dict:
+    """Empty container for everything we receive."""
+    return {"audio": [], "source_transcript": [], "translated_transcript": []}
+
+
+def handle_event(event: dict, received_at: float, timing: dict, collected: dict) -> None:
+    """Takes one server event and stores audio and transcripts."""
+    content = event.get("serverContent") or {}
+
+    for part in (content.get("modelTurn") or {}).get("parts", []):
+        inline = part.get("inlineData")
+        if not inline:
+            continue
+        data = base64.b64decode(inline["data"], validate=True)
+        if data:
+            collected["audio"].append(data)
+            if timing.get("first_output_audio") is None:
+                timing["first_output_audio"] = received_at
+            timing["last_output_audio"] = received_at
+
+    source_text = (content.get("inputTranscription") or {}).get("text")
+    if source_text:
+        collected["source_transcript"].append(source_text)
+    translated_text = (content.get("outputTranscription") or {}).get("text")
+    if translated_text:
+        collected["translated_transcript"].append(translated_text)
