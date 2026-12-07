@@ -105,3 +105,19 @@ def build_setup_message(target_language: str) -> dict:
             },
         }
     }
+
+
+def connect(api_key: str):
+    """Opens the WebSocket. The key goes in the x-goog-api-key header,
+    so it is not part of the URL (and not in any logs)."""
+    return websocket.create_connection(
+        URL, header=[f"x-goog-api-key: {api_key}"], timeout=30)
+
+
+def start_session(ws, target_language: str) -> None:
+    """Sends the setup and waits until Gemini answers with setupComplete."""
+    ws.send(json.dumps(build_setup_message(target_language)))
+    while True:
+        event = receive(ws)
+        if event is not None and "setupComplete" in event:
+            return
