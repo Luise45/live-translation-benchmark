@@ -15,6 +15,8 @@ def b64(data):
     return base64.b64encode(data).decode()
 
 def make_wav(path, frames=960):
+     #Create a valid input file two chunks of 480 frames in the tests.
+
     with wave.open(str(path), "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
@@ -23,12 +25,14 @@ def make_wav(path, frames=960):
     return path
 
 class FakeWS:
+    # Replays the server protocol instead of talking to the real API.
 
     def __init__(self, after_update=None, after_close=None):
         self.q = queue.Queue()
         self.sent = []
         self.close_calls = 0
         self.after_update = after_update if after_update is not None else [{"type": "session.updated"}]
+        # server sends a final transcript and audio chunk before closing the session
         self.after_close = after_close if after_close is not None else [
             {"type": "session.input_transcript.delta", "delta": "Hallo"},
             {"type": "session.output_transcript.delta", "delta": "Hello"},
@@ -61,3 +65,47 @@ class FakeWS:
 
     def close(self):
         self.close_calls += 1
+
+@pytest.fixture(autouse=True)
+def env(monkeypatch):
+    # provides a fake api key
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setattr(i_openai, "CHUNK_FRAMES", 480)  
+
+@pytest.fixture
+# provides a function to run the translation with a fake websocket
+def run(monkeypatch, tmp_path):
+    def _run(fake=None, raises=None):
+        fake = fake or FakeWS()
+        calls = []
+
+        def create_connection(url, **kw):
+            calls.append((url, kw))
+            if raises:
+                raise raises
+            return fake
+# replace the real websocket.create_connection with fake one
+        monkeypatch.setattr(i_openai.websocket, "create_connection", create_connection)
+        out = tmp_path / "out.wav"
+        result = i_openai.translate(make_wav(tmp_path / "in.wav"), out, "de")
+        return result, fake, calls, out
+    return _run
+
+# connecton setup and authentication
+def test_connects_with_api_key_from_env(run):
+    _, _, calls, _ = run()
+    url, kw = calls[0]
+    assert url.startswith("wss://api.openai.com/")
+    assert kw["header"] == ["Authorization: Bearer sk-test"]
+
+def test_missing_api_key_raises_before_connecting(run, monkeypatch):
+    #wihtout a key the translat must fail before connecting to the server
+    monkeypatch.delenv("OPENAI_API_KEY")
+    with pytest.raises(ValueError, match="OPENAI_API_KEY"):
+        run()
+# the api key is not valid, the server will reject the connection with a 401 error
+def test_invalid_key_rejected_with_401(run):
+    exc = websocket.WebSocketBadStatusException("Handshake status 401", 401)
+    with pytest.raises(websocket.WebSocketBadStatusException):
+        run(raises=exc)
+
