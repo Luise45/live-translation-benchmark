@@ -1,0 +1,46 @@
+"""
+Integration for Google Gemini 3.5 Live Translate (Gemini Live API).
+
+purpose:
+Streams a WAV file in real-time chunks over a WebSocket to Gemini
+and receives translated audio and transcripts.
+
+Input:  WAV, 16 kHz, mono, PCM16 (the candidate prepares this)
+Output: WAV, 24 kHz, mono, PCM16
+
+called by:
+- candidates/c_gemini.py
+
+sources:
+https://ai.google.dev/gemini-api/docs/live-api/live-translate
+https://ai.google.dev/gemini-api/docs/models/gemini-3.5-live-translate-preview
+"""
+
+import base64
+import json
+import os
+import threading
+import time
+import wave
+from pathlib import Path
+
+import websocket
+
+
+MODEL = "gemini-3.5-live-translate-preview"
+URL = (
+    "wss://generativelanguage.googleapis.com/ws/"
+    "google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
+)
+
+INPUT_SAMPLE_RATE = 16000   # Gemini expects 16 kHz input
+OUTPUT_SAMPLE_RATE = 24000  # Gemini sends 24 kHz output
+SAMPLE_WIDTH = 2            # PCM16 = 2 bytes per sample
+CHUNK_MS = 100              # Docs: send audio in 100 ms chunks
+CHUNK_FRAMES = INPUT_SAMPLE_RATE * CHUNK_MS // 1000
+
+# Gemini translates continuously and has no clear "finished" event.
+# After the input ends we wait until no new audio arrives for IDLE_TIMEOUT_S.
+IDLE_TIMEOUT_S = 4.0
+MAX_WAIT_AFTER_INPUT_S = 30.0
+RECV_POLL_S = 0.5  # how long one recv() waits before we check the end again
