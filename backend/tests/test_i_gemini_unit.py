@@ -153,3 +153,17 @@ def test_audio_message(i_gemini):
     audio = i_gemini.audio_message(b"\x01\x02\x03\x04")["realtimeInput"]["audio"]
     assert audio["mimeType"] == "audio/pcm;rate=16000"
     assert base64.b64decode(audio["data"]) == b"\x01\x02\x03\x04"
+
+def test_send_audio_streams_chunks(i_gemini, tmp_path):
+    ws = ScriptedWebSocket([])
+    timing, errors = {}, []
+    path = write_wav(tmp_path / "in.wav", seconds=0.3)
+
+    i_gemini.send_audio(ws, path, timing, threading.Event(), errors)
+
+    chunks = [m["realtimeInput"]["audio"] for m in ws.sent if "audio" in m["realtimeInput"]]
+    assert len(chunks) == 3
+    assert all(len(base64.b64decode(c["data"])) == 3200 for c in chunks)
+    assert ws.sent[-1] == {"realtimeInput": {"audioStreamEnd": True}}
+    assert timing["input_end"] >= timing["input_start"]
+    assert errors == []
