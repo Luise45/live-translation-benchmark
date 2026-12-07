@@ -48,3 +48,30 @@ def test_elapsed_ms(i_gemini):
     assert i_gemini.elapsed_ms(2.5, 1.0) == 1500.0
     assert i_gemini.elapsed_ms(None, 1.0) is None
     assert i_gemini.elapsed_ms(2.0, None) is None
+
+def write_wav(path, rate=16000, channels=1, seconds=0.5, freq=440):
+    """Writes a small sine-tone WAV for tests."""
+    t = np.arange(int(rate * seconds)) / rate
+    frames = np.repeat(0.5 * np.sin(2 * np.pi * freq * t), channels)
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(channels)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes((frames * 32767).astype("<i2").tobytes())
+    return path
+
+
+def test_check_input_audio_ok(i_gemini, tmp_path):
+    path = write_wav(tmp_path / "in.wav", seconds=0.5)
+    assert i_gemini.check_input_audio(path) == pytest.approx(0.5)
+
+
+@pytest.mark.parametrize("rate, channels, seconds", [
+    (24000, 1, 0.5),  # wrong sample rate
+    (16000, 2, 0.5),  # stereo
+    (16000, 1, 0.0),  # empty
+])
+def test_check_input_audio_wrong(i_gemini, tmp_path, rate, channels, seconds):
+    path = write_wav(tmp_path / "in.wav", rate, channels, seconds)
+    with pytest.raises(ValueError):
+        i_gemini.check_input_audio(path)
