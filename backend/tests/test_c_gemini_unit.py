@@ -158,3 +158,8 @@ def test_invalid_language_stops_before_api(fake_i_gemini, tmp_path):
     with pytest.raises(ValueError):
         c_gemini.GeminiCandidate().translate(audio, "de", "xyz123")
     assert fake_i_gemini == []  # integration was not called
+
+def test_runner_knows_gemini():
+    from app.benchmark.runner import available_candidates, load_candidate
+    assert "gemini_s2s" in available_candidates()
+    assert isinstance(load_candidate("gemini_s2s"), c_gemini.GeminiCandidate)
