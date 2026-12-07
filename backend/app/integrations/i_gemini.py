@@ -50,3 +50,17 @@ def elapsed_ms(end, start):
     if end is None or start is None:
         return None
     return round((end - start) * 1000, 2)
+
+def check_input_audio(audio_path: Path) -> float:
+    """Checks that the WAV is 16 kHz, mono, PCM16 and not empty.
+
+    Returns the duration in seconds.
+    """
+    with wave.open(str(audio_path), "rb") as audio:
+        params = (audio.getnchannels(), audio.getsampwidth(),
+                  audio.getframerate(), audio.getcomptype())
+        if params != (1, SAMPLE_WIDTH, INPUT_SAMPLE_RATE, "NONE"):
+            raise ValueError("Input must be a 16 kHz, mono, PCM16 WAV file")
+        if audio.getnframes() == 0:
+            raise ValueError("Input recording is empty")
+        return audio.getnframes() / INPUT_SAMPLE_RATE
