@@ -44,3 +44,9 @@ CHUNK_FRAMES = INPUT_SAMPLE_RATE * CHUNK_MS // 1000
 IDLE_TIMEOUT_S = 4.0
 MAX_WAIT_AFTER_INPUT_S = 30.0
 RECV_POLL_S = 0.5  # how long one recv() waits before we check the end again
+
+def elapsed_ms(end, start):
+    """Time between two perf_counter() values in ms, or None if one is missing."""
+    if end is None or start is None:
+        return None
+    return round((end - start) * 1000, 2)

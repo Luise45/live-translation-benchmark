@@ -43,3 +43,8 @@ def i_gemini(monkeypatch):
 
 def test_chunk_is_100_ms(i_gemini):
     assert i_gemini.CHUNK_FRAMES == 1600  # 16000 samples/s * 0.1 s
+
+def test_elapsed_ms(i_gemini):
+    assert i_gemini.elapsed_ms(2.5, 1.0) == 1500.0
+    assert i_gemini.elapsed_ms(None, 1.0) is None
+    assert i_gemini.elapsed_ms(2.0, None) is None
