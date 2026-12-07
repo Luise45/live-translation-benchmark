@@ -167,3 +167,28 @@ def test_send_audio_streams_chunks(i_gemini, tmp_path):
     assert ws.sent[-1] == {"realtimeInput": {"audioStreamEnd": True}}
     assert timing["input_end"] >= timing["input_start"]
     assert errors == []
+
+def test_handle_event_collects_audio(i_gemini):
+    timing, collected = {}, i_gemini.new_collected()
+    data = base64.b64encode(b"\x00\x01" * 10).decode()
+    event = {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"data": data}}]}}}
+
+    i_gemini.handle_event(event, 1.0, timing, collected)
+    i_gemini.handle_event(event, 2.0, timing, collected)
+
+    assert len(collected["audio"]) == 2
+    assert timing["first_output_audio"] == 1.0
+    assert timing["last_output_audio"] == 2.0
+
+
+def test_handle_event_collects_transcripts(i_gemini):
+    timing, collected = {}, i_gemini.new_collected()
+    i_gemini.handle_event({"serverContent": {"inputTranscription": {"text": "Hallo "}}},
+                          1.0, timing, collected)
+    i_gemini.handle_event({"serverContent": {"outputTranscription": {"text": "Hello "}}},
+                          1.1, timing, collected)
+    i_gemini.handle_event({"setupComplete": {}}, 1.2, timing, collected)  # ignored
+
+    assert collected["source_transcript"] == ["Hallo "]
+    assert collected["translated_transcript"] == ["Hello "]
+    assert collected["audio"] == []
