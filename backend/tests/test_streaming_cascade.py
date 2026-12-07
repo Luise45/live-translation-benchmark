@@ -664,3 +664,74 @@ def test_concurrent_stt_and_worker_errors_are_logged(caplog, worker_stage):
     }
     assert all(r.exc_info is None for r in records)
     assert "private" not in caplog.text
+
+
+def test_streamed_chunk_reaches_consumer_before_tts_completion():
+    delivered = []
+    complete = []
+    class TTS:
+        name = "streaming-fake"
+        audio_format = "wav"
+        def synthesize_stream(self, text, *, on_chunk):
+            on_chunk(b"first")
+            assert delivered == [(17, b"first")]
+            assert not complete
+            on_chunk(b"second")
+            return b"complete-wav"
+        def synthesize(self, text):
+            raise AssertionError("Must use streaming capability")
+    run_streaming_cascade(
+        "unused.wav", stt_provider=FakeSTTProvider([STTSegment(17, "Hallo", True)]),
+        translation_provider=FakeTranslationProvider(), tts_provider=TTS(),
+        source_language="de", target_language="en",
+        on_audio=complete.append,
+        on_audio_chunk=lambda segment, chunk: delivered.append((segment.source.segment_id, chunk)),
+    )
+    assert delivered == [(17, b"first"), (17, b"second")]
+    assert complete[0].audio == b"complete-wav"
+
+
+def test_observer_failure_is_recorded_even_if_stt_ignores_callback_errors(caplog):
+    def observer(segment):
+        raise ValueError('private callback detail')
+    with pytest.raises(RuntimeError):
+        run_streaming_cascade(
+            'unused.wav', stt_provider=FakeSTTProvider([STTSegment(1, 'Hello', True)]),
+            translation_provider=FakeTranslationProvider(),
+            source_language='en', target_language='de', on_segment=observer,
+        )
+    assert 'stage=on_segment' in caplog.text
+    assert 'private callback detail' not in caplog.text
+
+
+def test_chunk_callback_failure_stops_stream(caplog):
+    class TTS:
+        name = 'fake-stream'
+        audio_format = 'wav'
+        def synthesize_stream(self, text, *, on_chunk):
+            on_chunk(b'first')
+            pytest.fail('A failing consumer must stop reception')
+    def consumer(segment, chunk):
+        raise ValueError('private consumer detail')
+    with pytest.raises(RuntimeError):
+        run_streaming_cascade(
+            'unused.wav', stt_provider=FakeSTTProvider([STTSegment(1, 'Hello', True)]),
+            translation_provider=FakeTranslationProvider(), tts_provider=TTS(),
+            source_language='en', target_language='de', on_audio=lambda item: None,
+            on_audio_chunk=consumer,
+        )
+    assert 'private consumer detail' not in caplog.text
+
+
+def test_empty_translation_is_skipped_and_reported_without_stopping_next_segment():
+    class Translation(FakeTranslationProvider):
+        def translate(self, text, **kwargs):
+            return '' if text == 'filler' else 'Hello'
+    skipped = []
+    result = run_streaming_cascade(
+        'unused.wav', stt_provider=FakeSTTProvider([STTSegment(1, 'filler', True), STTSegment(2, 'Hallo', True)]),
+        translation_provider=Translation(), source_language='de', target_language='en',
+        on_skipped_segment=lambda item, reason: skipped.append((item.segment_id, reason)),
+    )
+    assert skipped == [(1, 'empty_translation')]
+    assert [item.source.segment_id for item in result] == [2]
