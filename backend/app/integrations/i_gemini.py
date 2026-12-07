@@ -72,3 +72,18 @@ def get_api_key() -> str:
     if not api_key:
         raise ValueError("Set GEMINI_API_KEY in .env")
     return api_key
+
+def receive(ws):
+    """Reads one message. Returns a dict, or None on a short timeout."""
+    try:
+        message = ws.recv()
+    except websocket.WebSocketTimeoutException:
+        return None
+    if not message:
+        raise ConnectionError("Gemini closed the connection")
+    if isinstance(message, bytes):  # Gemini may send JSON as binary frames
+        message = message.decode("utf-8")
+    event = json.loads(message)
+    if "error" in event:
+        raise RuntimeError(f"Gemini: {event['error']}")
+    return event
