@@ -87,3 +87,21 @@ def receive(ws):
     if "error" in event:
         raise RuntimeError(f"Gemini: {event['error']}")
     return event
+
+def build_setup_message(target_language: str) -> dict:
+    """Setup message: model, audio output, transcripts, target language."""
+    return {
+        "setup": {
+            "model": f"models/{MODEL}",
+            "generationConfig": {
+                "responseModalities": ["AUDIO"],
+                "inputAudioTranscription": {},
+                "outputAudioTranscription": {},
+                "translationConfig": {
+                    "targetLanguageCode": target_language,
+                    # False: stay silent if the speaker already uses the target language
+                    "echoTargetLanguage": False,
+                },
+            },
+        }
+    }

@@ -122,3 +122,12 @@ def test_receive_server_error(i_gemini):
 def test_receive_closed_connection(i_gemini):
     with pytest.raises(ConnectionError):
         i_gemini.receive(ScriptedWebSocket([""]))
+
+@pytest.mark.parametrize("target", ["en", "de"])
+def test_build_setup_message(i_gemini, target):
+    setup = i_gemini.build_setup_message(target)["setup"]
+    assert setup["model"] == "models/gemini-3.5-live-translate-preview"
+    config = setup["generationConfig"]
+    assert config["responseModalities"] == ["AUDIO"]
+    assert config["translationConfig"] == {
+        "targetLanguageCode": target, "echoTargetLanguage": False}
