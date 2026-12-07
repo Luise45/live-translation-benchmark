@@ -148,3 +148,8 @@ def test_start_session_waits_for_setup_complete(i_gemini):
     assert ws.messages == []  # all three messages were read
     assert ws.sent[0]["setup"]["generationConfig"]["translationConfig"][
         "targetLanguageCode"] == "de"
+
+def test_audio_message(i_gemini):
+    audio = i_gemini.audio_message(b"\x01\x02\x03\x04")["realtimeInput"]["audio"]
+    assert audio["mimeType"] == "audio/pcm;rate=16000"
+    assert base64.b64decode(audio["data"]) == b"\x01\x02\x03\x04"

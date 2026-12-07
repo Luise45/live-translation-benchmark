@@ -121,3 +121,14 @@ def start_session(ws, target_language: str) -> None:
         event = receive(ws)
         if event is not None and "setupComplete" in event:
             return
+
+def audio_message(chunk: bytes) -> dict:
+    """One audio chunk as realtimeInput message (base64 PCM16, 16 kHz)."""
+    return {
+        "realtimeInput": {
+            "audio": {
+                "data": base64.b64encode(chunk).decode("ascii"),
+                "mimeType": f"audio/pcm;rate={INPUT_SAMPLE_RATE}",
+            }
+        }
+    }
