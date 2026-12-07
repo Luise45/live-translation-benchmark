@@ -3,7 +3,7 @@
 Deepgram Nova-3 als STT-Benchmark-Kandidat.
 """
 
-from app.core.models import StageResult
+from app.core.legacy_models import StageResult
 from app.integrations.i_deepgram import transcribe_wav
 
 
