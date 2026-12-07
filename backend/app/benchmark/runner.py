@@ -152,23 +152,7 @@ def main() -> None:
     else:
         parser.error("Use either --metadata, or --audio together with --source and --target")
 
-    """
-    old main part- used the parsing with source and target languages. 
-     parser = argparse.ArgumentParser(description="Run the live translation benchmark")
-    parser.add_argument("--candidates", nargs="+", required=True, choices=available_candidates())
-    parser.add_argument("--audio", nargs="+", type=Path, required=True)
-    parser.add_argument("--source", required=True)
-    parser.add_argument("--target", required=True)
-    parser.add_argument("--repetitions", type=int, default=1)
-    parser.add_argument("--output-dir", type=Path, default=Path("results"))
-    args = parser.parse_args()
-
-    cases = [
-        BenchmarkCase(id=p.stem, audio_path=p,
-         source_language=args.source, target_language=args.target)
-        for p in args.audio
-    ]
-    """
+    
     records = run_benchmark(BenchmarkConfig(
         candidates=args.candidates, cases=cases,
         repetitions=args.repetitions, output_dir=args.output_dir,
