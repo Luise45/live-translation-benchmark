@@ -20,7 +20,7 @@ class DeepLTranslator:
         api_key = (os.getenv("DEEPL_API_KEY") or "").strip()
         if not api_key:
             raise RuntimeError("Missing environment variable: DEEPL_API_KEY")
-        # Client setup is outside segment timing. No paid warm-up request.
+        # Client setup is outside segment timing. Warm-up is opt-in via warm_up().
         # Disable retries so failures remain visible in benchmark measurements.
         self._client = deepl.DeepLClient(api_key, timeout_s=10, max_retries=0)
 
