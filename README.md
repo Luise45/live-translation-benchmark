@@ -101,10 +101,9 @@ Do not combine cold and warmed results in the same comparison.
 
 The canonical composition/CLI is `app.benchmark.streaming_deepgram_deepl`.
 The integration module keeps thin forwarding functions for the old public entry
-point. New code should use the benchmark module. The standalone legacy
-`translate_text` and `transcribe_streaming` helpers retain their argument names
-and DE → EN-US defaults for existing callers; pass both languages explicitly in
-new code. The canonical composition and both CLI entry points require source
+point. New code should use the benchmark module. The legacy `translate_text` helper retains its argument names and defaults.
+The `transcribe_streaming` wrapper now requires explicit keyword-only
+`source_lang` and `target_lang`; update callers that relied on DE → EN-US defaults. The canonical composition and both CLI entry points require source
 and target languages explicitly.
 
 Internal providers and `run_streaming_cascade` now use explicit
@@ -234,14 +233,79 @@ PYTHONPATH=backend python -m app.benchmark.streaming_deepgram_deepl \
 Add `--warm-up` only for an explicitly warmed test run. The same flags work with
 the compatibility module `app.integrations.i_deepgram_streaming`.
 
-### Follow-up from review: incremental TTS audio chunks
+### ElevenLabs HTTP streaming and review decisions
 
-As proposed in the XY-190 review, chunk-level TTS delivery is a separate follow-up,
-not implemented by merely switching to the `/stream` URL. The current TTS contract
-returns one complete segment. The follow-up must add an audio-chunk callback or
-iterator to the internal contract, forward chunks while synthesis is still running,
-retain segment IDs and order, and record first-chunk latency from input send start.
-It must also handle cancellation, partial PCM samples, failed partial segments,
-and complete WAV assembly. Tests must prove that a chunk becomes available before
-the entire TTS response is received. Until then, label the current result as
-first-complete-segment latency, not first-byte or first-chunk latency.
+The cascade detects the optional `StreamingTTSProvider.synthesize_stream()`
+capability and receives audio through `on_audio_chunk` while the HTTPS response
+is still arriving. ElevenLabs uses `/text-to-speech/{voice_id}/stream` with
+`stream=True`; chunks are read incrementally, not via `response.content`.
+The ordinary `synthesize()` method and legacy MP3 helpers remain compatible.
+The model, target language and existing voice configuration are unchanged.
+
+For WAV output, callback bytes are raw mono PCM16 at 24 kHz. A split sample is
+carried to the next read; an incomplete final sample is rejected. Complete
+segments are wrapped in WAV headers after reception. A callback failure closes
+the HTTP response; shared cancellation is checked at each delivered chunk.
+Socket timeouts bound inactivity, not total request duration. There is no live
+speaker playback. Partial failed audio is not saved as a successful segment;
+this branch still propagates failures rather than persisting a failure report.
+
+Reports include `audio_chunks` with segment ID, sequence, byte count and receipt
+time, plus `time_to_first_audio_chunk_seconds` from input send start. The existing
+TTFA continues to mean first **complete segment** availability. Neither measures
+actual playback or first audible speech. Do not mix these endpoints in comparisons.
+
+Further review changes:
+- `on_segment` exceptions explicitly record their stage and signal cancellation.
+- Empty translations are logged and skipped; `skipped_segments` in the report
+  retains segment IDs and reasons. They must count as missing outputs in evaluation,
+  not as successful translations. The next segment continues normally.
+- Runner directories use UTC microseconds and a random suffix and reject collisions.
+- `runner_wall_time_ms` stops when the candidate returns (or raises), before WAV
+  persistence. Older records included the write; account for this version change.
+- Turn evaluation accepts opt-in `tolerance_seconds` (for example 0.3). Default zero
+  preserves strict matching. Choose the greatest overlap only if unique and within
+  the boundary tolerance; equal overlaps and substantial crossings still fail.
+  A turn without output has `missing: true`. Per-turn input files need no alignment.
+- Legacy stage definitions moved to `core/legacy_models.py` and
+  `core/legacy_interfaces.py`. Existing import paths re-export them for compatibility;
+  the old file-based consumers now import the legacy module directly.
+- Translation and TTS protocols declare idempotent `close()` for resource owners.
+- Missing queue wait is `None` (JSON null), distinct from measured zero. The cascade
+  explicitly records queue waits; callers must preserve unknown values.
+- OpenAI is registered lazily in the central runner. No S2S implementation was
+  modified and no live OpenAI request was made for this review.
+- Stereo downmix uses vectorized int32 arithmetic to avoid PCM16 overflow.
+- DeepL source codes are normalized in the adapter; target codes remain the
+  composition's responsibility. The CLI reports DeepL failures without raw messages.
+
+### Language review (2026-12-07)
+
+| Benchmark language | Code | DeepL text translation | ElevenLabs Flash v2.5 output |
+| --- | --- | --- | --- |
+| Bengali | bn | Listed by DeepL | Not supported |
+| Arabic | ar | Listed by DeepL | Supported |
+| Estonian | et | Listed by DeepL | Not supported |
+| English | en | Listed by DeepL (target EN-US/EN-GB) | Supported |
+| Russian | ru | Listed by DeepL | Supported |
+| Turkish | tr | Listed by DeepL | Supported |
+| Spanish | es | Listed by DeepL | Supported |
+| French | fr | Listed by DeepL | Supported |
+
+German (`de`) remains supported for the other dialogue direction. Deepgram's
+Nova-3 model overview lists these source languages. This is a documentation
+review, not an eight-language live quality validation or account-access test.
+The ElevenLabs adapter rejects unsupported target languages before opening a
+session. Bengali/Estonian input translated into German is distinct from output
+in Bengali/Estonian: the latter requires a different validated TTS model/provider.
+No automatic model substitution is made, to keep benchmarks comparable.
+
+Sources: [DeepL languages](https://support.deepl.com/hc/en-us/articles/360019925219-DeepL-Translator-languages),
+[DeepL SDK language codes](https://github.com/DeepL/deepl-dotnet/blob/main/DeepL/LanguageCode.cs),
+[ElevenLabs models](https://elevenlabs.io/docs/overview/models),
+[Deepgram models](https://developers.deepgram.com/docs/models-languages-overview).
+
+Run the offline review suite from `backend`:
+```sh
+python -m pytest tests/test_streaming_cascade.py tests/test_deepgram_streaming.py tests/test_deepl.py tests/test_streaming_deepl_timing.py tests/test_streaming_evaluation.py tests/test_runner_optional_audio.py tests/test_elevenlabs.py -q
+```
