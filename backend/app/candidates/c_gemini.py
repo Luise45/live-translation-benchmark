@@ -144,3 +144,88 @@ def estimate_cost_usd(input_duration_s: float, output_duration_s: float) -> floa
     input_cost = input_duration_s * tokens_per_s * PRICING["input_usd_per_1m_tokens"] / 1e6
     output_cost = output_duration_s * tokens_per_s * PRICING["output_usd_per_1m_tokens"] / 1e6
     return round(input_cost + output_cost, 6)
+
+def _wav_duration_s(path: Path) -> float:
+    with wave.open(str(path), "rb") as audio:
+        return audio.getnframes() / audio.getframerate()
+
+
+def _load_env() -> None:
+    """Loads the first .env found in this folder or a parent folder."""
+    here = Path(__file__).resolve()
+    for directory in (here.parent, *here.parents):
+        if (directory / ".env").is_file():
+            load_dotenv(directory / ".env", override=False)
+            return
+
+
+class GeminiCandidate(Candidate):
+    """Google Gemini 3.5 Live Translate as a Speech-to-Speech candidate."""
+
+    name = "gemini_s2s"
+    provider = "google"
+    architecture = "s2s"
+
+    def __init__(self) -> None:
+        _load_env()
+
+    def translate(
+        self,
+        audio_path: Path,
+        source_language: str,
+        target_language: str,
+    ) -> CandidateResult:
+        # import here, so the runner can list candidates without websocket-client
+        from app.integrations import i_gemini
+
+        audio_path = Path(audio_path)
+        if not audio_path.is_file():
+            raise FileNotFoundError(f"Audio file not found: {audio_path}")
+
+        # 2. Gemini detects the source language itself; we only normalise it
+        gemini_source = to_gemini_language(source_language)
+        gemini_target = to_gemini_language(target_language)
+
+        with tempfile.TemporaryDirectory(prefix="c_gemini_") as tmp:
+            work_dir = Path(tmp)
+
+            # 1. Audio -> 16 kHz mono PCM16
+            prepared_path, conversion = prepare_audio(audio_path, work_dir)
+            input_duration_s = _wav_duration_s(prepared_path)
+            output_path = work_dir / "translated.wav"
+
+            # 3. Call the integration and measure the time
+            start = time.perf_counter()
+            source_transcript, translated_transcript, latency = i_gemini.translate(
+                prepared_path, output_path, gemini_target,
+            )
+            total_ms = (time.perf_counter() - start) * 1000.0
+
+            translated_audio = output_path.read_bytes()
+            output_duration_s = _wav_duration_s(output_path)
+
+        # 4. Build the shared result
+        return CandidateResult(
+            provider=self.provider,
+            architecture=self.architecture,
+            source_language=gemini_source,
+            target_language=gemini_target,
+            source_transcript=(source_transcript or "").strip() or None,
+            translated_transcript=(translated_transcript or "").strip() or None,
+            translated_audio=translated_audio,
+            time_to_first_audio_ms=latency.get("first_audio_latency_ms"),
+            total_processing_time_ms=round(total_ms, 1),
+            candidate=self.name,
+            model=MODEL,
+            input_audio_duration_s=round(input_duration_s, 3),
+            output_audio_duration_s=round(output_duration_s, 3),
+            output_sample_rate=i_gemini.OUTPUT_SAMPLE_RATE,
+            cost_usd=estimate_cost_usd(input_duration_s, output_duration_s),
+            metadata={
+                "audio_conversion": conversion,
+                "latency": latency,
+                "requested_source_language": source_language,
+                "requested_target_language": target_language,
+                "pricing": PRICING,
+            },
+        )
