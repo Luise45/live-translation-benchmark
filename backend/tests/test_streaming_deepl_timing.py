@@ -106,7 +106,7 @@ def test_uebersetzung_waehrend_audio(monkeypatch, tmp_path):
     result = i_deepgram_streaming.transcribe_streaming(
         str(audio_path),
         output_path=str(tmp_path / "result.json"),
-        target_lang="EN-US",
+        target_lang="EN-US", source_lang="DE",
     )
 
     assert lifecycle == ["created", "closed"]
