@@ -221,3 +221,97 @@ def test_build_latency(i_gemini):
     assert latency["first_audio_latency_ms"] == pytest.approx(600.0)
     assert latency["completion_lag_ms"] == pytest.approx(500.0)
     assert latency["input_duration_seconds"] == 4.0
+
+class FakeGeminiServer:
+    """Answers like the Gemini Live API: setupComplete, transcripts, audio."""
+
+    def __init__(self, error=None):
+        self.sent = []
+        self.error = error
+        self.q = queue.Queue()
+        self.timeout = 30
+        self.first_chunk = True
+        self.closed = False
+
+    def send(self, message):
+        event = json.loads(message)
+        self.sent.append(event)
+        if "setup" in event:
+            reply = {"error": {"message": self.error}} if self.error else {"setupComplete": {}}
+            self.q.put(json.dumps(reply))
+            return
+        audio = event.get("realtimeInput", {}).get("audio")
+        if not audio:
+            return
+        if self.first_chunk:
+            self.first_chunk = False
+            self.q.put(json.dumps({"serverContent": {"inputTranscription": {"text": "Guten Tag"}}}))
+            self.q.put(json.dumps({"serverContent": {"outputTranscription": {"text": "Good afternoon"}}}))
+        # "translated" audio: 24 kHz silence, same length as the 16 kHz input chunk
+        samples = len(base64.b64decode(audio["data"])) // 2
+        out = b"\x00\x00" * (samples * 3 // 2)
+        self.q.put(json.dumps({"serverContent": {"modelTurn": {"parts": [
+            {"inlineData": {"data": base64.b64encode(out).decode()}}]}}}).encode())
+
+    def settimeout(self, timeout):
+        self.timeout = timeout
+
+    def recv(self):
+        try:
+            return self.q.get(timeout=self.timeout)
+        except queue.Empty:
+            raise FakeTimeout()
+
+    def close(self):
+        self.closed = True
+
+
+@pytest.fixture
+def fast(i_gemini, monkeypatch):
+    """Short waiting times and a fake API key."""
+    monkeypatch.setattr(i_gemini, "IDLE_TIMEOUT_S", 0.2)
+    monkeypatch.setattr(i_gemini, "RECV_POLL_S", 0.05)
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    return i_gemini
+
+
+def test_translate_full_session(fast, tmp_path):
+    server = FakeGeminiServer()
+    fast.websocket.create_connection = lambda url, **kw: server
+    output = tmp_path / "out.wav"
+
+    source, translated, latency = fast.translate(
+        write_wav(tmp_path / "in.wav", seconds=0.5), output, "en")
+
+    assert source == "Guten Tag"
+    assert translated == "Good afternoon"
+    assert latency["first_audio_latency_ms"] is not None
+    assert latency["input_duration_seconds"] == 0.5
+    with wave.open(str(output)) as w:
+        assert w.getframerate() == 24000
+        assert w.getnframes() == 12000  # 0.5 s at 24 kHz
+    assert {"realtimeInput": {"audioStreamEnd": True}} in server.sent
+    assert server.closed
+
+
+def test_translate_same_input_and_output(fast, tmp_path):
+    path = write_wav(tmp_path / "in.wav")
+    with pytest.raises(ValueError, match="different"):
+        fast.translate(path, path, "en")
+
+
+def test_translate_server_error(fast, tmp_path):
+    server = FakeGeminiServer(error="API key not valid")
+    fast.websocket.create_connection = lambda url, **kw: server
+    with pytest.raises(RuntimeError, match="API key not valid"):
+        fast.translate(write_wav(tmp_path / "in.wav"), tmp_path / "out.wav", "en")
+    assert server.closed
+
+
+def test_translate_without_audio(fast, tmp_path):
+    server = FakeGeminiServer()
+    server.send = lambda message: (
+        server.q.put('{"setupComplete": {}}') if "setup" in json.loads(message) else None)
+    fast.websocket.create_connection = lambda url, **kw: server
+    with pytest.raises(RuntimeError, match="without translated audio"):
+        fast.translate(write_wav(tmp_path / "in.wav", seconds=0.2), tmp_path / "out.wav", "en")
