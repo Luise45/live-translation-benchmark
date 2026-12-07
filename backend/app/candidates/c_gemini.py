@@ -78,3 +78,62 @@ def to_gemini_language(code: str) -> str:
     if len(primary) != 2 or not primary.isalpha():
         raise ValueError(f"Unknown language code: {code!r}")
     return primary
+
+def _read_wav_as_float(path: Path) -> tuple[np.ndarray, int, int]:
+    """Reads a 16-bit PCM WAV as float32 in [-1, 1], already mono.
+
+    Returns (samples, sample_rate, original_channels).
+    """
+    with wave.open(str(path), "rb") as audio:
+        channels = audio.getnchannels()
+        sampwidth = audio.getsampwidth()
+        rate = audio.getframerate()
+        comptype = audio.getcomptype()
+        raw = audio.readframes(audio.getnframes())
+
+    if comptype != "NONE":
+        raise ValueError(f"Compressed WAV ({comptype}) is not supported")
+    if sampwidth != 2:
+        raise ValueError("Only 16-bit PCM WAV is supported")
+    if not raw:
+        raise ValueError("Input recording is empty")
+
+    samples = np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768.0
+    if channels > 1:  # stereo -> mono (average of the channels)
+        samples = samples.reshape(-1, channels).mean(axis=1)
+    return samples, rate, channels
+
+
+def prepare_audio(input_path: Path, work_dir: Path) -> tuple[Path, dict]:
+    """Makes sure Gemini gets a 16 kHz / mono / PCM16 WAV.
+
+    Returns (path for Gemini, info about the conversion).
+    """
+    with wave.open(str(input_path), "rb") as audio:
+        params = (audio.getnchannels(), audio.getsampwidth(),
+                  audio.getframerate(), audio.getcomptype())
+        if audio.getnframes() == 0:
+            raise ValueError("Input recording is empty")
+
+    if params == (TARGET_CHANNELS, TARGET_SAMPWIDTH, TARGET_SAMPLE_RATE, "NONE"):
+        return input_path, {"converted": False, "original_sample_rate": TARGET_SAMPLE_RATE,
+                            "original_channels": TARGET_CHANNELS}
+
+    samples, rate, channels = _read_wav_as_float(input_path)
+
+    if rate != TARGET_SAMPLE_RATE:
+        # Polyphase resampling with anti-aliasing filter, e.g. 24k -> 16k: up=2, down=3
+        g = gcd(rate, TARGET_SAMPLE_RATE)
+        samples = resample_poly(samples, TARGET_SAMPLE_RATE // g, rate // g)
+
+    pcm16 = (np.clip(samples, -1.0, 1.0) * 32767.0).round().astype("<i2")
+
+    converted_path = Path(work_dir) / "input_16k_mono.wav"
+    with wave.open(str(converted_path), "wb") as out:
+        out.setnchannels(TARGET_CHANNELS)
+        out.setsampwidth(TARGET_SAMPWIDTH)
+        out.setframerate(TARGET_SAMPLE_RATE)
+        out.writeframes(pcm16.tobytes())
+
+    return converted_path, {"converted": True, "original_sample_rate": rate,
+                            "original_channels": channels}
