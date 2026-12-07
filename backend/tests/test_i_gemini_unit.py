@@ -85,3 +85,40 @@ def test_get_api_key_missing(i_gemini, monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     with pytest.raises(ValueError, match="GEMINI_API_KEY"):
         i_gemini.get_api_key()
+
+class ScriptedWebSocket:
+    """Returns prepared messages one by one; an Exception class is raised."""
+
+    def __init__(self, messages):
+        self.messages = list(messages)
+        self.sent = []
+
+    def recv(self):
+        message = self.messages.pop(0)
+        if isinstance(message, type) and issubclass(message, Exception):
+            raise message()
+        return message
+
+    def send(self, message):
+        self.sent.append(json.loads(message))
+
+
+def test_receive_text_and_bytes(i_gemini):
+    ws = ScriptedWebSocket(['{"a": 1}', b'{"b": 2}'])
+    assert i_gemini.receive(ws) == {"a": 1}
+    assert i_gemini.receive(ws) == {"b": 2}
+
+
+def test_receive_timeout_returns_none(i_gemini):
+    assert i_gemini.receive(ScriptedWebSocket([FakeTimeout])) is None
+
+
+def test_receive_server_error(i_gemini):
+    ws = ScriptedWebSocket(['{"error": {"message": "API key not valid"}}'])
+    with pytest.raises(RuntimeError, match="API key not valid"):
+        i_gemini.receive(ws)
+
+
+def test_receive_closed_connection(i_gemini):
+    with pytest.raises(ConnectionError):
+        i_gemini.receive(ScriptedWebSocket([""]))
