@@ -187,3 +187,13 @@ def handle_event(event: dict, received_at: float, timing: dict, collected: dict)
     translated_text = (content.get("outputTranscription") or {}).get("text")
     if translated_text:
         collected["translated_transcript"].append(translated_text)
+
+def is_finished(timing: dict, now: float) -> bool:
+    """True when the input is sent and no new audio came for IDLE_TIMEOUT_S."""
+    input_end = timing.get("input_end")
+    if input_end is None:
+        return False
+    if now - input_end > MAX_WAIT_AFTER_INPUT_S:
+        return True
+    last_activity = max(timing.get("last_output_audio") or input_end, input_end)
+    return now - last_activity > IDLE_TIMEOUT_S

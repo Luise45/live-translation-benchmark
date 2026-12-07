@@ -192,3 +192,17 @@ def test_handle_event_collects_transcripts(i_gemini):
     assert collected["source_transcript"] == ["Hallo "]
     assert collected["translated_transcript"] == ["Hello "]
     assert collected["audio"] == []
+
+def test_is_finished(i_gemini):
+    idle = i_gemini.IDLE_TIMEOUT_S
+    assert i_gemini.is_finished({"input_end": None}, 100.0) is False
+    assert i_gemini.is_finished({"input_end": 10.0}, 10.0 + idle / 2) is False
+    assert i_gemini.is_finished({"input_end": 10.0}, 10.0 + idle + 1) is True
+    # audio still arrives shortly before "now" -> not finished
+    assert i_gemini.is_finished(
+        {"input_end": 10.0, "last_output_audio": 13.0}, 13.0 + idle / 2) is False
+
+
+def test_is_finished_max_wait(i_gemini):
+    timing = {"input_end": 0.0, "last_output_audio": 999.0}
+    assert i_gemini.is_finished(timing, i_gemini.MAX_WAIT_AFTER_INPUT_S + 1) is True
