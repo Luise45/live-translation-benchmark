@@ -148,10 +148,9 @@ start/duration refer to the audio timeline; other timestamps refer to the common
 measurement clock started after client setup and optional warm-up. Queue and
 processing times are durations.
 
-Timing change in XY-190: `time_to_first_audio_seconds` now measures input sender
-start to availability of the first **complete synthesized segment**, before disk
-writing. It excludes connection setup before input starts. Previously it was
-relative to run start. `first_audio_available_at_seconds` keeps the event timestamp
+`time_to_first_audio_seconds` measures input sender start to availability of the
+first **complete synthesized segment**, before disk writing. It excludes
+connection setup before input starts. Earlier versions measured from run start. `first_audio_available_at_seconds` keeps the event timestamp
 relative to the common measurement clock. The report includes `time_basis` and
 `ttfa_basis` so results from different versions are distinguishable.
 `audio_started_at_seconds` is the input pacing epoch after WebSocket setup,
@@ -193,7 +192,7 @@ StageResult/BenchmarkResult still have consumers in the file-based cascade and
 are retained. The read-only TTS audio_format property is retained because both
 properties and plain attributes can fulfill that read-only protocol contract.
 
-Run the cascade review tests without external API calls:
+Run the cascade tests without external API calls:
 
 ```sh
 cd backend
@@ -201,7 +200,7 @@ uv run --locked python -m pytest tests/test_streaming_cascade.py tests/test_deep
 ```
 
 
-### XY-190 ElevenLabs configuration and review decisions
+### ElevenLabs configuration
 
 Streaming TTS requests `pcm_24000` and wraps the response as a complete mono,
 24 kHz, PCM16 WAV file per segment. Empty or incomplete samples are rejected.
@@ -227,13 +226,13 @@ Example from the repository root (credentials must already be exported):
 ```sh
 PYTHONPATH=backend python -m app.benchmark.streaming_deepgram_deepl \
   testdata/de_Kunde_001_test.wav --source-lang de --target-lang en \
-  --tts --tts-timeout 10 --output results/streaming/review.json
+  --tts --tts-timeout 10 --output results/streaming/cascade.json
 ```
 
 Add `--warm-up` only for an explicitly warmed test run. The same flags work with
 the compatibility module `app.integrations.i_deepgram_streaming`.
 
-### ElevenLabs HTTP streaming and review decisions
+### ElevenLabs HTTP streaming
 
 The cascade detects the optional `StreamingTTSProvider.synthesize_stream()`
 capability and receives audio through `on_audio_chunk` while the HTTPS response
@@ -248,14 +247,14 @@ segments are wrapped in WAV headers after reception. A callback failure closes
 the HTTP response; shared cancellation is checked at each delivered chunk.
 Socket timeouts bound inactivity, not total request duration. There is no live
 speaker playback. Partial failed audio is not saved as a successful segment;
-this branch still propagates failures rather than persisting a failure report.
+failures are propagated and no failure report is persisted.
 
 Reports include `audio_chunks` with segment ID, sequence, byte count and receipt
 time, plus `time_to_first_audio_chunk_seconds` from input send start. The existing
 TTFA continues to mean first **complete segment** availability. Neither measures
 actual playback or first audible speech. Do not mix these endpoints in comparisons.
 
-Further review changes:
+Further behavior:
 - `on_segment` exceptions explicitly record their stage and signal cancellation.
 - Empty translations are logged and skipped; `skipped_segments` in the report
   retains segment IDs and reasons. They must count as missing outputs in evaluation,
@@ -273,8 +272,7 @@ Further review changes:
 - Translation and TTS protocols declare idempotent `close()` for resource owners.
 - Missing queue wait is `None` (JSON null), distinct from measured zero. The cascade
   explicitly records queue waits; callers must preserve unknown values.
-- OpenAI is registered lazily in the central runner. No S2S implementation was
-  modified and no live OpenAI request was made for this review.
+- OpenAI is registered lazily in the central runner.
 - Stereo downmix uses vectorized int32 arithmetic to avoid PCM16 overflow.
 - DeepL source codes are normalized in the adapter; target codes remain the
   composition's responsibility. The CLI reports DeepL failures without raw messages.
@@ -309,7 +307,7 @@ call and are recorded as errors by the runner.
 The standalone script `streaming_deepgram_deepl` remains for detailed
 per-segment reports.
 
-### Language review (2026-12-07)
+### Language support
 
 | Benchmark language | Code | DeepL text translation | ElevenLabs Flash v2.5 output |
 | --- | --- | --- | --- |
@@ -323,8 +321,8 @@ per-segment reports.
 | French | fr | Listed by DeepL | Supported |
 
 German (`de`) remains supported for the other dialogue direction. Deepgram's
-Nova-3 model overview lists these source languages. This is a documentation
-review, not an eight-language live quality validation or account-access test.
+Nova-3 model overview lists these source languages. Support is taken from the
+provider documentation (checked 2026-12-07) and has not been validated in live runs.
 The ElevenLabs adapter rejects unsupported target languages before opening a
 session. Bengali/Estonian input translated into German is distinct from output
 in Bengali/Estonian: the latter requires a different validated TTS model/provider.
