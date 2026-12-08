@@ -102,9 +102,9 @@ class StreamingTTSProvider(TTSProvider, Protocol):
     """Optional chunk delivery in the TTS worker; complete output remains compatible."""
 
     def synthesize_stream(self, text: str, *, on_chunk: Callable[[bytes], None]) -> bytes:
-        """Call on_chunk during reception, then return the complete audio file.
+        """Call on_chunk for each received block, then return the complete audio file.
 
         Chunk encoding is provider-specific (ElevenLabs WAV mode: PCM16 mono,
-        24 kHz). Callbacks must be short; callback errors stop reception.
+        24 kHz). An exception raised in on_chunk stops reception.
         """
         ...
