@@ -6,12 +6,10 @@ import deepl
 
 
 class DeepLTranslator:
-    """Owns a client for sequential calls from one translation worker.
+    """DeepL client for sequential calls from one translation worker.
 
-    Client construction precedes segment timing. The first request may still
-    include connection establishment unless warm_up() is explicitly requested.
-    Do not share this instance between concurrent workers without checking
-    the SDK's thread-safety guarantees.
+    The client is created before segment timing starts. Without warm_up(), the
+    first translation request includes connection setup.
     """
 
     name = "deepl"
@@ -36,11 +34,7 @@ class DeepLTranslator:
         return result.text
 
     def warm_up(self) -> None:
-        """Make an optional usage request before a warmed benchmark run.
-
-        This does not translate text. It attempts to establish a reusable
-        connection; reuse on a later request is not guaranteed by the network.
-        """
+        """Send a usage request to open the connection before measurement; translates no text."""
         if self._client is None:
             raise RuntimeError("DeepL translator is closed.")
         self._client.get_usage()
