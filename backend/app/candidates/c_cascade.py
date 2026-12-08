@@ -11,6 +11,8 @@ segment and the total including setup.
 """
 
 from array import array
+import math
+import os
 from contextlib import ExitStack
 from io import BytesIO
 from pathlib import Path
@@ -25,14 +27,14 @@ from app.core.models import CandidateResult, STTSegment, SynthesizedSegment, Tra
 from app.integrations.i_deepgram_streaming import DeepgramStreamingProvider, normalize_language
 from app.integrations.i_deepl import DeepLTranslationProvider
 from app.integrations.i_elevenlabs import MODEL_ID as TTS_MODEL_ID
-from app.integrations.i_elevenlabs import SAMPLE_RATE, ElevenLabsTTSProvider
+from app.integrations.i_elevenlabs import SAMPLE_RATE, ElevenLabsTTSProvider, validate_speed
 from app.integrations.i_openai import SILENCE_PEAK
 
 STT_MODEL_ID = "nova-3"
 
 
-def join_wav_segments(segments: list[bytes]) -> bytes:
-    """Concatenate mono PCM16 24 kHz WAV segments into one WAV file."""
+def join_wav_segments(segments: list[bytes], pause_ms: float = 0.0) -> bytes:
+    """Concatenate mono PCM16 24 kHz WAV segments, with an optional silent pause between them."""
     if not segments:
         raise ValueError("Expected at least one audio segment.")
     frames = []
@@ -47,7 +49,7 @@ def join_wav_segments(segments: list[bytes]) -> bytes:
         audio.setnchannels(1)
         audio.setsampwidth(2)
         audio.setframerate(SAMPLE_RATE)
-        audio.writeframes(b"".join(frames))
+        audio.writeframes((b"\x00\x00" * round(SAMPLE_RATE * pause_ms / 1000)).join(frames))
     return buffer.getvalue()
 
 
@@ -77,11 +79,19 @@ class CascadeCandidate(Candidate):
     architecture = "cascade"
 
     def __init__(self, *, warm_up: bool = False, smart_format: bool = True,
-                 tts_timeout_seconds: float = 10.0) -> None:
+                 tts_timeout_seconds: float = 10.0, tts_speed: float | None = None,
+                 segment_pause_ms: float | None = None) -> None:
         _load_env()
         self.warm_up = warm_up
         self.smart_format = smart_format
         self.tts_timeout_seconds = tts_timeout_seconds
+        # Optional .env settings: ELEVENLABS_SPEED (0.7-1.2) and CASCADE_SEGMENT_PAUSE_MS.
+        self.tts_speed = validate_speed(
+            tts_speed if tts_speed is not None else float(os.getenv("ELEVENLABS_SPEED") or 1.0))
+        self.segment_pause_ms = (segment_pause_ms if segment_pause_ms is not None
+                                 else float(os.getenv("CASCADE_SEGMENT_PAUSE_MS") or 0.0))
+        if not math.isfinite(self.segment_pause_ms) or not 0 <= self.segment_pause_ms <= 2000:
+            raise ValueError("Segment pause must be between 0 and 2000 ms.")
 
     def translate(
         self,
@@ -128,6 +138,7 @@ class CascadeCandidate(Candidate):
             # Create TTS first so unsupported languages fail before any API call.
             tts_provider = ElevenLabsTTSProvider(
                 target_language=target_code, timeout_seconds=self.tts_timeout_seconds,
+                speed=self.tts_speed,
             )
             resources.callback(tts_provider.close)
             translation_provider = DeepLTranslationProvider()
@@ -160,7 +171,7 @@ class CascadeCandidate(Candidate):
                 return None
             return seconds - input_start
 
-        translated_audio = join_wav_segments(audio_segments) if audio_segments else None
+        translated_audio = join_wav_segments(audio_segments, self.segment_pause_ms) if audio_segments else None
         output_duration_s = None
         if translated_audio is not None:
             with wave.open(BytesIO(translated_audio), "rb") as audio:
@@ -197,6 +208,8 @@ class CascadeCandidate(Candidate):
                 "setup_ms": (started_at - preparation_started) * 1000.0,
                 "total_including_setup_ms": (finished_at - preparation_started) * 1000.0,
                 "warm_up_enabled": self.warm_up,
+                "tts_speed": self.tts_speed,
+                "segment_pause_ms": self.segment_pause_ms,
                 "deepl_target_language": deepl_target,
                 "requested_source_language": source_language,
                 "requested_target_language": target_language,

@@ -74,6 +74,8 @@ class FakeTTS:
 def fake_providers(monkeypatch):
     FakeTranslator.calls = []
     monkeypatch.setattr(c_cascade, "_load_env", lambda: None)
+    monkeypatch.delenv("ELEVENLABS_SPEED", raising=False)
+    monkeypatch.delenv("CASCADE_SEGMENT_PAUSE_MS", raising=False)
     monkeypatch.setattr(c_cascade, "DeepgramStreamingProvider", FakeSTT)
     monkeypatch.setattr(c_cascade, "DeepLTranslationProvider", FakeTranslator)
     monkeypatch.setattr(c_cascade, "ElevenLabsTTSProvider", FakeTTS)
@@ -109,6 +111,33 @@ def test_audibility_uses_openai_silence_threshold():
     assert not c_cascade.is_audible(b"")
     assert not c_cascade.is_audible((SILENCE_PEAK - 1).to_bytes(2, "little", signed=True) * 4)
     assert c_cascade.is_audible((-SILENCE_PEAK).to_bytes(2, "little", signed=True) * 4)
+
+
+def test_join_inserts_silent_pause_between_segments():
+    joined = c_cascade.join_wav_segments([make_wav(10), make_wav(10)], pause_ms=1)
+    with wave.open(BytesIO(joined), "rb") as audio:
+        assert audio.getnframes() == 10 + 24 + 10
+        frames = audio.readframes(audio.getnframes())
+    assert frames[20:68] == b"\x00" * 48
+
+
+def test_speed_and_pause_come_from_env_and_reach_provider(tmp_path, fake_providers, monkeypatch):
+    monkeypatch.setenv("ELEVENLABS_SPEED", "0.9")
+    monkeypatch.setenv("CASCADE_SEGMENT_PAUSE_MS", "300")
+    audio_path = tmp_path / "input.wav"
+    audio_path.write_bytes(make_wav(10, rate=16000))
+    result = c_cascade.CascadeCandidate().translate(audio_path, "de", "en")
+    assert FakeTTS.init_kwargs["speed"] == 0.9
+    assert result.metadata["tts_speed"] == 0.9
+    assert result.metadata["segment_pause_ms"] == 300
+    with wave.open(BytesIO(result.translated_audio), "rb") as audio:
+        assert audio.getnframes() == 480 + 7200
+
+
+@pytest.mark.parametrize("speed", [0.5, 1.5])
+def test_invalid_speed_is_rejected(fake_providers, speed):
+    with pytest.raises(ValueError, match="speed"):
+        c_cascade.CascadeCandidate(tts_speed=speed)
 
 
 def test_join_rejects_segments_with_other_sample_rate():
