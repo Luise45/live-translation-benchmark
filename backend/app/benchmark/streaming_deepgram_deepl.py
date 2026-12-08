@@ -12,6 +12,7 @@ import wave
 import websocket
 import requests
 import deepl
+from dotenv import load_dotenv
 
 from app.benchmark.streaming_cascade import run_streaming_cascade
 from app.benchmark.streaming_evaluation import segment_metrics_ms
@@ -21,6 +22,15 @@ from app.integrations.i_deepgram_streaming import (
 )
 from app.integrations.i_deepl import DeepLTranslationProvider
 from app.integrations.i_elevenlabs import ElevenLabsTTSProvider
+
+
+def _load_env() -> None:
+    """Load the nearest .env file; variables already set in the shell take precedence."""
+    here = Path(__file__).resolve()
+    for directory in (here.parent, *here.parents):
+        if (directory / ".env").is_file():
+            load_dotenv(directory / ".env", override=False)
+            return
 
 
 def transcribe_streaming(
@@ -280,6 +290,7 @@ def transcribe_streaming(
     return result
 
 def main():
+    _load_env()
     parser = argparse.ArgumentParser(
         description="Deepgram Nova-3 Streaming-STT"
     )
