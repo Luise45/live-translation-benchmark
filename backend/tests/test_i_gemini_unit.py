@@ -216,11 +216,12 @@ def test_write_output_wav(i_gemini, tmp_path):
 
 def test_build_latency(i_gemini):
     timing = {"input_start": 1.0, "input_end": 5.0,
-              "first_output_audio": 1.6, "last_output_audio": 5.5}
+              "first_output_audio": 1.6, "last_output_audio": 5.5 ,"session_end": 9.5}
     latency = i_gemini.build_latency(timing, 4.0)
     assert latency["first_audio_latency_ms"] == pytest.approx(600.0)
     assert latency["completion_lag_ms"] == pytest.approx(500.0)
     assert latency["input_duration_seconds"] == 4.0
+    assert latency["idle_wait_ms"] == pytest.approx(4000.0)
 
 class FakeGeminiServer:
     """Answers like the Gemini Live API: setupComplete, transcripts, audio."""

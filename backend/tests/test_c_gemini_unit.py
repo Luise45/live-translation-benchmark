@@ -116,7 +116,8 @@ def fake_i_gemini(monkeypatch):
             w.setsampwidth(2)
             w.setframerate(24000)
             w.writeframes(b"\x00\x00" * 12000)
-        return " Guten Tag ", " Good afternoon ", {"first_audio_latency_ms": 640.0}
+        return " Guten Tag ", " Good afternoon ", {"first_audio_latency_ms": 640.0,
+                                                    "idle_wait_ms": 10_000_000.0}
 
     monkeypatch.setattr(i_gemini, "translate", fake_translate)
     return calls
@@ -141,6 +142,7 @@ def test_both_directions(fake_i_gemini, tmp_path, source, target):
     assert result.translated_transcript == "Good afternoon"
     assert result.translated_audio[:4] == b"RIFF"
     assert result.time_to_first_audio_ms == 640.0
+    assert result.total_processing_time_ms == 0.0  # idle wait is not counted
     assert result.input_audio_duration_s == pytest.approx(1.0)
     assert result.output_audio_duration_s == pytest.approx(0.5)
     assert result.output_sample_rate == 24000
