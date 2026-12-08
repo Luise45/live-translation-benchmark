@@ -3,6 +3,7 @@
 
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 
 @dataclass
@@ -79,6 +80,28 @@ class BenchmarkConfig:
     repetitions: int = 1
     output_dir: Path = Path("results")
 
+"""part of restructuring XY-261"""
+@dataclass
+class Condition:
+    """One audio change applied to a clean turn, e.g. noise at 10 dB SNR."""
+
+    factor: str                     # key in data_prep.degradations.FACTORS
+    level: str                      # level name, e.g. "moderate" or "02"
+    params: dict[str, Any] = field(default_factory=dict)
+
+
+"""part of restructuring XY-261"""
+@dataclass
+class Level:
+    """One test level from configs/levels.yaml."""
+
+    name: str
+    cases: list[str]                # metadata files of the dialogues to run
+    speakers: list[str] = field(default_factory=lambda: ["client"])
+    repetitions: int = 1
+    conditions: list[Condition] = field(default_factory=list)  # clean baseline always runs too
+    checks: list[str] = field(default_factory=list)            # keys in performance_checks.score.CHECKS
+
 
 @dataclass
 class RunRecord:
@@ -91,7 +114,9 @@ class RunRecord:
     runner_wall_time_ms: float
     result: CandidateResult | None
     error: str | None
-    audio_file: str | None
+    audio_file: str | None #next two rows: part of restructuring XY-261
+    condition: Condition | None = None   # None = clean input
+    seed: int | None = None
 
 
 # Models for the provider-independent streaming cascade
