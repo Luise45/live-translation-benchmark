@@ -35,16 +35,13 @@ def run_streaming_cascade(
     on_segment: Callable[[STTSegment], None] | None = None,
     started_at: float | None = None,
 ) -> list[TranslatedSegment]:
-    """Process finalized segments with independent translation and TTS workers.
+    """Process final segments with separate translation and TTS worker threads.
 
-    Both queues preserve reception order. STT receives the explicit source
-    language and the shared cancellation event. Queue wait for each stage is
-    measured separately from provider time.
-
-    Keep callbacks short: on_segment runs in STT, on_audio in the TTS worker.
-    After a failure, skip pending work; in-flight requests may finish.
-    Provider timeouts must bound requests. Join both workers before returning.
-    Already emitted audio remains available to the caller.
+    Both queues keep reception order. Queue wait is measured separately from
+    provider time. on_segment runs in the STT thread, on_audio and on_audio_chunk
+    in the TTS worker. After a failure, pending work is skipped and both workers
+    are joined before the exception is raised. Audio already passed to on_audio
+    stays with the caller.
     """
 
     if tts_provider is not None and on_audio is None:
@@ -69,8 +66,7 @@ def run_streaming_cascade(
     results: list[TranslatedSegment] = []
 
     def log_failure(stage: str, error: Exception, segment_id: int | None = None) -> None:
-        # Exception messages and tracebacks can contain provider responses or keys.
-        # Preserve the original exception for the caller, but log only safe context.
+        # Log only stage, segment ID and error type; messages may contain keys or text.
         logger.error(
             "Streaming cascade failure: stage=%s segment_id=%s error_type=%s",
             stage, segment_id, type(error).__name__,
@@ -91,9 +87,7 @@ def run_streaming_cascade(
                 record_error("on_segment", error, segment.segment_id)
                 return
 
-        # Translate stable segments immediately to reduce waiting. Deepgram's
-        # speech_final marks a detected pause; waiting preserves more utterance
-        # context but increases latency. Partial sentences are intentional.
+        # Translate each final segment immediately, without waiting for speech_final.
         if (
             segment.is_final
             and segment.text.strip()
