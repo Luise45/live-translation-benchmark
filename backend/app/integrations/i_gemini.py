@@ -216,6 +216,10 @@ def build_latency(timing: dict, input_duration_s: float) -> dict:
         "completion_lag_ms": elapsed_ms(
             timing.get("last_output_audio"), timing.get("input_end")),
         "input_duration_seconds": round(input_duration_s, 3),
+        # time we only waited for the idle timeout (no audio came anymore)
+        "idle_wait_ms": elapsed_ms(
+            timing.get("session_end"),
+            timing.get("last_output_audio") or timing.get("input_end")),
     }
 
 def translate(audio_path: Path, output_path: Path, target_language: str = "en"):
@@ -262,6 +266,7 @@ def translate(audio_path: Path, output_path: Path, target_language: str = "en"):
             if event is not None:
                 handle_event(event, time.perf_counter(), timing, collected)
     finally:
+        timing["session_end"] = time.perf_counter()
         stop.set()
         ws.close()
         if sender is not None:

@@ -200,6 +200,9 @@ class GeminiCandidate(Candidate):
                 prepared_path, output_path, gemini_target,
             )
             total_ms = (time.perf_counter() - start) * 1000.0
+            # fair comparison: do not count the idle wait at the end
+            # (OpenAI sends session.closed, Gemini has no end event)
+            total_ms = max(0.0, total_ms - (latency.get("idle_wait_ms") or 0.0))
 
             translated_audio = output_path.read_bytes()
             output_duration_s = _wav_duration_s(output_path)
