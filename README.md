@@ -213,7 +213,7 @@ See the [ElevenLabs API contract](https://elevenlabs.io/docs/api-reference/text-
 
 Set `ELEVEN_API_KEY` and `ELEVENLABS_VOICE_ID` in `.env` or the terminal. `VOICE_ID` remains
 a fallback for existing setups; a nonempty `ELEVENLABS_VOICE_ID` takes precedence.
-No changes to `.env` or shared settings are required. Provider keys are checked
+Provider keys are checked
 when clients are created. `--tts-timeout` defaults to 10 seconds and controls
 connection/read inactivity; it is not an absolute end-to-end deadline.
 
