@@ -10,7 +10,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from app.candidates.c_deepgram import DeepgramSTT
-from app.core.models import BenchmarkResult, StageResult
+from app.core.legacy_models import BenchmarkResult, StageResult
 from app.integrations.i_deepl import (
     translate_text as translate_text_deepl
 )

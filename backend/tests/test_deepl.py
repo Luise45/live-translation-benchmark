@@ -2,8 +2,8 @@
 from app.integrations import i_deepl
 
 
-def test_deepl_uebersetzung(monkeypatch):
-    """Prüft, ob DeepL die konfigurierte Zielsprache erhält."""
+def test_deepl_translation(monkeypatch):
+    """Checks that DeepL receives the configured target language."""
 
     monkeypatch.setenv("DEEPL_API_KEY", "test-key")
 
@@ -90,7 +90,7 @@ def test_standalone_translation_closes_client_on_failure(monkeypatch):
     assert closed == [True]
 
 
-def test_deepl_provider_leitet_parameter_weiter(monkeypatch):
+def test_deepl_provider_forwards_parameters(monkeypatch):
     """The provider forwards text and explicit language parameters."""
     from types import SimpleNamespace
     monkeypatch.setenv("DEEPL_API_KEY", "test-placeholder")
@@ -147,3 +147,21 @@ def test_provider_requires_explicit_language_direction(monkeypatch):
 
     with pytest.raises(TypeError):
         i_deepl.DeepLTranslationProvider().translate("text")
+
+
+def test_warm_up_is_explicit_and_uses_usage_request(monkeypatch):
+    import pytest
+    from types import SimpleNamespace
+
+    monkeypatch.setenv("DEEPL_API_KEY", "test-placeholder")
+    calls = []
+    monkeypatch.setattr(i_deepl.deepl, "DeepLClient", lambda *a, **k: SimpleNamespace(
+        get_usage=lambda: calls.append("usage"), close=lambda: calls.append("close"),
+    ))
+    with i_deepl.DeepLTranslator() as provider:
+        assert calls == []
+        provider.warm_up()
+        assert calls == ["usage"]
+    assert calls == ["usage", "close"]
+    with pytest.raises(RuntimeError, match="closed"):
+        provider.warm_up()

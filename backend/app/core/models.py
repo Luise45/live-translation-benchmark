@@ -5,27 +5,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 
-@dataclass
-class StageResult:
-    """Result of one processing stage."""
-
-    stage: str
-    model: str
-    output: str
-    latency_seconds: float
-    error: str | None = None
-
-
-@dataclass
-class BenchmarkResult:
-    """Results of the existing file-based cascade."""
-
-    input_audio: str
-    steps: list[StageResult] = field(default_factory=list)
-
-    @property
-    def total_latency_seconds(self) -> float:
-        return sum(step.latency_seconds for step in self.steps)
+# Compatibility exports for external callers; new code uses CandidateResult.
+from app.core.legacy_models import BenchmarkResult, StageResult
 
 
 @dataclass
@@ -119,12 +100,12 @@ class TranslatedSegment:
     provider: str
     translation_seconds: float
     completed_at_seconds: float
-    queue_wait_seconds: float = 0.0
+    queue_wait_seconds: float | None = None
 
 
 @dataclass
 class SynthesizedSegment:
-    """Generated audio associated with a translated segment."""
+    """Generated audio; queue, synthesis and completion times are in seconds."""
 
     source: TranslatedSegment
     audio: bytes
@@ -132,3 +113,4 @@ class SynthesizedSegment:
     provider: str
     synthesis_seconds: float
     completed_at_seconds: float
+    queue_wait_seconds: float | None = None

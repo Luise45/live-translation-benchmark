@@ -6,7 +6,7 @@ from pathlib import Path
 from threading import Event
 from typing import Protocol
 
-from app.core.models import CandidateResult, StageResult, STTSegment
+from app.core.models import CandidateResult, STTSegment
 
 
 # Interface for complete benchmark candidates
@@ -27,43 +27,15 @@ class Candidate(Protocol):
         """Process one audio file in one translation direction.
 
         The candidate owns audio preparation, language mapping and API calls.
-        Return complete WAV bytes, or None for text-only output. The runner persists audio separately.
+        The result field translated_audio holds complete WAV bytes, or None
+        for text-only output. The runner persists audio separately.
         Unavailable transcripts and first-audio latency may be None.
         """
         ...
 
 
-# Existing file-based benchmark interfaces
-
-class STTCandidate(Protocol):
-    """Interface for one file-based STT stage."""
-
-    name: str
-
-    def transcribe(self, wav_path: str) -> StageResult:
-        ...
-
-
-class TranslationCandidate(Protocol):
-    """Interface for one translation stage."""
-
-    name: str
-
-    def translate(self, text: str) -> StageResult:
-        ...
-
-
-class TTSCandidate(Protocol):
-    """Interface for one TTS stage with file output."""
-
-    name: str
-
-    def synthesize(
-        self,
-        text: str,
-        output_path: str,
-    ) -> StageResult:
-        ...
+# Compatibility exports; implementations live with the legacy benchmark.
+from app.core.legacy_interfaces import STTCandidate, TranslationCandidate, TTSCandidate
 
 
 # Streaming cascade interfaces
@@ -94,6 +66,10 @@ class StreamingSTTProvider(Protocol):
 class TranslationProvider(Protocol):
     name: str
 
+    def close(self) -> None:
+        """Release connections; safe to call more than once."""
+        ...
+
     def translate(
         self,
         text: str,
@@ -108,6 +84,10 @@ class TranslationProvider(Protocol):
 class TTSProvider(Protocol):
     name: str
 
+    def close(self) -> None:
+        """Release connections; safe to call more than once."""
+        ...
+
     def synthesize(self, text: str) -> bytes:
         """Generate audio; report failures as exceptions."""
         ...
@@ -115,4 +95,16 @@ class TTSProvider(Protocol):
     @property
     def audio_format(self) -> str:
         """Output audio format, for example mp3. Read-only implementations are allowed."""
+        ...
+
+
+class StreamingTTSProvider(TTSProvider, Protocol):
+    """Optional chunk delivery in the TTS worker; complete output remains compatible."""
+
+    def synthesize_stream(self, text: str, *, on_chunk: Callable[[bytes], None]) -> bytes:
+        """Call on_chunk for each received block, then return the complete audio file.
+
+        Chunk encoding is provider-specific (ElevenLabs WAV mode: PCM16 mono,
+        24 kHz). An exception raised in on_chunk stops reception.
+        """
         ...
