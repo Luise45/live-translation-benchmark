@@ -34,11 +34,11 @@ def pcm_to_wav(pcm: bytes) -> bytes:
 
 
 class ElevenLabsTTSProvider:
-    """Owns a session for sequential synthesis calls from one TTS worker.
+    """ElevenLabs TTS session for sequential calls from one TTS worker.
 
-    Streaming-cascade callers configure target_language explicitly. None is
-    retained only for legacy standalone MP3 calls that use language detection.
-    timeout_seconds bounds connection and read inactivity, not total run time.
+    target_language is validated against the model's supported languages.
+    None is only used by the legacy MP3 helper, which relies on language detection.
+    timeout_seconds limits connection and read inactivity, not total run time.
     """
 
     name = "elevenlabs"
