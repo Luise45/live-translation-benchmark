@@ -2,8 +2,8 @@
 from app.integrations import i_deepl
 
 
-def test_deepl_uebersetzung(monkeypatch):
-    """Prüft, ob DeepL die konfigurierte Zielsprache erhält."""
+def test_deepl_translation(monkeypatch):
+    """Checks that DeepL receives the configured target language."""
 
     monkeypatch.setenv("DEEPL_API_KEY", "test-key")
 
@@ -90,7 +90,7 @@ def test_standalone_translation_closes_client_on_failure(monkeypatch):
     assert closed == [True]
 
 
-def test_deepl_provider_leitet_parameter_weiter(monkeypatch):
+def test_deepl_provider_forwards_parameters(monkeypatch):
     """The provider forwards text and explicit language parameters."""
     from types import SimpleNamespace
     monkeypatch.setenv("DEEPL_API_KEY", "test-placeholder")
