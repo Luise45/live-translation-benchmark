@@ -44,10 +44,12 @@ def i_gemini(monkeypatch):
 def test_chunk_is_100_ms(i_gemini):
     assert i_gemini.CHUNK_FRAMES == 1600  # 16000 samples/s * 0.1 s
 
+
 def test_elapsed_ms(i_gemini):
     assert i_gemini.elapsed_ms(2.5, 1.0) == 1500.0
     assert i_gemini.elapsed_ms(None, 1.0) is None
     assert i_gemini.elapsed_ms(2.0, None) is None
+
 
 def write_wav(path, rate=16000, channels=1, seconds=0.5, freq=440):
     """Writes a small sine-tone WAV for tests."""
@@ -76,6 +78,7 @@ def test_check_input_audio_wrong(i_gemini, tmp_path, rate, channels, seconds):
     with pytest.raises(ValueError):
         i_gemini.check_input_audio(path)
 
+
 def test_get_api_key(i_gemini, monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "  AQ.test-key  ")
     assert i_gemini.get_api_key() == "AQ.test-key"
@@ -85,6 +88,7 @@ def test_get_api_key_missing(i_gemini, monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     with pytest.raises(ValueError, match="GEMINI_API_KEY"):
         i_gemini.get_api_key()
+
 
 class ScriptedWebSocket:
     """Returns prepared messages one by one; an Exception class is raised."""
@@ -123,6 +127,7 @@ def test_receive_closed_connection(i_gemini):
     with pytest.raises(ConnectionError):
         i_gemini.receive(ScriptedWebSocket([""]))
 
+
 @pytest.mark.parametrize("target", ["en", "de"])
 def test_build_setup_message(i_gemini, target):
     setup = i_gemini.build_setup_message(target)["setup"]
@@ -131,10 +136,11 @@ def test_build_setup_message(i_gemini, target):
     assert config["responseModalities"] == ["AUDIO"]
     assert config["translationConfig"] == {
         "targetLanguageCode": target, "echoTargetLanguage": False}
-        # transcriptions must be directly in setup (tested live with Gemini)
+    # transcriptions must be directly in setup (tested live with Gemini)
     assert setup["inputAudioTranscription"] == {}
     assert setup["outputAudioTranscription"] == {}
     assert "inputAudioTranscription" not in config
+
 
 def test_connect_sends_key_in_header(i_gemini):
     calls = []
@@ -153,10 +159,12 @@ def test_start_session_waits_for_setup_complete(i_gemini):
     assert ws.sent[0]["setup"]["generationConfig"]["translationConfig"][
         "targetLanguageCode"] == "de"
 
+
 def test_audio_message(i_gemini):
     audio = i_gemini.audio_message(b"\x01\x02\x03\x04")["realtimeInput"]["audio"]
     assert audio["mimeType"] == "audio/pcm;rate=16000"
     assert base64.b64decode(audio["data"]) == b"\x01\x02\x03\x04"
+
 
 def test_send_audio_streams_chunks(i_gemini, tmp_path):
     ws = ScriptedWebSocket([])
@@ -172,6 +180,7 @@ def test_send_audio_streams_chunks(i_gemini, tmp_path):
     assert timing["input_end"] >= timing["input_start"]
     assert errors == []
 
+
 def test_handle_event_collects_audio(i_gemini):
     timing, collected = {}, i_gemini.new_collected()
     data = base64.b64encode(b"\x00\x01" * 10).decode()
@@ -185,6 +194,13 @@ def test_handle_event_collects_audio(i_gemini):
     assert timing["last_output_audio"] == 2.0
 
 
+def test_has_speech(i_gemini):
+    silence = b"\x00\x00" * 100
+    loud = (b"\x00\x00" * 99) + (3000).to_bytes(2, "little", signed=True)
+    assert i_gemini.has_speech(silence) is False
+    assert i_gemini.has_speech(loud) is True
+
+
 def test_handle_event_collects_transcripts(i_gemini):
     timing, collected = {}, i_gemini.new_collected()
     i_gemini.handle_event({"serverContent": {"inputTranscription": {"text": "Hallo "}}},
@@ -196,6 +212,7 @@ def test_handle_event_collects_transcripts(i_gemini):
     assert collected["source_transcript"] == ["Hallo "]
     assert collected["translated_transcript"] == ["Hello "]
     assert collected["audio"] == []
+
 
 def test_is_finished(i_gemini):
     idle = i_gemini.IDLE_TIMEOUT_S
@@ -211,6 +228,7 @@ def test_is_finished_max_wait(i_gemini):
     timing = {"input_end": 0.0, "last_output_audio": 999.0}
     assert i_gemini.is_finished(timing, i_gemini.MAX_WAIT_AFTER_INPUT_S + 1) is True
 
+
 def test_write_output_wav(i_gemini, tmp_path):
     path = tmp_path / "out.wav"
     i_gemini.write_output_wav(path, [b"\x00\x00" * 12000, b"\x00\x00" * 12000])
@@ -220,12 +238,13 @@ def test_write_output_wav(i_gemini, tmp_path):
 
 def test_build_latency(i_gemini):
     timing = {"input_start": 1.0, "input_end": 5.0,
-              "first_output_audio": 1.6, "last_output_audio": 5.5 ,"session_end": 9.5}
+              "first_output_audio": 1.6, "last_output_audio": 5.5, "session_end": 9.5}
     latency = i_gemini.build_latency(timing, 4.0)
     assert latency["first_audio_latency_ms"] == pytest.approx(600.0)
     assert latency["completion_lag_ms"] == pytest.approx(500.0)
     assert latency["input_duration_seconds"] == 4.0
     assert latency["idle_wait_ms"] == pytest.approx(4000.0)
+
 
 class FakeGeminiServer:
     """Answers like the Gemini Live API: setupComplete, transcripts, audio."""

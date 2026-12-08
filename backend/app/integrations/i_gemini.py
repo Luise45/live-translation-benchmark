@@ -18,6 +18,7 @@ https://ai.google.dev/gemini-api/docs/models/gemini-3.5-live-translate-preview
 
 import base64
 import json
+from array import array
 import os
 import threading
 import time
@@ -45,11 +46,18 @@ IDLE_TIMEOUT_S = 4.0
 MAX_WAIT_AFTER_INPUT_S = 30.0
 RECV_POLL_S = 0.5  # how long one recv() waits before we check the end again
 
+# Gemini keeps sending audio (silence) after the translation is finished.
+# A chunk counts as speech if its loudest sample is above this value
+# (PCM16 range is 0..32767, 500 is about -36 dBFS).
+SPEECH_PEAK = 500
+
+
 def elapsed_ms(end, start):
     """Time between two perf_counter() values in ms, or None if one is missing."""
     if end is None or start is None:
         return None
     return round((end - start) * 1000, 2)
+
 
 def check_input_audio(audio_path: Path) -> float:
     """Checks that the WAV is 16 kHz, mono, PCM16 and not empty.
@@ -73,6 +81,7 @@ def get_api_key() -> str:
         raise ValueError("Set GEMINI_API_KEY in .env")
     return api_key
 
+
 def receive(ws):
     """Reads one message. Returns a dict, or None on a short timeout."""
     try:
@@ -88,12 +97,13 @@ def receive(ws):
         raise RuntimeError(f"Gemini: {event['error']}")
     return event
 
+
 def build_setup_message(target_language: str) -> dict:
     """Setup message: model, audio output, transcripts, target language."""
     return {
         "setup": {
             "model": f"models/{MODEL}",
-                        "generationConfig": {
+            "generationConfig": {
                 "responseModalities": ["AUDIO"],
                 "translationConfig": {
                     "targetLanguageCode": target_language,
@@ -124,6 +134,7 @@ def start_session(ws, target_language: str) -> None:
         if event is not None and "setupComplete" in event:
             return
 
+
 def audio_message(chunk: bytes) -> dict:
     """One audio chunk as realtimeInput message (base64 PCM16, 16 kHz)."""
     return {
@@ -134,6 +145,7 @@ def audio_message(chunk: bytes) -> dict:
             }
         }
     }
+
 
 def send_audio(ws, audio_path: Path, timing: dict, stop: threading.Event,
                errors: list) -> None:
@@ -163,6 +175,12 @@ def send_audio(ws, audio_path: Path, timing: dict, stop: threading.Event,
         stop.set()
 
 
+def has_speech(chunk: bytes) -> bool:
+    """True if the PCM16 chunk is louder than SPEECH_PEAK (not only silence)."""
+    samples = array("h", chunk[: len(chunk) // 2 * 2])
+    return any(abs(sample) > SPEECH_PEAK for sample in samples)
+
+
 def new_collected() -> dict:
     """Empty container for everything we receive."""
     return {"audio": [], "source_transcript": [], "translated_transcript": []}
@@ -190,6 +208,7 @@ def handle_event(event: dict, received_at: float, timing: dict, collected: dict)
     if translated_text:
         collected["translated_transcript"].append(translated_text)
 
+
 def is_finished(timing: dict, now: float) -> bool:
     """True when the input is sent and no new audio came for IDLE_TIMEOUT_S."""
     input_end = timing.get("input_end")
@@ -199,6 +218,7 @@ def is_finished(timing: dict, now: float) -> bool:
         return True
     last_activity = max(timing.get("last_output_audio") or input_end, input_end)
     return now - last_activity > IDLE_TIMEOUT_S
+
 
 def write_output_wav(output_path: Path, chunks: list) -> None:
     """Joins all audio chunks into one 24 kHz mono PCM16 WAV."""
@@ -223,6 +243,7 @@ def build_latency(timing: dict, input_duration_s: float) -> dict:
             timing.get("session_end"),
             timing.get("last_output_audio") or timing.get("input_end")),
     }
+
 
 def translate(audio_path: Path, output_path: Path, target_language: str = "en"):
     """Translates one WAV file (16 kHz mono PCM16) with Gemini Live Translate.
