@@ -314,6 +314,29 @@ call and are recorded as errors by the runner.
 The standalone script `streaming_deepgram_deepl` remains for detailed
 per-segment reports.
 
+### Azure Live Interpreter candidate
+
+`azure_live_interpreter` (`app/candidates/c_azure_live_interpreter.py`) runs Azure AI
+Speech Live Interpreter as a speech-to-speech candidate. The source language is
+detected automatically; the target language comes from the case. Input is converted
+to 16 kHz mono PCM16 and pushed in real time in 100 ms chunks. `time_to_first_audio_ms`
+ends at the first non-silent synthesized chunk, using the OpenAI threshold.
+
+Set `AZURE_SPEECH_KEY` and `AZURE_SPEECH_ENDPOINT`
+(`wss://<resource>.cognitiveservices.azure.com/stt/speech/universal/v2`) in `.env`.
+The voice is chosen per target language: `AZURE_SPEECH_VOICE_<LANG>` (for example
+`AZURE_SPEECH_VOICE_DE=de-DE-KatjaNeural`), then `AZURE_SPEECH_VOICE`, then `personal-voice`.
+`personal-voice` keeps the speaker's voice but requires approved Personal Voice access;
+without it, Azure rejects the request ("Personal voice is not enabled"). A standard voice
+works without that approval. The candidate needs the `azure-cognitiveservices-speech` package. Costs are not
+estimated yet (`metadata.cost_status`).
+
+```sh
+cd backend
+uv run --locked python -m app.benchmark.runner --candidates azure_live_interpreter \
+  --metadata ../testdata/d1_metadata.json
+```
+
 ### Language support
 
 | Benchmark language | Code | DeepL text translation | ElevenLabs Flash v2.5 output |
