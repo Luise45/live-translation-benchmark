@@ -12,6 +12,7 @@ dependencies = [
     # PostgreSQL driver for Supabase; binary includes native dependencies.
     "psycopg[binary]>=3.3.9",
     "python-dotenv>=1.2.4",
+    "pyyaml>=6.0.4",
     "scipy>=1.17.1",
     "websocket-client>=1.9.2",
     "websockets>=17.3",
