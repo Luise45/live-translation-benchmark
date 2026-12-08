@@ -34,6 +34,7 @@ class CascadeProcessingError(RuntimeError):
         self.segment_id = segment_id
         self.error_type = error_type
 
+
 def run_streaming_cascade(
     audio_path: Path,
     *,

@@ -8,7 +8,7 @@ import pytest
 from app.benchmark.runner import run_benchmark
 from app.benchmark.summarize_run import summarize
 from app.candidates import c_cascade
-from app.core.models import BenchmarkCase, BenchmarkConfig, STTSegment
+from app.core.models import BenchmarkCase, BenchmarkConfig
 from tests.test_c_cascade import FakeSTT, FakeTTS, make_wav
 
 
