@@ -52,7 +52,9 @@ uv run --locked python -m pytest tests --ignore=tests/test_c_openai_integration.
 uv run --locked python -m app.benchmark.streaming_deepgram_deepl ../testdata/de_Kunde_001_test.wav --source-lang de --target-lang en-US
 ```
 
-Export the provider credentials in the terminal before a live streaming run.
+Copy `.env.example` to `.env` in the repository root and fill in the provider
+credentials before a live run. The candidates and the streaming CLI load it;
+variables already exported in the terminal take precedence.
 The real OpenAI integration test is excluded above because it can call the API
 when an API key is present. The separate database connection script is also a
 live check, not part of this command.
@@ -209,7 +211,7 @@ The TTS provider is configured with the target language (regional codes such as
 unsupported combinations must not be presented as validated language support.
 See the [ElevenLabs API contract](https://elevenlabs.io/docs/api-reference/text-to-speech/convert).
 
-Export `ELEVEN_API_KEY` and `ELEVENLABS_VOICE_ID` in the terminal. `VOICE_ID` remains
+Set `ELEVEN_API_KEY` and `ELEVENLABS_VOICE_ID` in `.env` or the terminal. `VOICE_ID` remains
 a fallback for existing setups; a nonempty `ELEVENLABS_VOICE_ID` takes precedence.
 No changes to `.env` or shared settings are required. Provider keys are checked
 when clients are created. `--tts-timeout` defaults to 10 seconds and controls
@@ -221,7 +223,7 @@ paths in `audio_results`; `SynthesizedSegment` remains independent of storage.
 The older `synthesize_mp3()` helper remains because `run_cascade.py` uses it.
 It still returns MP3 files; streaming composition now emits WAV segments.
 
-Example from the repository root (credentials must already be exported):
+Example from the repository root (credentials in `.env` or exported):
 
 ```sh
 PYTHONPATH=backend python -m app.benchmark.streaming_deepgram_deepl \
