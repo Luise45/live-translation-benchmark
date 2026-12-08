@@ -57,7 +57,10 @@ class ElevenLabsTTSProvider:
         if language is not None and language not in SUPPORTED_LANGUAGES:
             raise ValueError(f"Language {language!r} is not supported by {MODEL_ID}.")
         api_key = (os.getenv("ELEVEN_API_KEY") or "").strip()
-        voice_id = ((os.getenv("ELEVENLABS_VOICE_ID") or "").strip()
+        # A voice for the target language (e.g. ELEVENLABS_VOICE_ID_DE) takes precedence.
+        language_voice = (os.getenv(f"ELEVENLABS_VOICE_ID_{language.upper()}") or "").strip() if language else ""
+        voice_id = (language_voice
+                    or (os.getenv("ELEVENLABS_VOICE_ID") or "").strip()
                     or (os.getenv("VOICE_ID") or "").strip())
         if not api_key:
             raise RuntimeError("Missing environment variable: ELEVEN_API_KEY")
