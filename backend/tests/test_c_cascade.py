@@ -1,0 +1,136 @@
+"""Cascade candidate tests with fake providers; no external API calls."""
+
+from io import BytesIO
+from types import SimpleNamespace
+import wave
+
+import pytest
+
+from app.candidates import c_cascade
+from app.core.models import STTSegment
+
+
+def make_wav(frames: int, rate: int = 24000) -> bytes:
+    buffer = BytesIO()
+    with wave.open(buffer, "wb") as audio:
+        audio.setnchannels(1)
+        audio.setsampwidth(2)
+        audio.setframerate(rate)
+        audio.writeframes(b"\x01\x00" * frames)
+    return buffer.getvalue()
+
+
+class FakeSTT:
+    name = "fake-stt"
+
+    def __init__(self, *, smart_format=True):
+        self.metadata = None
+
+    def stream(self, audio_path, on_segment, *, started_at, source_language, cancel_event):
+        self.metadata = SimpleNamespace(
+            audio_started_at_seconds=0.0, audio_duration_seconds=2.0, request_id="req-1",
+        )
+        on_segment(STTSegment(1, "Hal", False))
+        on_segment(STTSegment(1, "Hallo", True))
+        on_segment(STTSegment(2, "Welt", True))
+
+
+class FakeTranslator:
+    name = "fake-translation"
+    calls = []
+
+    def translate(self, text, *, source_language, target_language):
+        FakeTranslator.calls.append((source_language, target_language))
+        return {"Hallo": "Hello", "Welt": "World"}[text]
+
+    def warm_up(self):
+        pass
+
+    def close(self):
+        pass
+
+
+class FakeTTS:
+    name = "fake-tts"
+    audio_format = "wav"
+    init_kwargs = None
+
+    def __init__(self, **kwargs):
+        FakeTTS.init_kwargs = kwargs
+
+    def synthesize(self, text):
+        return make_wav(240)
+
+    def synthesize_stream(self, text, *, on_chunk):
+        on_chunk(b"\x01\x00" * 120)  # Silent lead-in: peak 1 is below SILENCE_PEAK.
+        on_chunk(b"\xe8\x03" * 120)  # Audible: peak 1000.
+        return make_wav(240)
+
+    def close(self):
+        pass
+
+
+@pytest.fixture
+def fake_providers(monkeypatch):
+    FakeTranslator.calls = []
+    monkeypatch.setattr(c_cascade, "DeepgramStreamingProvider", FakeSTT)
+    monkeypatch.setattr(c_cascade, "DeepLTranslationProvider", FakeTranslator)
+    monkeypatch.setattr(c_cascade, "ElevenLabsTTSProvider", FakeTTS)
+
+
+def test_candidate_joins_segments_and_reports_chunk_based_ttfa(tmp_path, fake_providers):
+    audio_path = tmp_path / "input.wav"
+    audio_path.write_bytes(make_wav(10, rate=16000))
+
+    result = c_cascade.CascadeCandidate().translate(audio_path, "de", "en")
+
+    assert result.architecture == "cascade"
+    assert result.source_transcript == "Hallo Welt"
+    assert result.translated_transcript == "Hello World"
+    assert FakeTranslator.calls == [("DE", "EN-US"), ("DE", "EN-US")]
+    assert FakeTTS.init_kwargs["target_language"] == "en"
+    with wave.open(BytesIO(result.translated_audio), "rb") as audio:
+        assert (audio.getnchannels(), audio.getsampwidth(), audio.getframerate()) == (1, 2, 24000)
+        assert audio.getnframes() == 480
+    assert result.output_audio_duration_s == pytest.approx(0.02)
+    assert result.input_audio_duration_s == 2.0
+    assert result.time_to_first_audio_ms is not None
+    assert result.metadata["ttfa_basis"] == "input_send_start_to_first_non_silent_tts_chunk"
+    assert result.metadata["time_to_first_chunk_ms"] <= result.time_to_first_audio_ms
+    assert result.metadata["time_to_first_complete_segment_ms"] >= result.time_to_first_audio_ms
+    assert result.metadata["total_including_setup_ms"] >= result.total_processing_time_ms
+    assert result.metadata["synthesized_segments"] == 2
+
+
+def test_audibility_uses_openai_silence_threshold():
+    from app.integrations.i_openai import SILENCE_PEAK
+
+    assert not c_cascade.is_audible(b"")
+    assert not c_cascade.is_audible((SILENCE_PEAK - 1).to_bytes(2, "little", signed=True) * 4)
+    assert c_cascade.is_audible((-SILENCE_PEAK).to_bytes(2, "little", signed=True) * 4)
+
+
+def test_join_rejects_segments_with_other_sample_rate():
+    with pytest.raises(ValueError):
+        c_cascade.join_wav_segments([make_wav(10), make_wav(10, rate=16000)])
+
+
+def test_missing_input_file_fails_before_providers(tmp_path, fake_providers):
+    with pytest.raises(FileNotFoundError):
+        c_cascade.CascadeCandidate().translate(tmp_path / "missing.wav", "de", "en")
+
+
+def test_cascade_is_registered_without_importing_provider(monkeypatch):
+    from app.benchmark import runner
+
+    calls = []
+    candidate = object()
+
+    def load(name):
+        calls.append(name)
+        return SimpleNamespace(CascadeCandidate=lambda: candidate)
+
+    monkeypatch.setattr(runner.importlib, "import_module", load)
+    assert "cascade_deepgram_deepl_elevenlabs" in runner.available_candidates()
+    assert runner.load_candidate("cascade_deepgram_deepl_elevenlabs") is candidate
+    assert calls == ["app.candidates.c_cascade"]
