@@ -103,6 +103,12 @@ def test_candidate_joins_segments_and_reports_chunk_based_ttfa(tmp_path, fake_pr
     assert result.metadata["time_to_first_complete_segment_ms"] >= result.time_to_first_audio_ms
     assert result.metadata["total_including_setup_ms"] >= result.total_processing_time_ms
     assert result.metadata["synthesized_segments"] == 2
+    assert [s["segment_id"] for s in result.metadata["segments"]] == [1, 2]
+    assert {"received_at_ms", "queue_wait_ms", "translation_ms", "completed_at_ms"} <= set(
+        result.metadata["segments"][0])
+    assert [s["segment_id"] for s in result.metadata["audio_segments"]] == [1, 2]
+    assert {"queue_wait_ms", "synthesis_ms", "completed_at_ms"} <= set(result.metadata["audio_segments"][0])
+    assert result.metadata["input_started_at_ms"] == 0.0
 
 
 def test_audibility_uses_openai_silence_threshold():

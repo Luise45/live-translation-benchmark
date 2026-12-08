@@ -22,6 +22,7 @@ import wave
 from dotenv import load_dotenv
 
 from app.benchmark.streaming_cascade import run_streaming_cascade
+from app.benchmark.streaming_evaluation import segment_metrics_ms
 from app.core.interfaces import Candidate
 from app.core.models import CandidateResult, STTSegment, SynthesizedSegment, TranslatedSegment
 from app.integrations.i_deepgram_streaming import DeepgramStreamingProvider, normalize_language
@@ -109,6 +110,7 @@ class CascadeCandidate(Candidate):
 
         stt_segments: list[STTSegment] = []
         audio_segments: list[bytes] = []
+        audio_timings: list[dict[str, object]] = []
         skipped_segments: list[dict[str, object]] = []
         first_chunk_at: float | None = None
         first_audible_chunk_at: float | None = None
@@ -128,6 +130,12 @@ class CascadeCandidate(Candidate):
             if first_segment_at is None:
                 first_segment_at = time.perf_counter() - started_at
             audio_segments.append(segment.audio)
+            audio_timings.append({
+                "segment_id": segment.source.source.segment_id,
+                "queue_wait_ms": _ms(segment.queue_wait_seconds),
+                "synthesis_ms": _ms(segment.synthesis_seconds),
+                "completed_at_ms": _ms(segment.completed_at_seconds),
+            })
 
         def skip(segment: STTSegment, reason: str) -> None:
             skipped_segments.append({"segment_id": segment.segment_id, "reason": reason})
@@ -216,6 +224,10 @@ class CascadeCandidate(Candidate):
                 "synthesized_segments": len(audio_segments),
                 "translated_segments": len(translated_segments),
                 "skipped_segments": skipped_segments,
+                # Per-segment times in ms; *_at_ms values are relative to the measurement start.
+                "input_started_at_ms": _ms(input_start),
+                "segments": segment_metrics_ms(translated_segments),
+                "audio_segments": audio_timings,
                 "deepgram_request_id": metadata.request_id,
             },
         )
