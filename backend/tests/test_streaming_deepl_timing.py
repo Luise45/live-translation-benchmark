@@ -9,12 +9,12 @@ import wave
 from app.integrations import i_deepgram_streaming
 
 
-def test_uebersetzung_waehrend_audio(monkeypatch, tmp_path):
-    """Prüft Streaming, Reihenfolge und nicht blockierende Übersetzung."""
+def test_translation_during_audio(monkeypatch, tmp_path):
+    """Checks streaming, order and non-blocking translation."""
 
     monkeypatch.setenv("DEEPGRAM_API_KEY", "test-key")
 
-    # 1,5 Sekunden künstliches Audio erzeugen
+    # Generate 1.5 seconds of synthetic audio
     audio_path = tmp_path / "test.wav"
 
     with wave.open(str(audio_path), "wb") as audio:
@@ -35,7 +35,7 @@ def test_uebersetzung_waehrend_audio(monkeypatch, tmp_path):
         def send_binary(self, data):
             self.chunks += 1
 
-            # Bereits während des Sendens Ergebnisse liefern
+            # Deliver results while audio is still being sent
             if self.chunks in (2, 3):
                 text = (
                     "Guten Tag"
@@ -82,7 +82,7 @@ def test_uebersetzung_waehrend_audio(monkeypatch, tmp_path):
         assert source_language == "DE"
         assert target_language == "EN-US"
 
-        # Erste Übersetzung künstlich verlangsamen
+        # Artificially slow down the first translation
         if text == "Guten Tag":
             time.sleep(0.35)
             return "Hello"
@@ -114,31 +114,31 @@ def test_uebersetzung_waehrend_audio(monkeypatch, tmp_path):
     segments = result["final_results"]
     translations = result["translation_results"]
 
-    # Beide Abschnitte wurden übersetzt
+    # Both segments were translated
     assert len(segments) == 2
     assert len(translations) == 2
 
-    # Reihenfolge und Zuordnung stimmen
+    # Order and mapping are correct
     assert [t["segment_id"] for t in translations] == [1, 2]
     assert [t["translated_text"] for t in translations] == [
         "Hello",
         "How are you?",
     ]
 
-    # Zweiter Abschnitt trifft ein, während DeepL
-    # den ersten Abschnitt noch übersetzt
+    # Second segment arrives while DeepL
+    # is still translating the first segment
     assert (
         segments[1]["received_at_seconds"]
         < translations[0]["completed_at_seconds"]
     )
 
-    # Erste Übersetzung ist vor Audioende fertig
+    # First translation finishes before audio ends
     assert (
         translations[0]["completed_at_seconds"]
         < result["audio_finished_at_seconds"]
     )
 
-    # Übersetzungszeiten wurden erfasst
+    # Translation times were recorded
     assert all(
         t["translation_seconds"] >= 0
         for t in translations
