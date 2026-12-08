@@ -198,6 +198,10 @@ def test_translation_error_is_propagated():
         )
 
     assert caught.value.__cause__ is original_error
+    assert caught.value.stage == "translation"
+    assert caught.value.segment_id == 1
+    assert "stage=translation segment_id=1 error_type=ValueError" in str(caught.value)
+    assert "Testfehler" not in str(caught.value)
 
 
 def test_stt_error_is_propagated():
