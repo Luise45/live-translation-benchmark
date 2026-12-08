@@ -201,6 +201,17 @@ def test_has_speech(i_gemini):
     assert i_gemini.has_speech(loud) is True
 
 
+def test_handle_event_marks_only_speech(i_gemini):
+    timing, collected = {}, i_gemini.new_collected()
+    loud = base64.b64encode((2000).to_bytes(2, "little", signed=True) * 10).decode()
+    quiet = base64.b64encode(b"\x00\x00" * 10).decode()
+    for data, at in [(loud, 1.0), (quiet, 2.0)]:
+        event = {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"data": data}}]}}}
+        i_gemini.handle_event(event, at, timing, collected)
+    assert timing["last_speech_audio"] == 1.0  # silence does not count as speech
+    assert timing["last_output_audio"] == 2.0
+
+
 def test_handle_event_collects_transcripts(i_gemini):
     timing, collected = {}, i_gemini.new_collected()
     i_gemini.handle_event({"serverContent": {"inputTranscription": {"text": "Hallo "}}},
@@ -219,9 +230,12 @@ def test_is_finished(i_gemini):
     assert i_gemini.is_finished({"input_end": None}, 100.0) is False
     assert i_gemini.is_finished({"input_end": 10.0}, 10.0 + idle / 2) is False
     assert i_gemini.is_finished({"input_end": 10.0}, 10.0 + idle + 1) is True
-    # audio still arrives shortly before "now" -> not finished
+    # speech still arrives shortly before "now" -> not finished
     assert i_gemini.is_finished(
-        {"input_end": 10.0, "last_output_audio": 13.0}, 13.0 + idle / 2) is False
+        {"input_end": 10.0, "last_speech_audio": 13.0}, 13.0 + idle / 2) is False
+    # only silence arrives -> finished, even if audio is still coming
+    assert i_gemini.is_finished(
+        {"input_end": 10.0, "last_output_audio": 99.0}, 10.0 + idle + 1) is True
 
 
 def test_is_finished_max_wait(i_gemini):
@@ -237,8 +251,8 @@ def test_write_output_wav(i_gemini, tmp_path):
 
 
 def test_build_latency(i_gemini):
-    timing = {"input_start": 1.0, "input_end": 5.0,
-              "first_output_audio": 1.6, "last_output_audio": 5.5, "session_end": 9.5}
+    timing = {"input_start": 1.0, "input_end": 5.0, "first_output_audio": 1.6,
+              "last_output_audio": 9.4, "last_speech_audio": 5.5, "session_end": 9.5}
     latency = i_gemini.build_latency(timing, 4.0)
     assert latency["first_audio_latency_ms"] == pytest.approx(600.0)
     assert latency["completion_lag_ms"] == pytest.approx(500.0)
@@ -339,3 +353,39 @@ def test_translate_without_audio(fast, tmp_path):
     fast.websocket.create_connection = lambda url, **kw: server
     with pytest.raises(RuntimeError, match="without translated audio"):
         fast.translate(write_wav(tmp_path / "in.wav", seconds=0.2), tmp_path / "out.wav", "en")
+
+
+def test_translate_stops_when_only_silence_comes(fast, tmp_path, monkeypatch):
+    """Like the real Gemini: after the translation it keeps sending silence.
+    We must stop IDLE_TIMEOUT_S after the last speech, not at MAX_WAIT."""
+    import time
+    monkeypatch.setattr(fast, "MAX_WAIT_AFTER_INPUT_S", 10.0)
+    server = FakeGeminiServer()
+    original_send = server.send
+    loud = base64.b64encode((2000).to_bytes(2, "little", signed=True) * 2400).decode()
+    silent = base64.b64encode(b"\x00\x00" * 2400).decode()
+
+    def send(message):
+        event = json.loads(message)
+        if "audio" in event.get("realtimeInput", {}):
+            server.q.put(json.dumps({"serverContent": {"modelTurn": {"parts": [
+                {"inlineData": {"data": loud}}]}}}))
+            return
+        original_send(message)
+        if event.get("realtimeInput", {}).get("audioStreamEnd"):
+            def endless_silence():
+                while not server.closed:
+                    server.q.put(json.dumps({"serverContent": {"modelTurn": {"parts": [
+                        {"inlineData": {"data": silent}}]}}}))
+                    time.sleep(0.02)
+            threading.Thread(target=endless_silence, daemon=True).start()
+
+    server.send = send
+    fast.websocket.create_connection = lambda url, **kw: server
+
+    start = time.perf_counter()
+    _, _, latency = fast.translate(
+        write_wav(tmp_path / "in.wav", seconds=0.3), tmp_path / "out.wav", "de")
+
+    assert time.perf_counter() - start < 3.0  # not the 10 s maximum
+    assert latency["completion_lag_ms"] < 1000

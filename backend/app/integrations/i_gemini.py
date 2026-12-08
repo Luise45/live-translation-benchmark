@@ -200,6 +200,8 @@ def handle_event(event: dict, received_at: float, timing: dict, collected: dict)
             if timing.get("first_output_audio") is None:
                 timing["first_output_audio"] = received_at
             timing["last_output_audio"] = received_at
+            if has_speech(data):
+                timing["last_speech_audio"] = received_at
 
     source_text = (content.get("inputTranscription") or {}).get("text")
     if source_text:
@@ -210,13 +212,16 @@ def handle_event(event: dict, received_at: float, timing: dict, collected: dict)
 
 
 def is_finished(timing: dict, now: float) -> bool:
-    """True when the input is sent and no new audio came for IDLE_TIMEOUT_S."""
+    """True when the input is sent and no new speech came for IDLE_TIMEOUT_S.
+
+    We look at speech, not at any audio: Gemini keeps sending silence.
+    """
     input_end = timing.get("input_end")
     if input_end is None:
         return False
     if now - input_end > MAX_WAIT_AFTER_INPUT_S:
         return True
-    last_activity = max(timing.get("last_output_audio") or input_end, input_end)
+    last_activity = max(timing.get("last_speech_audio") or input_end, input_end)
     return now - last_activity > IDLE_TIMEOUT_S
 
 
@@ -229,19 +234,24 @@ def write_output_wav(output_path: Path, chunks: list) -> None:
         audio.writeframes(b"".join(chunks))
 
 
+def _last_speech(timing: dict):
+    """Last audio with speech; falls back to the last audio of any kind."""
+    return timing.get("last_speech_audio") or timing.get("last_output_audio")
+
+
 def build_latency(timing: dict, input_duration_s: float) -> dict:
     """first_audio_latency_ms: start of sending -> first translated audio.
-    completion_lag_ms: end of sending -> last translated audio."""
+    completion_lag_ms: end of sending -> last translated speech."""
     return {
         "first_audio_latency_ms": elapsed_ms(
             timing.get("first_output_audio"), timing.get("input_start")),
         "completion_lag_ms": elapsed_ms(
-            timing.get("last_output_audio"), timing.get("input_end")),
+            _last_speech(timing), timing.get("input_end")),
         "input_duration_seconds": round(input_duration_s, 3),
-        # time we only waited for the idle timeout (no audio came anymore)
+        # time we only waited for the idle timeout (no speech came anymore)
         "idle_wait_ms": elapsed_ms(
             timing.get("session_end"),
-            timing.get("last_output_audio") or timing.get("input_end")),
+            _last_speech(timing) or timing.get("input_end")),
     }
 
 
@@ -257,8 +267,8 @@ def translate(audio_path: Path, output_path: Path, target_language: str = "en"):
     input_duration_s = check_input_audio(audio_path)
     api_key = get_api_key()
 
-    timing = {"input_start": None, "input_end": None,
-              "first_output_audio": None, "last_output_audio": None}
+    timing = {"input_start": None, "input_end": None, "first_output_audio": None,
+              "last_output_audio": None, "last_speech_audio": None}
     collected = new_collected()
     stop = threading.Event()
     sender_errors = []
