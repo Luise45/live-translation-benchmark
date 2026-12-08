@@ -1,6 +1,6 @@
 
 """
-Deepgram Nova-3 als STT-Benchmark-Kandidat.
+Deepgram Nova-3 as an STT benchmark candidate.
 """
 
 from app.core.legacy_models import StageResult
