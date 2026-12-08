@@ -142,14 +142,23 @@
       [class.grid-view]="candidateView === 'grid'"
     >
       @for (candidate of visibleCandidates; track candidate.id) {
-        <li class="candidate-card">
-          <h2 class="candidate-name">
-            {{ candidate.name }}
-          </h2>
+        <li>
+          <button
+            type="button"
+            class="candidate-card"
+            [class.selected]="selectedCandidate?.id === candidate.id"
+            [attr.aria-expanded]="selectedCandidate?.id === candidate.id"
+            [attr.aria-controls]="selectedCandidate?.id === candidate.id ? 'candidate-details' : null"
+            (click)="toggleCandidateDetails(candidate)"
+          >
+            <span class="candidate-name">
+              {{ candidate.name }}
+            </span>
 
-          <span class="architecture-label">
-            {{ architectureLabels[candidate.architecture] }}
-          </span>
+            <span class="architecture-label">
+              {{ architectureLabels[candidate.architecture] }}
+            </span>
+          </button>
         </li>
       } @empty {
         <li class="candidate-empty">
@@ -207,4 +216,59 @@
       </button>
     </nav>
   }
-</section>
+
+  @if (selectedCandidate; as candidate) {
+    <section
+      id="candidate-details"
+      class="candidate-details"
+      aria-labelledby="candidate-details-heading"
+    >
+      <div class="candidate-details-header">
+        <h2 id="candidate-details-heading">
+          {{ candidate.name }}
+        </h2>
+
+        <button
+          type="button"
+          class="candidate-details-close"
+          (click)="selectedCandidate = null"
+        >
+          Schließen
+        </button>
+      </div>
+
+      <p class="candidate-details-architecture">
+        {{ architectureLabels[candidate.architecture] }}
+      </p>
+
+      @if (candidate.description) {
+        <p>{{ candidate.description }}</p>
+      }
+
+      <h3>Pipeline-Komponenten</h3>
+
+      <ol class="candidate-components">
+        @for (component of candidate.components; track $index) {
+          <li>
+            <strong>{{ componentRoleLabels[component.role] }}</strong>
+            <span>
+              {{ component.providerName }} – {{ component.serviceName }}
+            </span>
+
+            @if (component.documentationUrl) {
+              <a
+                [href]="component.documentationUrl"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Dokumentation
+              </a>
+            }
+          </li>
+        } @empty {
+          <li>Keine Komponenten dokumentiert.</li>
+        }
+      </ol>
+      </section>
+    }
+    </section>
