@@ -160,9 +160,9 @@ recorded before the first paced chunk; it is not the first network-byte timestam
 processing and worker/session cleanup, but excludes final JSON serialization.
 `setup_seconds`, `warm_up_seconds` and `measured_elapsed_seconds` make the parts
 explicit. Millisecond equivalents are included in `metrics_ms`.
-The current S2S integration times its first audio chunk; the cascade times a
-complete segment. Sharing a start point alone does **not** make these endpoints
-identical. Report that distinction when comparing latency.
+In this standalone report, TTFA ends at a complete segment, while the OpenAI
+candidate ends at its first non-silent chunk. For comparisons between candidates,
+use `time_to_first_audio_ms` from the runner (see "Cascade candidate in the runner").
 
 `smart_format` stays on by default and is recorded in the result. Disable it with
 `--no-smart-format` for a controlled comparison. Use the same documented text
