@@ -17,6 +17,8 @@ from pathlib import Path
 import time
 import wave
 
+from dotenv import load_dotenv
+
 from app.benchmark.streaming_cascade import run_streaming_cascade
 from app.core.interfaces import Candidate
 from app.core.models import CandidateResult, STTSegment, SynthesizedSegment, TranslatedSegment
@@ -49,6 +51,15 @@ def join_wav_segments(segments: list[bytes]) -> bytes:
     return buffer.getvalue()
 
 
+def _load_env() -> None:
+    """Load the nearest .env file; variables already set in the shell take precedence."""
+    here = Path(__file__).resolve()
+    for directory in (here.parent, *here.parents):
+        if (directory / ".env").is_file():
+            load_dotenv(directory / ".env", override=False)
+            return
+
+
 def is_audible(pcm: bytes) -> bool:
     """Return True if a PCM16 chunk peaks at or above SILENCE_PEAK."""
     samples = array("h")
@@ -67,6 +78,7 @@ class CascadeCandidate(Candidate):
 
     def __init__(self, *, warm_up: bool = False, smart_format: bool = True,
                  tts_timeout_seconds: float = 10.0) -> None:
+        _load_env()
         self.warm_up = warm_up
         self.smart_format = smart_format
         self.tts_timeout_seconds = tts_timeout_seconds

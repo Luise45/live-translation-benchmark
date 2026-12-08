@@ -73,6 +73,7 @@ class FakeTTS:
 @pytest.fixture
 def fake_providers(monkeypatch):
     FakeTranslator.calls = []
+    monkeypatch.setattr(c_cascade, "_load_env", lambda: None)
     monkeypatch.setattr(c_cascade, "DeepgramStreamingProvider", FakeSTT)
     monkeypatch.setattr(c_cascade, "DeepLTranslationProvider", FakeTranslator)
     monkeypatch.setattr(c_cascade, "ElevenLabsTTSProvider", FakeTTS)
@@ -118,6 +119,22 @@ def test_join_rejects_segments_with_other_sample_rate():
 def test_missing_input_file_fails_before_providers(tmp_path, fake_providers):
     with pytest.raises(FileNotFoundError):
         c_cascade.CascadeCandidate().translate(tmp_path / "missing.wav", "de", "en")
+
+
+def test_candidate_loads_env_without_overriding_shell(tmp_path, monkeypatch):
+    import os
+
+    (tmp_path / ".env").write_text("DEEPL_API_KEY=from-file\nELEVEN_API_KEY=from-file\n")
+    module_dir = tmp_path / "backend" / "app" / "candidates"
+    module_dir.mkdir(parents=True)
+    monkeypatch.setattr(c_cascade, "__file__", str(module_dir / "c_cascade.py"))
+    monkeypatch.delenv("DEEPL_API_KEY", raising=False)
+    monkeypatch.setenv("ELEVEN_API_KEY", "from-shell")
+
+    c_cascade.CascadeCandidate()
+
+    assert os.environ["DEEPL_API_KEY"] == "from-file"
+    assert os.environ["ELEVEN_API_KEY"] == "from-shell"
 
 
 def test_cascade_is_registered_without_importing_provider(monkeypatch):
