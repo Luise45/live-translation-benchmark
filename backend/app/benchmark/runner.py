@@ -12,11 +12,11 @@ from uuid import uuid4
 from app.core.interfaces import Candidate
 from app.core.models import BenchmarkCase, BenchmarkConfig, RunRecord
 
-# Lazy imports keep optional provider dependencies out of unrelated runs.
-# TODO: Move candidate registration into a shared registry.
+# Candidate modules are imported only when a candidate is loaded.
 CANDIDATES: dict[str, tuple[str, str]] = {
     "mock_s2s": ("app.candidates.c_mock", "MockCandidate"), # Offline candidate without API tokens.
     "openai_s2s": ("app.candidates.c_openai", "OpenAICandidate"),
+    "cascade_deepgram_deepl_elevenlabs": ("app.candidates.c_cascade", "CascadeCandidate"),
     #"soniox": ("app.candidates.c_soniox", "<KLASSENNAME>"),
 }
 
