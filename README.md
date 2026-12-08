@@ -305,6 +305,9 @@ segment are kept in `metadata.time_to_first_chunk_ms` and
 after client setup and optional warm-up, like OpenAI's timing around
 `i_openai.translate()`; `metadata.total_including_setup_ms` includes setup.
 `cost_usd` is not estimated yet.
+Optional `.env` settings: `ELEVENLABS_SPEED` (0.7 to 1.2, default 1.0) sets the speech
+speed; `CASCADE_SEGMENT_PAUSE_MS` (default 0) inserts silence between joined segments.
+Both values are recorded in the result metadata.
 Unsupported TTS target languages (for example `bn`, `et`) fail before any paid
 call and are recorded as errors by the runner.
 
