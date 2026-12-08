@@ -111,7 +111,7 @@ def write_wav(path, rate, channels, sampwidth, seconds=1.0, freq=440):
 @pytest.mark.parametrize("rate,channels,sampwidth", [
     (48000, 1, 2), (44100, 2, 2), (16000, 1, 2), (44100, 2, 3),
 ])
-def test_audio_wird_zu_24k_mono_pcm16(tmp_path, rate, channels, sampwidth):
+def test_audio_is_converted_to_24k_mono_pcm16(tmp_path, rate, channels, sampwidth):
     from app.candidates.c_openai import prepare_audio
 
     src = write_wav(tmp_path / "in.wav", rate, channels, sampwidth)
@@ -128,7 +128,7 @@ def test_audio_wird_zu_24k_mono_pcm16(tmp_path, rate, channels, sampwidth):
     assert samples.max() == pytest.approx(0.5, abs=0.05)
 
 
-def test_audio_im_richtigen_format_wird_nicht_konvertiert(tmp_path):
+def test_audio_in_correct_format_is_not_converted(tmp_path):
     from app.candidates.c_openai import prepare_audio
 
     src = write_wav(tmp_path / "in.wav", 24000, 1, 2)
@@ -136,7 +136,7 @@ def test_audio_im_richtigen_format_wird_nicht_konvertiert(tmp_path):
     assert out == src and info["converted"] is False
 
 
-def test_leeres_audio_gibt_fehler(tmp_path):
+def test_empty_audio_raises_error(tmp_path):
     from app.candidates.c_openai import prepare_audio
 
     src = write_wav(tmp_path / "in.wav", 48000, 1, 2, seconds=0)
@@ -152,19 +152,19 @@ def test_leeres_audio_gibt_fehler(tmp_path):
     ("de", "de"), ("de-DE", "de"), ("en_US", "en"), ("DEU", "de"),
     ("German", "de"), ("Deutsch", "de"), ("zh-Hans-CN", "zh"), ("pt-BR", "pt"),
 ])
-def test_sprachcodes(code, expected):
+def test_language_codes(code, expected):
     from app.candidates.c_openai import to_openai_language
     assert to_openai_language(code) == expected
 
 
 @pytest.mark.parametrize("bad", ["", "   ", "klingonisch", "1"])
-def test_ungueltige_sprachcodes(bad):
+def test_invalid_language_codes(bad):
     from app.candidates.c_openai import to_openai_language
     with pytest.raises(ValueError):
         to_openai_language(bad)
 
 
-def test_nicht_unterstuetzte_zielsprache():
+def test_unsupported_target_language():
     from app.candidates.c_openai import to_openai_target_language
     with pytest.raises(ValueError, match="not supported"):
         to_openai_target_language("tr")
@@ -174,7 +174,7 @@ def test_nicht_unterstuetzte_zielsprache():
 # Aufgaben 3 + 4 und AK: Zusammenspiel mit i_openai.py und dem Runner
 # ---------------------------------------------------------------------------
 
-def test_candidate_erfuellt_interface():
+def test_candidate_implements_interface():
     from app.candidates.c_openai import OpenAICandidate
     from app.core.interfaces import Candidate
 
@@ -183,7 +183,7 @@ def test_candidate_erfuellt_interface():
     assert (c.name, c.provider, c.architecture) == ("openai_s2s", "openai", "s2s")
 
 
-def test_candidate_ruft_i_openai_auf_und_liefert_candidate_result(fake_openai, tmp_path):
+def test_candidate_calls_i_openai_and_returns_candidate_result(fake_openai, tmp_path):
     from app.candidates.c_openai import OpenAICandidate
     from app.core.models import CandidateResult
 
@@ -209,7 +209,7 @@ def test_candidate_ruft_i_openai_auf_und_liefert_candidate_result(fake_openai, t
     assert result.cost_usd == pytest.approx(0.05 * 0.051, rel=1e-3)
 
 
-def test_runner_mit_echter_testdatei(fake_openai, tmp_path):
+def test_runner_with_real_test_file(fake_openai, tmp_path):
     from app.benchmark.s2s_runner import get_candidates, run_candidate
 
     src = TESTDATA / "de_Kunde_001_test-mono.wav"  # 48 kHz -> muss konvertiert werden
@@ -225,7 +225,7 @@ def test_runner_mit_echter_testdatei(fake_openai, tmp_path):
         assert w.getframerate() == 24000
 
 
-def test_api_fehler_wird_weitergegeben(monkeypatch, tmp_path):
+def test_api_error_is_propagated(monkeypatch, tmp_path):
     """Wenn OpenAI einen Fehler schickt, soll der Candidate ihn nicht verschlucken."""
     class ErrorWS(FakeOpenAIWebSocket):
         def __init__(self):

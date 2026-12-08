@@ -276,9 +276,9 @@ class OpenAICandidate(Candidate):
             input_duration_s = _wav_duration_s(prepared_path)
             output_path = work_dir / "translated.wav"
 
-            # 3. i_openai.translate() aufrufen (Zeit messen)
+           # 3. i_openai.translate() aufrufen (Zeit messen)
             start = time.perf_counter()
-            source_transcript, translated_transcript = i_openai.translate(
+            source_transcript, translated_transcript, latency = i_openai.translate(
                 prepared_path, output_path, openai_target,
             )
             total_ms = (time.perf_counter() - start) * 1000.0
@@ -295,8 +295,9 @@ class OpenAICandidate(Candidate):
             source_transcript=(source_transcript or "").strip() or None,
             translated_transcript=(translated_transcript or "").strip() or None,
             translated_audio=translated_audio,
-            # i_openai.translate() liefert (noch) keinen Zeitpunkt des ersten Audio-Chunks
-            time_to_first_audio_ms=None,
+            
+            # Measured from the start of sending, not from the end of speech
+            time_to_first_audio_ms=latency["first_audio_latency_ms"],
             total_processing_time_ms=round(total_ms, 1),
             candidate=self.name,
             model=MODEL,
@@ -308,6 +309,7 @@ class OpenAICandidate(Candidate):
                 "audio_conversion": conversion,
                 "requested_source_language": source_language,
                 "requested_target_language": target_language,
+                "latency": latency,
                 "cost_basis": (
                     f"{PRICE_TRANSLATE_PER_MIN_USD} USD/min translate + "
                     f"{PRICE_TRANSCRIPTION_PER_MIN_USD} USD/min transcription, "

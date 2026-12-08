@@ -2,6 +2,24 @@
   display: block;
 }
 
+/* außen weißer container */
+.candidates-page {
+  width: 100%;
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: #ffffff;
+}
+
+/* liste alle candidates */
+.candidate-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* einzelne candidate kasten */
 .candidate-card {
   display: flex;
   flex-direction: column;
@@ -37,19 +55,18 @@
   outline-offset: 2px;
 }
 
+/* überschrift innerhalb candidate kasten */
 .candidate-name {
   margin: 0;
   font-size: 13px;
   font-weight: 700;
 }
 
-.candidates-page {
-  width: 100%;
-  min-width: 0;
+/* keine candidate gefunden */
+.candidate-empty {
+  grid-column: 1 / -1;
   padding: 20px;
-  border: 1px solid var(--color-border);
-  border-radius: 16px;
-  background: #ffffff;
+  color: var(--color-secondary-text);
 }
 
 .candidate-toolbar {
