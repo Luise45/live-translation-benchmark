@@ -94,6 +94,14 @@ def test_target_language_voice_takes_precedence(monkeypatch, sessions):
     ]
 
 
+def test_speed_is_sent_only_when_changed(sessions):
+    with i_elevenlabs.ElevenLabsTTSProvider(target_language="de", speed=0.9) as provider:
+        provider.synthesize("Hallo")
+    assert sessions[0].calls[0][1]["json"]["voice_settings"] == {"speed": 0.9}
+    with pytest.raises(ValueError, match="speed"):
+        i_elevenlabs.ElevenLabsTTSProvider(speed=1.3)
+
+
 def test_legacy_mp3_api_and_file_output(sessions, tmp_path):
     target = tmp_path / "audio" / "segment.mp3"
     assert i_elevenlabs.synthesize_mp3("Hello", str(target)) == str(target)

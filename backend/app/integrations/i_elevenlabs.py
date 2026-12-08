@@ -20,6 +20,14 @@ SUPPORTED_LANGUAGES = frozenset(
 )
 
 
+def validate_speed(speed: float) -> float:
+    """Accept the Flash v2.5 speech speed range 0.7 to 1.2 (1.0 is the provider default)."""
+    if isinstance(speed, bool) or not isinstance(speed, (int, float)) or not math.isfinite(speed) \
+            or not 0.7 <= speed <= 1.2:
+        raise ValueError("TTS speed must be a number between 0.7 and 1.2.")
+    return float(speed)
+
+
 def pcm_to_wav(pcm: bytes) -> bytes:
     """Wrap complete mono PCM16 samples in a 24 kHz WAV container."""
     if not pcm or len(pcm) % 2:
@@ -44,11 +52,13 @@ class ElevenLabsTTSProvider:
     name = "elevenlabs"
 
     def __init__(self, *, target_language: str | None = None,
-                 audio_format: str = "wav", timeout_seconds: float = 10.0) -> None:
+                 audio_format: str = "wav", timeout_seconds: float = 10.0,
+                 speed: float = 1.0) -> None:
         if audio_format not in {"wav", "mp3"}:
             raise ValueError("Audio format must be wav or mp3.")
         if not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
             raise ValueError("TTS timeout must be a positive finite number.")
+        self._speed = validate_speed(speed)
         language = None
         if target_language is not None:
             language = target_language.strip().replace("_", "-").split("-")[0].lower()
@@ -97,6 +107,8 @@ class ElevenLabsTTSProvider:
         payload = {"text": text, "model_id": MODEL_ID}
         if self._language is not None:
             payload["language_code"] = self._language
+        if self._speed != 1.0:
+            payload["voice_settings"] = {"speed": self._speed}
         output_format = "pcm_24000" if self.audio_format == "wav" else "mp3_44100_128"
         with self._session.post(
             self._url + ("/stream" if on_chunk is not None else ""), params={"output_format": output_format}, json=payload,
