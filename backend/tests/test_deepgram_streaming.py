@@ -14,10 +14,10 @@ from app.integrations import i_deepgram_streaming, i_deepl
     ("es", "en", "ES", "EN-US", True),
     ("en-us", "de", "EN", "DE", True),
 ])
-def test_nur_finalisierte_abschnitte_uebersetzen(
+def test_only_finalized_segments_are_translated(
     monkeypatch, tmp_path, source, target, api_source, api_target, smart_format
 ):
-    """Nur finale Deepgram-Ergebnisse werden mit DeepL übersetzt."""
+    """Only final Deepgram results are translated with DeepL."""
 
     monkeypatch.setenv("DEEPGRAM_API_KEY", "test-key")
     monkeypatch.setenv("DEEPL_API_KEY", "test-key")
@@ -177,8 +177,8 @@ def test_nur_finalisierte_abschnitte_uebersetzen(
     assert metrics["segments"][0]["queue_wait_ms"] >= 0
     assert metrics["segments"][0]["segment_id"] == translation["segment_id"]
 
-def test_streaming_provider_liefert_segmente(monkeypatch, tmp_path):
-    """Der Provider erhält IDs, Reihenfolge und STT-Zeitangaben."""
+def test_streaming_provider_delivers_segments(monkeypatch, tmp_path):
+    """The provider receives IDs, order and STT timing."""
 
     monkeypatch.setenv("DEEPGRAM_API_KEY", "test-key")
 
@@ -246,7 +246,7 @@ def test_streaming_provider_liefert_segmente(monkeypatch, tmp_path):
 
     def unexpected_translation(*args, **kwargs):
         raise AssertionError(
-            "Der STT-Provider darf keine Übersetzung aufrufen."
+            "The STT provider must not call translation."
         )
 
     monkeypatch.setattr(
@@ -316,7 +316,7 @@ def test_streaming_provider_liefert_segmente(monkeypatch, tmp_path):
     assert metadata.audio_finished_at_seconds is not None
     assert 0 <= metadata.audio_finished_at_seconds <= elapsed
 
-def test_provider_setzt_alte_metadaten_zurueck(monkeypatch):
+def test_provider_resets_stale_metadata(monkeypatch):
     """Auch ein fehlgeschlagener Neustart entfernt alte Sitzungsdaten."""
 
     provider = i_deepgram_streaming.DeepgramStreamingProvider()
@@ -341,10 +341,10 @@ def test_provider_setzt_alte_metadaten_zurueck(monkeypatch):
 
     assert provider.metadata is None
 
-def test_streaming_speichert_audio_vor_ende_der_eingabe(
+def test_streaming_saves_audio_before_input_ends(
     monkeypatch, tmp_path
 ):
-    """Audio wird während der Eingabe gespeichert und korrekt zugeordnet."""
+    """Audio is saved while input is still streaming and mapped to its segment."""
 
     from pathlib import Path
     from threading import Event
@@ -369,8 +369,7 @@ def test_streaming_speichert_audio_vor_ende_der_eingabe(
     input_finished = Event()
     saved_before_input_end = []
 
-    # Das tatsächliche Schreiben bleibt erhalten. Zusätzlich merken wir,
-    # ob die Eingabe zum Speicherzeitpunkt noch läuft.
+    # Keep the real write and record whether input is still streaming at save time.
     original_write_bytes = Path.write_bytes
 
     def observe_write_bytes(path, data):
@@ -412,7 +411,7 @@ def test_streaming_speichert_audio_vor_ende_der_eingabe(
             elif self.chunks_sent == 2:
                 if not first_audio_saved.wait(timeout=5):
                     raise AssertionError(
-                        "Keine WAV-Datei während der Audioeingabe."
+                        "No WAV file was saved during audio input."
                     )
 
         def send(self, data):
