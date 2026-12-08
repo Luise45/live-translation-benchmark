@@ -197,7 +197,7 @@ Run the cascade review tests without external API calls:
 
 ```sh
 cd backend
-uv run --locked python -m pytest tests/test_streaming_cascade.py tests/test_deepgram_streaming.py tests/test_deepl.py tests/test_streaming_deepl_timing.py tests/test_streaming_evaluation.py tests/test_runner_optional_audio.py tests/test_elevenlabs.py -q
+uv run --locked python -m pytest tests/test_streaming_cascade.py tests/test_deepgram_streaming.py tests/test_deepl.py tests/test_streaming_deepl_timing.py tests/test_streaming_evaluation.py tests/test_runner_optional_audio.py tests/test_elevenlabs.py tests/test_c_cascade.py -q
 ```
 
 
@@ -279,6 +279,36 @@ Further review changes:
 - DeepL source codes are normalized in the adapter; target codes remain the
   composition's responsibility. The CLI reports DeepL failures without raw messages.
 
+### Cascade candidate in the runner
+
+The streaming cascade (Deepgram Nova-3 -> DeepL -> ElevenLabs Flash v2.5) is
+registered as `cascade_deepgram_deepl_elevenlabs` and runs through the central
+runner like `openai_s2s`:
+
+```sh
+cd backend
+uv run --locked python -m app.benchmark.runner --candidates cascade_deepgram_deepl_elevenlabs \
+  --audio ../testdata/de_Kunde_001_test.wav --source de --target en
+```
+
+`app/candidates/c_cascade.py` wraps `run_streaming_cascade`, joins the segment
+WAVs into one `translated_audio` (mono PCM16, 24 kHz) and joins the segment texts.
+`time_to_first_audio_ms` is input send start to the first received ElevenLabs
+chunk that is not silent, using the OpenAI candidate's threshold
+(`i_openai.SILENCE_PEAK`). Both candidates therefore stop at the first
+non-silent chunk received; neither measures actual playback. Use this value
+when comparing candidates. The first chunk of any content and the first complete
+segment are kept in `metadata.time_to_first_chunk_ms` and
+`metadata.time_to_first_complete_segment_ms`. `total_processing_time_ms` starts
+after client setup and optional warm-up, like OpenAI's timing around
+`i_openai.translate()`; `metadata.total_including_setup_ms` includes setup.
+`cost_usd` is not estimated yet.
+Unsupported TTS target languages (for example `bn`, `et`) fail before any paid
+call and are recorded as errors by the runner.
+
+The standalone script `streaming_deepgram_deepl` remains for detailed
+per-segment reports.
+
 ### Language review (2026-12-07)
 
 | Benchmark language | Code | DeepL text translation | ElevenLabs Flash v2.5 output |
@@ -305,7 +335,3 @@ Sources: [DeepL languages](https://support.deepl.com/hc/en-us/articles/360019925
 [ElevenLabs models](https://elevenlabs.io/docs/overview/models),
 [Deepgram models](https://developers.deepgram.com/docs/models-languages-overview).
 
-Run the offline review suite from `backend`:
-```sh
-python -m pytest tests/test_streaming_cascade.py tests/test_deepgram_streaming.py tests/test_deepl.py tests/test_streaming_deepl_timing.py tests/test_streaming_evaluation.py tests/test_runner_optional_audio.py tests/test_elevenlabs.py -q
-```
