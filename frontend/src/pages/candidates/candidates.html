@@ -1,0 +1,210 @@
+<section class="candidates-page" aria-label="Verfügbare Candidates">
+  <div class="candidate-toolbar">
+    <label class="candidate-search">
+      <svg
+        class="candidate-search-icon"
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+      >
+        <circle cx="11" cy="11" r="7"></circle>
+        <path d="M20 20l-4-4"></path>
+      </svg>
+
+      <input
+        #candidateSearchInput
+        type="search"
+        aria-label="Candidates suchen"
+        placeholder="Candidates suchen ..."
+        [value]="candidateSearchText"
+        (input)="updateCandidateSearch(candidateSearchInput.value)"
+      />
+    </label>
+
+    <details
+      #architectureDropdown
+      class="configuration-dropdown"
+    >
+      <summary class="configuration-dropdown-toggle">
+        <span>
+          Architekturtyp:
+          {{ selectedArchitecture === 'all'
+            ? 'Alle'
+            : architectureLabels[selectedArchitecture] }}
+        </span>
+
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m6 9 6 6 6-6"></path>
+        </svg>
+      </summary>
+
+      <div
+        class="configuration-dropdown-options"
+        role="group"
+        aria-label="Architekturtypen"
+      >
+        <button
+          type="button"
+          class="configuration-dropdown-option"
+          [class.selected]="selectedArchitecture === 'all'"
+          [attr.aria-pressed]="selectedArchitecture === 'all'"
+          (click)="updateArchitectureFilter('all'); architectureDropdown.open = false"
+        >
+          <span>Alle Architekturen</span>
+
+          @if (selectedArchitecture === 'all') {
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m5 12 4 4L19 6"></path>
+            </svg>
+          }
+        </button>
+
+        @for (architecture of architectureTypes; track architecture) {
+          <button
+            type="button"
+            class="configuration-dropdown-option"
+            [class.selected]="selectedArchitecture === architecture"
+            [attr.aria-pressed]="selectedArchitecture === architecture"
+            (click)="updateArchitectureFilter(architecture); architectureDropdown.open = false"
+          >
+            <span>{{ architectureLabels[architecture] }}</span>
+
+            @if (selectedArchitecture === architecture) {
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m5 12 4 4L19 6"></path>
+              </svg>
+            }
+          </button>
+        }
+      </div>
+    </details>
+
+    <div
+      class="view-switch"
+      role="group"
+      aria-label="Kandidatenansicht auswählen"
+    >
+      <button
+        type="button"
+        class="view-switch-button"
+        [class.active]="candidateView === 'carousel'"
+        [attr.aria-pressed]="candidateView === 'carousel'"
+        (click)="changeCandidateView('carousel')"
+        aria-label="Karussellansicht"
+        title="Karussellansicht"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="2" y="5" width="5" height="14" rx="1"></rect>
+          <rect x="9.5" y="5" width="5" height="14" rx="1"></rect>
+          <rect x="17" y="5" width="5" height="14" rx="1"></rect>
+        </svg>
+      </button>
+
+      <button
+        type="button"
+        class="view-switch-button"
+        [class.active]="candidateView === 'grid'"
+        [attr.aria-pressed]="candidateView === 'grid'"
+        (click)="changeCandidateView('grid')"
+        aria-label="Kachelübersicht"
+        title="Kachelübersicht"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+          <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+          <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+          <rect x="14" y="14" width="7" height="7" rx="1"></rect>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <div
+    class="candidate-display"
+    [class.carousel-layout]="candidateView === 'carousel'"
+  >
+    @if (candidateView === 'carousel') {
+      <button
+        type="button"
+        class="carousel-arrow"
+        [disabled]="!canMoveCarouselBack"
+        (click)="moveCarousel(-1)"
+        aria-label="Vorherige Kandidaten anzeigen"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m15 18-6-6 6-6"></path>
+        </svg>
+      </button>
+    }
+
+    <ul
+      class="candidate-list"
+      [class.carousel-view]="candidateView === 'carousel'"
+      [class.grid-view]="candidateView === 'grid'"
+    >
+      @for (candidate of visibleCandidates; track candidate.id) {
+        <li class="candidate-card">
+          <h2 class="candidate-name">
+            {{ candidate.name }}
+          </h2>
+
+          <span class="architecture-label">
+            {{ architectureLabels[candidate.architecture] }}
+          </span>
+        </li>
+      } @empty {
+        <li class="candidate-empty">
+          Keine passenden Candidates gefunden.
+        </li>
+      }
+    </ul>
+
+    @if (candidateView === 'carousel') {
+      <button
+        type="button"
+        class="carousel-arrow"
+        [disabled]="!canMoveCarouselForward"
+        (click)="moveCarousel(1)"
+        aria-label="Nächste Kandidaten anzeigen"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m9 18 6-6-6-6"></path>
+        </svg>
+      </button>
+    }
+  </div>
+
+  @if (candidateView === 'grid' && gridPageCount > 1) {
+    <nav
+      class="candidate-pagination"
+      aria-label="Kandidatenseiten"
+    >
+      <button
+        type="button"
+        class="pagination-button"
+        [disabled]="currentGridPage === 1"
+        (click)="changeGridPage(-1)"
+        aria-label="Vorherige Kandidatenseite"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m15 18-6-6 6-6"></path>
+        </svg>
+      </button>
+
+      <span class="pagination-current-page">
+        Seite {{ currentGridPage }} von {{ gridPageCount }}
+      </span>
+
+      <button
+        type="button"
+        class="pagination-button"
+        [disabled]="currentGridPage === gridPageCount"
+        (click)="changeGridPage(1)"
+        aria-label="Nächste Kandidatenseite"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m9 18 6-6-6-6"></path>
+        </svg>
+      </button>
+    </nav>
+  }
+</section>

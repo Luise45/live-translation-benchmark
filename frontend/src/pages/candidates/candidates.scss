@@ -1,0 +1,79 @@
+:host {
+  display: block;
+}
+
+.candidate-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+
+  min-width: 0;
+  height: 100%;
+  padding: 13px 10px;
+
+  border: 1px solid #d8e1ef;
+  border-radius: 9px;
+  background: #ffffff;
+}
+
+.candidate-name {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.candidates-page {
+  width: 100%;
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: #ffffff;
+}
+
+.candidate-toolbar {
+  display: grid;
+  grid-template-columns:
+    minmax(170px, 350px)
+    minmax(165px, 240px)
+    minmax(0, 1fr);
+  align-items: stretch;
+  gap: 10px;
+}
+
+.candidate-toolbar > .view-switch {
+  justify-self: end;
+}
+
+.candidate-toolbar > .candidate-search {
+  width: 100%;
+  min-height: 44px;
+}
+
+.candidate-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.candidate-empty {
+  grid-column: 1 / -1;
+  padding: 20px;
+  color: var(--color-secondary-text);
+}
+
+@media (max-width: 700px) {
+  .candidate-toolbar {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .candidate-toolbar > .candidate-search,
+  .candidate-toolbar > .configuration-dropdown {
+    grid-column: 1 / -1;
+  }
+
+  .candidate-toolbar > .view-switch {
+    grid-column: 1 / -1;
+  }
+}

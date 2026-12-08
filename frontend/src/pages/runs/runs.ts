@@ -1,9 +1,19 @@
+import {
+  AfterViewInit,
+  Component,
+  DestroyRef,
+  ElementRef,
+  inject,
+  ViewChild,
+} from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RunHistory } from '../run-history/run-history';
-import { Component } from '@angular/core';
 
 
 type CandidateView = 'carousel' | 'grid';
 
+// derzeit provider anstatt vollständige candidate pipeline 
 type BenchmarkCandidate = {
   id: string;
   providerName: string;
@@ -24,7 +34,30 @@ type BenchmarkTestset = {
   templateUrl: './runs.html',
   styleUrl: './runs.scss',
 })
-export class Runs {
+export class Runs implements AfterViewInit {
+  private readonly activatedRoute = inject(ActivatedRoute);
+  private readonly destroyRef = inject(DestroyRef);
+
+  @ViewChild('configurationPanel')
+  configurationPanel?: ElementRef<HTMLDetailsElement>;
+
+  @ViewChild(RunHistory)
+  runHistory?: RunHistory;
+
+  ngAfterViewInit(): void {
+    this.activatedRoute.queryParamMap
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((queryParams) => {
+        const showRunHistory = queryParams.get('section') === 'history';
+
+        if (this.configurationPanel) {
+          this.configurationPanel.nativeElement.open = !showRunHistory;
+        }
+
+        this.runHistory?.setHistoryExpanded(showRunHistory);
+      });
+  }
+
   readonly availableCandidates: BenchmarkCandidate[] = [
     {
       id: 'openai',
