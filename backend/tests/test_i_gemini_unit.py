@@ -131,6 +131,10 @@ def test_build_setup_message(i_gemini, target):
     assert config["responseModalities"] == ["AUDIO"]
     assert config["translationConfig"] == {
         "targetLanguageCode": target, "echoTargetLanguage": False}
+        # transcriptions must be directly in setup (tested live with Gemini)
+    assert setup["inputAudioTranscription"] == {}
+    assert setup["outputAudioTranscription"] == {}
+    assert "inputAudioTranscription" not in config
 
 def test_connect_sends_key_in_header(i_gemini):
     calls = []

@@ -93,16 +93,18 @@ def build_setup_message(target_language: str) -> dict:
     return {
         "setup": {
             "model": f"models/{MODEL}",
-            "generationConfig": {
+                        "generationConfig": {
                 "responseModalities": ["AUDIO"],
-                "inputAudioTranscription": {},
-                "outputAudioTranscription": {},
                 "translationConfig": {
                     "targetLanguageCode": target_language,
                     # False: stay silent if the speaker already uses the target language
                     "echoTargetLanguage": False,
                 },
             },
+            # transcriptions belong directly in setup, not in generationConfig
+            # (Gemini answers "Unknown name ... at setup.generation_config" otherwise)
+            "inputAudioTranscription": {},
+            "outputAudioTranscription": {},
         }
     }
 
