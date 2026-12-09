@@ -4,7 +4,6 @@ from collections.abc import Callable
 from io import BytesIO
 import math
 import os
-from pathlib import Path
 import re
 from urllib.parse import quote
 import wave
@@ -45,7 +44,7 @@ class ElevenLabsTTSProvider:
     """ElevenLabs TTS session for sequential calls from one TTS worker.
 
     target_language is validated against the model's supported languages.
-    None is only used by the legacy MP3 helper, which relies on language detection.
+    None leaves the language to ElevenLabs' automatic detection.
     timeout_seconds limits connection and read inactivity, not total run time.
     """
 
@@ -162,18 +161,3 @@ class ElevenLabsTTSProvider:
 
     def __exit__(self, exc_type, exc_value, traceback) -> None:
         self.close()
-
-
-def synthesize_audio(text: str) -> bytes:
-    """Preserve the standalone MP3 API; streaming runs reuse a provider instead."""
-    with ElevenLabsTTSProvider(audio_format="mp3") as provider:
-        return provider.synthesize(text)
-
-
-def synthesize_mp3(text: str, output_path: str) -> str:
-    """Compatibility helper used by the existing file-based cascade runner."""
-    audio = synthesize_audio(text)
-    path = Path(output_path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(audio)
-    return str(path)
