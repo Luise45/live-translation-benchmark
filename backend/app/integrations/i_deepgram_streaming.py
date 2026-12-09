@@ -5,7 +5,6 @@ Sends paced WAV chunks and receives interim/final transcripts over WebSocket."""
 import json
 import os
 import re
-import struct
 import threading
 import time
 import wave
@@ -15,6 +14,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 import websocket
+import numpy as np
 
 from app.core.models import STTSegment
 
@@ -29,14 +29,11 @@ def to_mono(pcm_data: bytes, channels: int) -> bytes:
     if channels == 1:
         return pcm_data
 
-    samples = struct.unpack(
-        f"<{len(pcm_data) // 2}h", pcm_data
-    )
-    mono = [
-        (samples[i] + samples[i + 1]) // 2
-        for i in range(0, len(samples), 2)
-    ]
-    return struct.pack(f"<{len(mono)}h", *mono)
+    if channels != 2 or len(pcm_data) % 4:
+        raise ValueError("Expected complete stereo PCM16 frames.")
+    samples = np.frombuffer(pcm_data, dtype="<i2").reshape(-1, 2).astype(np.int32)
+    mono = (samples[:, 0] + samples[:, 1]) // 2
+    return mono.astype("<i2").tobytes()
 
 
 @dataclass
@@ -49,6 +46,7 @@ class DeepgramStreamMetadata:
     chunks_sent: int = 0
     audio_finished_at_seconds: float | None = None
     request_id: str | None = None
+    audio_started_at_seconds: float | None = None
 
 
 def normalize_language(language: str) -> str:
@@ -146,6 +144,7 @@ class DeepgramStreamingProvider:
                     )
                     frames_sent = 0
                     send_started = time.perf_counter()
+                    metadata.audio_started_at_seconds = send_started - started_at
 
                     while not stop.is_set() and not cancel_event.is_set():
                         raw_chunk = audio.readframes(frames_per_chunk)
@@ -293,18 +292,22 @@ class DeepgramStreamingProvider:
 def transcribe_streaming(
     audio_path: str,
     output_path: str = "results/streaming/deepgram_stt.json",
-    target_lang: str = "EN-US",
     *,
-    source_lang: str = "DE",
+    target_lang: str,
+    source_lang: str,
+    enable_tts: bool = False,
     smart_format: bool = True,
+    warm_up: bool = False,
+    tts_timeout_seconds: float = 10.0,
 ) -> dict:
     """Compatibility entry point; orchestration lives in app.benchmark.
 
     New callers should import app.benchmark.streaming_deepgram_deepl instead.
     """
     from app.benchmark.streaming_deepgram_deepl import transcribe_streaming as run
-    return run(audio_path, output_path, target_lang,
-               source_lang=source_lang, smart_format=smart_format)
+    return run(audio_path, output_path, target_lang=target_lang,
+               source_lang=source_lang, smart_format=smart_format, enable_tts=enable_tts,
+               warm_up=warm_up, tts_timeout_seconds=tts_timeout_seconds)
 
 
 def main():

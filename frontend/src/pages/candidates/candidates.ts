@@ -1,5 +1,5 @@
 import { Component } from '@angular/core';
-import type { CandidateArchitecture, Candidate } from '../../models/candidate.model';
+import type { CandidateArchitecture, Candidate, CandidateComponentRole } from '../../models/candidate.model';
 import { mockCandidates } from '../../mock-data/candidate.mock-data';
 
 type CandidateView = 'carousel' | 'grid';
@@ -22,11 +22,22 @@ export class Candidates {
     opaque_integrated: 'Integrated',
   };
 
+
+  readonly componentRoleLabels: Record<CandidateComponentRole, string> = {
+    speech_to_speech: 'Speech-to-Speech',
+    speech_to_text: 'Speech-to-Text',
+    translation: 'Übersetzung',
+    text_to_speech: 'Text-to-Speech',
+    speech_to_text_and_translation: 'Speech-to-Text und Übersetzung',
+  };
+
+
   readonly architectureTypes = Object.keys(
     this.architectureLabels
   ) as CandidateArchitecture[];
 
   candidateView: CandidateView = 'carousel';
+  selectedCandidate: Candidate | null = null; // detailansicht closed
 
   readonly carouselVisibleCount = 4;
   carouselStartIndex = 0;
@@ -104,9 +115,14 @@ export class Candidates {
     this.resetCandidateNavigation();
   }
 
+  toggleCandidateDetails(candidate: Candidate): void {
+    this.selectedCandidate = this.selectedCandidate?.id === candidate.id ? null : candidate;
+  }
+
   resetCandidateNavigation(): void {
     this.carouselStartIndex = 0;
     this.currentGridPage = 1;
+    this.selectedCandidate = null;
   }
 
   moveCarousel(direction: -1 | 1): void {
@@ -121,6 +137,7 @@ export class Candidates {
       0,
       Math.min(nextStartIndex, lastPossibleStartIndex)
     );
+    this.selectedCandidate = null;
   }
 
   changeGridPage(direction: -1 | 1): void {
@@ -130,5 +147,6 @@ export class Candidates {
       1,
       Math.min(nextPage, this.gridPageCount)
     );
+    this.selectedCandidate = null;
   }
 }
