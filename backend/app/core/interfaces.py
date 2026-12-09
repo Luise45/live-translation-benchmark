@@ -34,13 +34,9 @@ class Candidate(Protocol):
         ...
 
 
-# Compatibility exports; implementations live with the legacy benchmark.
-from app.core.legacy_interfaces import STTCandidate, TranslationCandidate, TTSCandidate
+# Cascade provider interfaces
 
-
-# Streaming cascade interfaces
-
-class StreamingSTTProvider(Protocol):
+class STTProvider(Protocol):
     name: str
 
     def stream(

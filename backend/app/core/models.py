@@ -5,10 +5,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 
-# Compatibility exports for external callers; new code uses CandidateResult.
-from app.core.legacy_models import BenchmarkResult, StageResult
-
-
 @dataclass
 class TranslationResult:
     """Shared speech translation result."""

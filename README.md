@@ -49,11 +49,10 @@ uv sync --locked --project backend
 cd backend
 uv run --locked python -m app.benchmark.runner --help
 uv run --locked python -m pytest tests --ignore=tests/test_c_openai_integration.py
-uv run --locked python -m app.benchmark.streaming_deepgram_deepl ../testdata/de_Kunde_001_test.wav --source-lang de --target-lang en-US
 ```
 
 Copy `.env.example` to `.env` in the repository root and fill in the provider
-credentials before a live run. The candidates and the streaming CLI load it;
+credentials before a live run. The candidates load it;
 variables already exported in the terminal take precedence.
 The real OpenAI integration test is excluded above because it can call the API
 when an API key is present. The separate database connection script is also a
@@ -92,29 +91,29 @@ closes both after worker shutdown, including initialization, warm-up and process
 failures. Client construction is outside segment latency but inside total run time.
 No automatic retries are made for synthesis requests.
 
-DeepL warm-up is opt-in (`--warm-up`): a `get_usage()` request runs before the
-measurement clock starts, without translating text. The report records whether
-it ran and its duration. This attempts to establish a reusable connection but
+DeepL warm-up is opt-in (`CascadeCandidate(warm_up=True)`): a `get_usage()` request
+runs before the measurement clock starts, without translating text. The result
+metadata records whether it ran. This attempts to establish a reusable connection but
 cannot guarantee that a later request reuses the same network connection.
 Without this option, the first translation may include connection establishment.
 Do not combine cold and warmed results in the same comparison.
 
-### XY-189 provider interfaces and compatibility
+### Cascade structure
 
-The canonical composition/CLI is `app.benchmark.streaming_deepgram_deepl`.
-The integration module keeps thin forwarding functions for the old public entry
-point. New code should use the benchmark module. The legacy `translate_text` helper retains its argument names and defaults.
-The `transcribe_streaming` wrapper now requires explicit keyword-only
-`source_lang` and `target_lang`; update callers that relied on DE → EN-US defaults. The canonical composition and both CLI entry points require source
-and target languages explicitly.
+| File | Role |
+| --- | --- |
+| `app/candidates/c_cascade_deepgram.py` | Candidate `cascade_deepgram_deepl_elevenlabs` for the runner |
+| `app/benchmark/cascade_pipeline.py` | `run_cascade`: STT, translation and TTS workers |
+| `app/benchmark/cascade_metrics.py` | Segment timings in milliseconds |
+| `app/integrations/i_deepgram.py` | `DeepgramSTTProvider` (Deepgram Nova-3 over WebSocket) |
+| `app/integrations/i_deepl.py` | `DeepLTranslationProvider` |
+| `app/integrations/i_elevenlabs.py` | `ElevenLabsTTSProvider` |
 
-Internal providers and `run_streaming_cascade` now use explicit
-`source_language`/`target_language` names. STT receives `audio_path: Path`,
-`source_language`, the common `started_at` clock and a `cancel_event` in `stream()`.
-Update custom providers to accept and honor this cancellation event. Deepgram
-preserves a regional source code; the DeepL adapter maps it to its base language.
-`DeepLTranslationProvider` remains a compatibility alias of `DeepLTranslator`.
-The latter supports a context manager and cannot be used after closing.
+`run_cascade` only depends on the `STTProvider`, `TranslationProvider` and
+`TTSProvider` protocols in `app/core/interfaces.py`, so other providers can be
+plugged in. STT receives `audio_path: Path`, `source_language`, the common
+`started_at` clock and a `cancel_event` in `stream()`. Deepgram preserves a
+regional source code; the DeepL provider maps it to its base language.
 
 The shared Candidate result supports text-only output: `translated_audio`,
 `output_audio_duration_s` and `output_sample_rate` may be None. The runner skips
@@ -143,62 +142,16 @@ and synthesized segments carry this field; audio results persist TTS queue wait
 in seconds. Translation and TTS run in separate workers, each preserving segment
 order. Slow synthesis does not block translation.
 
-For evaluation, `metrics_ms` exports segment times in milliseconds without
-rounding away precision. `segments` contains STT/translation measurements;
-`audio_segments` contains TTS measurements. Both retain segment IDs. Source
-start/duration refer to the audio timeline; other timestamps refer to the common
-measurement clock started after client setup and optional warm-up. Queue and
-processing times are durations.
-
-`time_to_first_audio_seconds` measures input sender start to availability of the
-first **complete synthesized segment**, before disk writing. It excludes
-connection setup before input starts. Earlier versions measured from run start. `first_audio_available_at_seconds` keeps the event timestamp
-relative to the common measurement clock. The report includes `time_basis` and
-`ttfa_basis` so results from different versions are distinguishable.
-`audio_started_at_seconds` is the input pacing epoch after WebSocket setup,
-recorded before the first paced chunk; it is not the first network-byte timestamp.
-
-`total_elapsed_seconds` includes client setup, optional warm-up, connection setup,
-processing and worker/session cleanup, but excludes final JSON serialization.
-`setup_seconds`, `warm_up_seconds` and `measured_elapsed_seconds` make the parts
-explicit. Millisecond equivalents are included in `metrics_ms`.
-In this standalone report, TTFA ends at a complete segment, while the OpenAI
-candidate ends at its first non-silent chunk. For comparisons between candidates,
-use `time_to_first_audio_ms` from the runner (see "Cascade candidate in the runner").
-
-`smart_format` stays on by default and is recorded in the result. Disable it with
-`--no-smart-format` for a controlled comparison. Use the same documented text
+`smart_format` stays on by default. Disable it with
+`CascadeCandidate(smart_format=False)` for a controlled comparison. Use the same documented text
 normalization policy for reference and hypothesis when evaluating WER/entities;
 do not adapt references to the generated output.
-
-### Turn-level translation evaluation
-
-`app.benchmark.streaming_evaluation.group_translations_by_turn` joins translated
-fragments against explicit `ReferenceTurn` annotations before turn-level scoring.
-It returns one source transcript, translated transcript, reference translation
-and segment-ID list per turn. It does not infer a turn from `speech_final` and
-rejects missing source timings, overlapping reference turns and segments crossing
-turn boundaries rather than assigning ambiguous text silently. Missing outputs
-remain empty strings so evaluation can count them as missing. Actual COMET/chrF
-scoring remains the responsibility of the evaluation component.
-
-```python
-from app.benchmark.streaming_evaluation import ReferenceTurn, group_translations_by_turn
-
-# translated_segments are returned by run_streaming_cascade.
-turns = [ReferenceTurn("turn-1", 0.0, 4.0, "Hello, how can I help?")]
-scoring_inputs = group_translations_by_turn(translated_segments, turns)
-```
-
-StageResult/BenchmarkResult still have consumers in the file-based cascade and
-are retained. The read-only TTS audio_format property is retained because both
-properties and plain attributes can fulfill that read-only protocol contract.
 
 Run the cascade tests without external API calls:
 
 ```sh
 cd backend
-uv run --locked python -m pytest tests/test_streaming_cascade.py tests/test_deepgram_streaming.py tests/test_deepl.py tests/test_streaming_deepl_timing.py tests/test_streaming_evaluation.py tests/test_runner_optional_audio.py tests/test_elevenlabs.py tests/test_c_cascade.py -q
+uv run --locked python -m pytest tests/test_cascade_pipeline.py tests/test_deepgram.py tests/test_deepl.py tests/test_cascade_metrics.py tests/test_runner_optional_audio.py tests/test_elevenlabs.py tests/test_c_cascade_deepgram.py -q
 ```
 
 
@@ -216,25 +169,8 @@ a fallback for existing setups; a nonempty `ELEVENLABS_VOICE_ID` takes precedenc
 A voice per target language can be set with `ELEVENLABS_VOICE_ID_<LANG>`, for example
 `ELEVENLABS_VOICE_ID_DE` and `ELEVENLABS_VOICE_ID_EN`; it takes precedence over the default voice.
 Provider keys are checked
-when clients are created. `--tts-timeout` defaults to 10 seconds and controls
+when clients are created. The TTS timeout defaults to 10 seconds and controls
 connection/read inactivity; it is not an absolute end-to-end deadline.
-
-Audio folders use a UTC timestamp plus a random suffix to keep them readable
-and prevent collisions. The orchestration layer writes files and records their
-paths in `audio_results`; `SynthesizedSegment` remains independent of storage.
-The older `synthesize_mp3()` helper remains because `run_cascade.py` uses it.
-It still returns MP3 files; streaming composition now emits WAV segments.
-
-Example from the repository root (credentials in `.env` or exported):
-
-```sh
-PYTHONPATH=backend python -m app.benchmark.streaming_deepgram_deepl \
-  testdata/de_Kunde_001_test.wav --source-lang de --target-lang en \
-  --tts --tts-timeout 10 --output results/streaming/cascade.json
-```
-
-Add `--warm-up` only for an explicitly warmed test run. The same flags work with
-the compatibility module `app.integrations.i_deepgram_streaming`.
 
 ### ElevenLabs HTTP streaming
 
@@ -242,7 +178,7 @@ The cascade detects the optional `StreamingTTSProvider.synthesize_stream()`
 capability and receives audio through `on_audio_chunk` while the HTTPS response
 is still arriving. ElevenLabs uses `/text-to-speech/{voice_id}/stream` with
 `stream=True`; chunks are read incrementally, not via `response.content`.
-The ordinary `synthesize()` method and legacy MP3 helpers remain compatible.
+The ordinary `synthesize()` method remains available.
 The model, target language and existing voice configuration are unchanged.
 
 For WAV output, callback bytes are raw mono PCM16 at 24 kHz. A split sample is
@@ -253,11 +189,6 @@ Socket timeouts bound inactivity, not total request duration. There is no live
 speaker playback. Partial failed audio is not saved as a successful segment;
 failures are propagated and no failure report is persisted.
 
-Reports include `audio_chunks` with segment ID, sequence, byte count and receipt
-time, plus `time_to_first_audio_chunk_seconds` from input send start. The existing
-TTFA continues to mean first **complete segment** availability. Neither measures
-actual playback or first audible speech. Do not mix these endpoints in comparisons.
-
 Further behavior:
 - `on_segment` exceptions explicitly record their stage and signal cancellation.
 - Empty translations are logged and skipped; `skipped_segments` in the report
@@ -266,20 +197,13 @@ Further behavior:
 - Runner directories use UTC microseconds and a random suffix and reject collisions.
 - `runner_wall_time_ms` stops when the candidate returns (or raises), before WAV
   persistence. Older records included the write; account for this version change.
-- Turn evaluation accepts opt-in `tolerance_seconds` (for example 0.3). Default zero
-  preserves strict matching. Choose the greatest overlap only if unique and within
-  the boundary tolerance; equal overlaps and substantial crossings still fail.
-  A turn without output has `missing: true`. Per-turn input files need no alignment.
-- Legacy stage definitions moved to `core/legacy_models.py` and
-  `core/legacy_interfaces.py`. Existing import paths re-export them for compatibility;
-  the old file-based consumers now import the legacy module directly.
 - Translation and TTS protocols declare idempotent `close()` for resource owners.
 - Missing queue wait is `None` (JSON null), distinct from measured zero. The cascade
   explicitly records queue waits; callers must preserve unknown values.
 - OpenAI is registered lazily in the central runner.
 - Stereo downmix uses vectorized int32 arithmetic to avoid PCM16 overflow.
 - DeepL source codes are normalized in the adapter; target codes remain the
-  composition's responsibility. The CLI reports DeepL failures without raw messages.
+  composition's responsibility.
 
 ### Cascade candidate in the runner
 
@@ -293,7 +217,7 @@ uv run --locked python -m app.benchmark.runner --candidates cascade_deepgram_dee
   --audio ../testdata/de_Kunde_001_test.wav --source de --target en
 ```
 
-`app/candidates/c_cascade.py` wraps `run_streaming_cascade`, joins the segment
+`app/candidates/c_cascade_deepgram.py` wraps `run_cascade`, joins the segment
 WAVs into one `translated_audio` (mono PCM16, 24 kHz) and joins the segment texts.
 `time_to_first_audio_ms` is input send start to the first received ElevenLabs
 chunk that is not silent, using the OpenAI candidate's threshold
@@ -310,9 +234,6 @@ speed; `CASCADE_SEGMENT_PAUSE_MS` (default 0) inserts silence between joined seg
 Both values are recorded in the result metadata.
 Unsupported TTS target languages (for example `bn`, `et`) fail before any paid
 call and are recorded as errors by the runner.
-
-The standalone script `streaming_deepgram_deepl` remains for detailed
-per-segment reports.
 
 ### Azure Live Interpreter candidate
 

@@ -6,7 +6,7 @@ import wave
 
 import pytest
 
-from app.candidates import c_cascade
+from app.candidates import c_cascade_deepgram
 from app.core.models import STTSegment
 
 
@@ -73,19 +73,19 @@ class FakeTTS:
 @pytest.fixture
 def fake_providers(monkeypatch):
     FakeTranslator.calls = []
-    monkeypatch.setattr(c_cascade, "_load_env", lambda: None)
+    monkeypatch.setattr(c_cascade_deepgram, "_load_env", lambda: None)
     monkeypatch.delenv("ELEVENLABS_SPEED", raising=False)
     monkeypatch.delenv("CASCADE_SEGMENT_PAUSE_MS", raising=False)
-    monkeypatch.setattr(c_cascade, "DeepgramStreamingProvider", FakeSTT)
-    monkeypatch.setattr(c_cascade, "DeepLTranslationProvider", FakeTranslator)
-    monkeypatch.setattr(c_cascade, "ElevenLabsTTSProvider", FakeTTS)
+    monkeypatch.setattr(c_cascade_deepgram, "DeepgramSTTProvider", FakeSTT)
+    monkeypatch.setattr(c_cascade_deepgram, "DeepLTranslationProvider", FakeTranslator)
+    monkeypatch.setattr(c_cascade_deepgram, "ElevenLabsTTSProvider", FakeTTS)
 
 
 def test_candidate_joins_segments_and_reports_chunk_based_ttfa(tmp_path, fake_providers):
     audio_path = tmp_path / "input.wav"
     audio_path.write_bytes(make_wav(10, rate=16000))
 
-    result = c_cascade.CascadeCandidate().translate(audio_path, "de", "en")
+    result = c_cascade_deepgram.CascadeCandidate().translate(audio_path, "de", "en")
 
     assert result.architecture == "cascade"
     assert result.source_transcript == "Hallo Welt"
@@ -108,13 +108,13 @@ def test_candidate_joins_segments_and_reports_chunk_based_ttfa(tmp_path, fake_pr
 def test_audibility_uses_openai_silence_threshold():
     from app.integrations.i_openai import SILENCE_PEAK
 
-    assert not c_cascade.is_audible(b"")
-    assert not c_cascade.is_audible((SILENCE_PEAK - 1).to_bytes(2, "little", signed=True) * 4)
-    assert c_cascade.is_audible((-SILENCE_PEAK).to_bytes(2, "little", signed=True) * 4)
+    assert not c_cascade_deepgram.is_audible(b"")
+    assert not c_cascade_deepgram.is_audible((SILENCE_PEAK - 1).to_bytes(2, "little", signed=True) * 4)
+    assert c_cascade_deepgram.is_audible((-SILENCE_PEAK).to_bytes(2, "little", signed=True) * 4)
 
 
 def test_join_inserts_silent_pause_between_segments():
-    joined = c_cascade.join_wav_segments([make_wav(10), make_wav(10)], pause_ms=1)
+    joined = c_cascade_deepgram.join_wav_segments([make_wav(10), make_wav(10)], pause_ms=1)
     with wave.open(BytesIO(joined), "rb") as audio:
         assert audio.getnframes() == 10 + 24 + 10
         frames = audio.readframes(audio.getnframes())
@@ -126,7 +126,7 @@ def test_speed_and_pause_come_from_env_and_reach_provider(tmp_path, fake_provide
     monkeypatch.setenv("CASCADE_SEGMENT_PAUSE_MS", "300")
     audio_path = tmp_path / "input.wav"
     audio_path.write_bytes(make_wav(10, rate=16000))
-    result = c_cascade.CascadeCandidate().translate(audio_path, "de", "en")
+    result = c_cascade_deepgram.CascadeCandidate().translate(audio_path, "de", "en")
     assert FakeTTS.init_kwargs["speed"] == 0.9
     assert result.metadata["tts_speed"] == 0.9
     assert result.metadata["segment_pause_ms"] == 300
@@ -137,17 +137,17 @@ def test_speed_and_pause_come_from_env_and_reach_provider(tmp_path, fake_provide
 @pytest.mark.parametrize("speed", [0.5, 1.5])
 def test_invalid_speed_is_rejected(fake_providers, speed):
     with pytest.raises(ValueError, match="speed"):
-        c_cascade.CascadeCandidate(tts_speed=speed)
+        c_cascade_deepgram.CascadeCandidate(tts_speed=speed)
 
 
 def test_join_rejects_segments_with_other_sample_rate():
     with pytest.raises(ValueError):
-        c_cascade.join_wav_segments([make_wav(10), make_wav(10, rate=16000)])
+        c_cascade_deepgram.join_wav_segments([make_wav(10), make_wav(10, rate=16000)])
 
 
 def test_missing_input_file_fails_before_providers(tmp_path, fake_providers):
     with pytest.raises(FileNotFoundError):
-        c_cascade.CascadeCandidate().translate(tmp_path / "missing.wav", "de", "en")
+        c_cascade_deepgram.CascadeCandidate().translate(tmp_path / "missing.wav", "de", "en")
 
 
 def test_candidate_loads_env_without_overriding_shell(tmp_path, monkeypatch):
@@ -156,11 +156,11 @@ def test_candidate_loads_env_without_overriding_shell(tmp_path, monkeypatch):
     (tmp_path / ".env").write_text("DEEPL_API_KEY=from-file\nELEVEN_API_KEY=from-file\n")
     module_dir = tmp_path / "backend" / "app" / "candidates"
     module_dir.mkdir(parents=True)
-    monkeypatch.setattr(c_cascade, "__file__", str(module_dir / "c_cascade.py"))
+    monkeypatch.setattr(c_cascade_deepgram, "__file__", str(module_dir / "c_cascade_deepgram.py"))
     monkeypatch.delenv("DEEPL_API_KEY", raising=False)
     monkeypatch.setenv("ELEVEN_API_KEY", "from-shell")
 
-    c_cascade.CascadeCandidate()
+    c_cascade_deepgram.CascadeCandidate()
 
     assert os.environ["DEEPL_API_KEY"] == "from-file"
     assert os.environ["ELEVEN_API_KEY"] == "from-shell"
@@ -179,4 +179,4 @@ def test_cascade_is_registered_without_importing_provider(monkeypatch):
     monkeypatch.setattr(runner.importlib, "import_module", load)
     assert "cascade_deepgram_deepl_elevenlabs" in runner.available_candidates()
     assert runner.load_candidate("cascade_deepgram_deepl_elevenlabs") is candidate
-    assert calls == ["app.candidates.c_cascade"]
+    assert calls == ["app.candidates.c_cascade_deepgram"]

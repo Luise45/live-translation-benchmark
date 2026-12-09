@@ -102,15 +102,6 @@ def test_speed_is_sent_only_when_changed(sessions):
         i_elevenlabs.ElevenLabsTTSProvider(speed=1.3)
 
 
-def test_legacy_mp3_api_and_file_output(sessions, tmp_path):
-    target = tmp_path / "audio" / "segment.mp3"
-    assert i_elevenlabs.synthesize_mp3("Hello", str(target)) == str(target)
-    assert target.read_bytes() == sessions[0].body
-    assert sessions[0].calls[0][1]["params"] == {"output_format": "mp3_44100_128"}
-    assert "language_code" not in sessions[0].calls[0][1]["json"]
-    assert sessions[0].closed
-
-
 def test_empty_text_does_not_send_request(sessions):
     with i_elevenlabs.ElevenLabsTTSProvider() as provider:
         with pytest.raises(ValueError, match="empty"):
