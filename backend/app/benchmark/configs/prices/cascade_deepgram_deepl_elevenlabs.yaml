@@ -1,0 +1,42 @@
+# Unit prices for the Deepgram -> DeepL -> ElevenLabs cascade, one entry per pipeline stage.
+# unit_price is used for the calculation; null means the price is not configured yet.
+candidate: cascade_deepgram_deepl_elevenlabs
+retrieved: 2026-12-09
+stages:
+  stt:
+    provider: deepgram
+    model: nova-3 streaming, monolingual
+    plan: pay-as-you-go
+    billing: audio_minutes
+    unit_price: 0.0048
+    currency: USD
+    list_price: 0.0077
+    vat_included: false
+    note: Promotional price on the pricing page; list price 0.0077 USD per minute.
+    source: https://deepgram.com/pricing
+  mt:
+    provider: deepl
+    model: DeepL API
+    plan: Growth
+    billing: characters_per_million
+    unit_price: 27.50
+    currency: USD
+    vat_included: false
+    base_fee: 26.00
+    base_fee_period: month, billed annually
+    included_units: 12000000 characters per year
+    note: >-
+      Price per million characters beyond the included characters (US price list).
+      The account used for testing is on the free Developer plan; the Growth price
+      is used for the cost model.
+    source: https://www.deepl.com/de/pro-api
+  tts:
+    provider: elevenlabs
+    model: eleven_flash_v2_5
+    plan: API (Flash/Turbo)
+    billing: characters_per_thousand
+    unit_price: 0.04
+    currency: USD
+    vat_included: false
+    note: Monthly subscription fees are not included.
+    source: https://elevenlabs.io/pricing/api

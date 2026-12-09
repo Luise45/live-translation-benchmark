@@ -103,6 +103,12 @@ def test_candidate_joins_segments_and_reports_chunk_based_ttfa(tmp_path, fake_pr
     assert result.metadata["time_to_first_complete_segment_ms"] >= result.time_to_first_audio_ms
     assert result.metadata["total_including_setup_ms"] >= result.total_processing_time_ms
     assert result.metadata["synthesized_segments"] == 2
+    assert [s["segment_id"] for s in result.metadata["segments"]] == [1, 2]
+    assert {"received_at_ms", "queue_wait_ms", "translation_ms", "completed_at_ms"} <= set(
+        result.metadata["segments"][0])
+    assert [s["segment_id"] for s in result.metadata["audio_segments"]] == [1, 2]
+    assert {"queue_wait_ms", "synthesis_ms", "completed_at_ms"} <= set(result.metadata["audio_segments"][0])
+    assert result.metadata["input_started_at_ms"] == 0.0
 
 
 def test_audibility_uses_openai_silence_threshold():
@@ -180,3 +186,41 @@ def test_cascade_is_registered_without_importing_provider(monkeypatch):
     assert "cascade_deepgram_deepl_elevenlabs" in runner.available_candidates()
     assert runner.load_candidate("cascade_deepgram_deepl_elevenlabs") is candidate
     assert calls == ["app.candidates.c_cascade_deepgram"]
+
+
+def test_usage_and_costs_are_recorded_per_stage(tmp_path, fake_providers, monkeypatch):
+    monkeypatch.setattr(c_cascade_deepgram, "load_price_config", lambda name: {
+        "retrieved": "2026-12-09",
+        "stages": {
+            "stt": {"billing": "audio_minutes", "unit_price": 0.006, "currency": "USD"},
+            "mt": {"billing": "characters_per_million", "unit_price": 20.0, "currency": "USD"},
+            "tts": {"billing": "characters_per_thousand", "unit_price": 0.04, "currency": "USD"},
+        },
+    })
+    audio_path = tmp_path / "input.wav"
+    audio_path.write_bytes(make_wav(10, rate=16000))
+
+    result = c_cascade_deepgram.CascadeCandidate().translate(audio_path, "de", "en")
+
+    usage = result.metadata["usage"]
+    assert usage["stt"] == {"audio_seconds": 2.0}
+    assert usage["mt"] == {"characters": len("Hallo") + len("Welt")}
+    assert usage["tts"]["characters"] == len("Hello") + len("World")
+    assert usage["tts"]["audio_seconds"] == pytest.approx(0.02)
+    stages = result.metadata["costs"]["stages"]
+    assert stages["stt"]["cost"] == pytest.approx(2.0 / 60 * 0.006)
+    assert stages["mt"]["cost"] == pytest.approx(9 / 1_000_000 * 20.0)
+    assert stages["tts"]["cost"] == pytest.approx(10 / 1_000 * 0.04)
+    assert result.cost_usd == pytest.approx(sum(stage["cost"] for stage in stages.values()))
+
+
+def test_cost_is_unknown_without_price_config(tmp_path, fake_providers, monkeypatch):
+    monkeypatch.setattr(c_cascade_deepgram, "load_price_config", lambda name: None)
+    audio_path = tmp_path / "input.wav"
+    audio_path.write_bytes(make_wav(10, rate=16000))
+
+    result = c_cascade_deepgram.CascadeCandidate().translate(audio_path, "de", "en")
+
+    assert result.cost_usd is None
+    assert result.metadata["costs"] is None
+    assert result.metadata["usage"]["mt"]["characters"] == 9

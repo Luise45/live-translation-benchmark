@@ -22,6 +22,8 @@ import wave
 from dotenv import load_dotenv
 
 from app.benchmark.cascade_pipeline import run_cascade
+from app.benchmark.cascade_metrics import segment_metrics_ms
+from app.benchmark.costs import calculate_costs, load_price_config, total_usd
 from app.core.interfaces import Candidate
 from app.core.models import CandidateResult, STTSegment, SynthesizedSegment, TranslatedSegment
 from app.integrations.i_deepgram import DeepgramSTTProvider, normalize_language
@@ -92,6 +94,7 @@ class CascadeCandidate(Candidate):
                                  else float(os.getenv("CASCADE_SEGMENT_PAUSE_MS") or 0.0))
         if not math.isfinite(self.segment_pause_ms) or not 0 <= self.segment_pause_ms <= 2000:
             raise ValueError("Segment pause must be between 0 and 2000 ms.")
+        self.price_config = load_price_config(self.name)
 
     def translate(
         self,
@@ -109,10 +112,13 @@ class CascadeCandidate(Candidate):
 
         stt_segments: list[STTSegment] = []
         audio_segments: list[bytes] = []
+        audio_timings: list[dict[str, object]] = []
         skipped_segments: list[dict[str, object]] = []
         first_chunk_at: float | None = None
         first_audible_chunk_at: float | None = None
         first_segment_at: float | None = None
+        tts_characters = 0
+        tts_audio_seconds = 0.0
         started_at = 0.0
 
         def receive_chunk(segment: TranslatedSegment, chunk: bytes) -> None:
@@ -124,10 +130,19 @@ class CascadeCandidate(Candidate):
                 first_audible_chunk_at = received_at
 
         def receive_audio(segment: SynthesizedSegment) -> None:
-            nonlocal first_segment_at
+            nonlocal first_segment_at, tts_characters, tts_audio_seconds
             if first_segment_at is None:
                 first_segment_at = time.perf_counter() - started_at
             audio_segments.append(segment.audio)
+            tts_characters += len(segment.source.text)
+            with wave.open(BytesIO(segment.audio), "rb") as audio:
+                tts_audio_seconds += audio.getnframes() / audio.getframerate()
+            audio_timings.append({
+                "segment_id": segment.source.source.segment_id,
+                "queue_wait_ms": _ms(segment.queue_wait_seconds),
+                "synthesis_ms": _ms(segment.synthesis_seconds),
+                "completed_at_ms": _ms(segment.completed_at_seconds),
+            })
 
         def skip(segment: STTSegment, reason: str) -> None:
             skipped_segments.append({"segment_id": segment.segment_id, "reason": reason})
@@ -184,6 +199,17 @@ class CascadeCandidate(Candidate):
             segment.text.strip() for segment in translated_segments if segment.text.strip()
         )
 
+        # Usage per stage as billed by the providers: audio sent to STT, characters
+        # sent to translation (including segments skipped afterwards) and to TTS.
+        usage = {
+            "stt": {"audio_seconds": metadata.audio_duration_seconds},
+            "mt": {"characters": sum(
+                len(segment.text) for segment in stt_segments if segment.is_final and segment.text.strip()
+            )},
+            "tts": {"characters": tts_characters, "audio_seconds": tts_audio_seconds},
+        }
+        costs = calculate_costs(usage, self.price_config) if self.price_config else None
+
         return CandidateResult(
             provider=self.provider,
             architecture=self.architecture,
@@ -199,7 +225,7 @@ class CascadeCandidate(Candidate):
             input_audio_duration_s=metadata.audio_duration_seconds,
             output_audio_duration_s=output_duration_s,
             output_sample_rate=SAMPLE_RATE if translated_audio is not None else None,
-            cost_usd=None,
+            cost_usd=total_usd(costs) if costs else None,
             metadata={
                 "ttfa_basis": "input_send_start_to_first_non_silent_tts_chunk",
                 "silence_peak": SILENCE_PEAK,
@@ -216,6 +242,12 @@ class CascadeCandidate(Candidate):
                 "synthesized_segments": len(audio_segments),
                 "translated_segments": len(translated_segments),
                 "skipped_segments": skipped_segments,
+                # Per-segment times in ms; *_at_ms values are relative to the measurement start.
+                "input_started_at_ms": _ms(input_start),
+                "segments": segment_metrics_ms(translated_segments),
+                "audio_segments": audio_timings,
                 "deepgram_request_id": metadata.request_id,
+                "usage": usage,
+                "costs": costs,
             },
         )

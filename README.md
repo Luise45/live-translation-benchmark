@@ -228,12 +228,28 @@ segment are kept in `metadata.time_to_first_chunk_ms` and
 `metadata.time_to_first_complete_segment_ms`. `total_processing_time_ms` starts
 after client setup and optional warm-up, like OpenAI's timing around
 `i_openai.translate()`; `metadata.total_including_setup_ms` includes setup.
-`cost_usd` is not estimated yet.
+Costs are recorded per pipeline stage (see "Cascade costs per stage").
 Optional `.env` settings: `ELEVENLABS_SPEED` (0.7 to 1.2, default 1.0) sets the speech
 speed; `CASCADE_SEGMENT_PAUSE_MS` (default 0) inserts silence between joined segments.
 Both values are recorded in the result metadata.
 Unsupported TTS target languages (for example `bn`, `et`) fail before any paid
 call and are recorded as errors by the runner.
+
+### Cascade costs per stage
+
+Each cascade result stores the usage per stage in `metadata.usage`:
+`stt.audio_seconds` (audio sent to Deepgram), `mt.characters` (characters sent to
+DeepL, including segments skipped afterwards), and `tts.characters` plus
+`tts.audio_seconds` (text sent to ElevenLabs and audio received).
+
+Unit prices are configured in
+`app/benchmark/configs/prices/cascade_deepgram_deepl_elevenlabs.yaml` with billing
+model, unit price, currency, retrieval date and source per stage. `metadata.costs`
+holds the cost of each stage and the total per currency. Currencies are not
+converted; `cost_usd` is set only when every stage has a price in USD. A stage
+without a configured price has cost `null` and the result is marked incomplete.
+Subscription and base fees are not included. Normalising to cost per conversation
+minute is part of the central cost calculation (XY-169).
 
 ### Azure Live Interpreter candidate
 
