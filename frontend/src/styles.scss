@@ -1,0 +1,408 @@
+:root {
+  --font-family-text: 'Inter Variable', Arial, sans-serif;
+  --font-family-display: 'Inter Variable', Arial, sans-serif;
+
+  --font-size-h1: 48px;
+  --font-size-h2: 33px;
+  --font-size-h3: 23px;
+
+  --color-text: #172542;
+  --color-secondary-text: #64748b;
+  --color-background: #f8fafc;
+  --color-primary: #2459ec;
+  --color-primary-hover: #192fba;
+  --color-border: #dce5f3;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  font-family: var(--font-family-text);
+  font-optical-sizing: auto;
+  color: var(--color-text);
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  background-color: var(--color-background);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-family-display);
+  font-optical-sizing: auto;
+  font-weight: 750;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+
+h1 {
+  font-size: var(--font-size-h1);
+}
+
+h2 {
+  font-size: var(--font-size-h2);
+}
+
+h3 {
+  font-size: var(--font-size-h3);
+}
+
+@media (max-width: 700px) {
+  :root {
+    --font-size-h1: 36px;
+    --font-size-h2: 27px;
+    --font-size-h3: 20px;
+  }
+}
+
+// searchbar
+.candidate-search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+
+  min-width: 0;
+  padding: 0 11px;
+
+  border: 1px solid #d0dced;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.candidate-search:focus-within {
+  border: 2px solid #315be8;
+  padding: 0 10px;
+  outline: none;
+}
+
+.candidate-search-icon {
+  width: 23px;
+  height: 23px;
+  flex-shrink: 0;
+
+  fill: none;
+  stroke: #496a9f;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.candidate-search input {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 0;
+
+  border: 0;
+  background: transparent;
+  outline: none;
+}
+
+.candidate-search:focus-within input:focus-visible {
+  outline: none;
+}
+
+/* dropdown für architekturtyp, testsets, sprachen */
+.configuration-dropdown {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+.configuration-dropdown-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+
+  min-height: 44px;
+  padding: 9px 12px;
+
+  border: 1px solid #d0dced;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #273e65;
+
+  cursor: pointer;
+  list-style: none;
+}
+
+.configuration-dropdown-toggle::-webkit-details-marker {
+  display: none;
+}
+
+.configuration-dropdown-toggle::marker {
+  content: '';
+}
+
+.configuration-dropdown-toggle > svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.configuration-dropdown-toggle:hover {
+  border-color: #a8c1f5;
+  background: #f8faff;
+}
+
+.configuration-dropdown-toggle:focus-visible {
+  outline: 3px solid #7da4f9;
+  outline-offset: 2px;
+}
+
+/* geöffnetes dropdown */
+.configuration-dropdown[open] .configuration-dropdown-toggle {
+  border-color: #80a3f0;
+  background: #eef3ff;
+}
+
+.configuration-dropdown[open] .configuration-dropdown-toggle > svg {
+  transform: rotate(180deg);
+}
+
+/* optionsliste */
+.configuration-dropdown-options {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  z-index: 10;
+
+  width: 100%;
+  padding: 5px;
+
+  border: 1px solid #d0dced;
+  border-radius: 9px;
+  background: #ffffff;
+  box-shadow: 0 10px 24px #17254220;
+}
+
+/* klickbare optionen für architektur, testsets */
+.configuration-dropdown-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+
+  width: 100%;
+  padding: 10px 12px;
+
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #273e65;
+
+  text-align: left;
+  cursor: pointer;
+}
+
+.configuration-dropdown-option:hover {
+  background: #f0f4ff;
+}
+
+.configuration-dropdown-option.selected {
+  background: #eef3ff;
+  color: #315be8;
+  font-weight: 600;
+}
+
+.configuration-dropdown-option:focus-visible {
+  outline: 2px solid #7da4f9;
+  outline-offset: -2px;
+}
+
+.configuration-dropdown-option svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.view-switch {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+
+  padding: 4px;
+  border: 1px solid #e1e8f4;
+  border-radius: 9px;
+  background: #f1f5fc;
+}
+
+.view-switch-button {
+  display: grid;
+  place-items: center;
+
+  width: 38px;
+  height: 35px;
+  padding: 6px;
+
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #617592;
+}
+
+.view-switch-button svg {
+  width: 22px;
+  height: 22px;
+
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  pointer-events: none;
+}
+
+.view-switch-button:hover:not(.active) {
+  background: #e3ebf9;
+}
+
+.view-switch-button.active {
+  background: #315be8;
+  color: #ffffff;
+}
+
+.architecture-label {
+  padding: 3px 7px;
+  border-radius: 20px;
+
+  background: #e5ebff;
+  color: #385cc1;
+
+  font-size: 10px;
+  font-weight: 700;
+}
+
+/* kandidatenkarten */
+.candidate-display {
+  margin-top: 14px;
+}
+
+.candidate-list {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  grid-auto-rows: 110px;
+}
+
+.candidate-list.grid-view,
+.candidate-list.carousel-view {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.candidate-display.carousel-layout {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 36px;
+  align-items: center;
+  gap: 8px;
+}
+
+/* karussellpfeile, paginator */
+.carousel-arrow,
+.pagination-button {
+  display: grid;
+  place-items: center;
+
+  width: 36px;
+  height: 38px;
+
+  border: 1px solid #d6dfed;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #28539d;
+}
+
+.carousel-arrow svg,
+.pagination-button svg {
+  width: 19px;
+  height: 19px;
+
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+
+  pointer-events: none;
+}
+
+.carousel-arrow:hover:not(:disabled),
+.pagination-button:hover:not(:disabled) {
+  background: #edf4ff;
+}
+
+.carousel-arrow:disabled,
+.pagination-button:disabled {
+  opacity: 0.35;
+}
+
+.carousel-arrow:focus:not(:focus-visible) {
+  outline: none;
+  box-shadow: none;
+}
+
+.carousel-arrow:focus-visible {
+  outline: 2px solid #7da4f9;
+  outline-offset: 2px;
+}
+
+.candidate-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 15px;
+}
+
+.pagination-current-page {
+  color: #456080;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+
+@media (max-width: 900px) {
+  .candidate-list.grid-view {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .candidate-list.carousel-view {
+    grid-template-columns: repeat(5, minmax(155px, 1fr));
+    overflow-x: auto;
+  }
+}
+
+@media (max-width: 700px) {
+  .candidate-list.grid-view {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  .candidate-list.grid-view {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,257 @@
+$dashboard-border-color: #dce5f3;
+$dashboard-primary-color: #315be8;
+$dashboard-muted-text-color: #64748b;
+
+:host {
+  display: block;
+  color: var(--color-text, #172542);
+}
+
+.dashboard-page {
+  display: flex;
+  gap: 16px;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.new-benchmark-link {
+  display: inline-flex;
+  align-items: center;
+  font-weight: 700;
+  text-decoration: none;
+  align-self: flex-start;
+}
+
+.new-benchmark-link {
+  gap: 12px;
+  padding: 15px 24px;
+  border-radius: 10px;
+  background: $dashboard-primary-color;
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.new-benchmark-link:hover {
+  background: #244bc9;
+}
+
+.new-benchmark-link svg,
+.run-status svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.new-benchmark-link svg {
+  width: 20px;
+  height: 20px;
+}
+
+.recent-runs-card {
+  min-width: 0;
+  padding: 20px;
+  background: #ffffff;
+  border: 1px solid $dashboard-border-color;
+  border-radius: 16px;
+}
+
+.recent-runs-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  margin-bottom: 16px;
+}
+
+.recent-runs-heading h1 {
+  margin: 0;
+  font-size: 23px;
+}
+
+.recent-runs-heading p {
+  margin: 6px 0 0;
+  color: $dashboard-muted-text-color;
+  font-size: 14px;
+}
+
+.view-all-runs-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  color: $dashboard-primary-color;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.view-all-runs-link:hover {
+  text-decoration: underline;
+}
+
+.view-all-runs-link svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.recent-runs-table-wrapper {
+  overflow: visible;
+}
+
+.recent-runs-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.recent-runs-table th,
+.recent-runs-table td {
+  padding: 14px 12px;
+}
+
+.recent-runs-table th {
+  background: #f6f8fd;
+  color: #1e2945;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.recent-runs-table td {
+  border-bottom: 1px solid #e9eef6;
+  vertical-align: middle;
+}
+
+.recent-runs-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.run-number,
+.run-date {
+  white-space: nowrap;
+}
+
+.run-number {
+  color: #29448e;
+  font-weight: 750;
+}
+
+.run-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.run-status-completed {
+  background: #dff6e8;
+  color: #187647;
+}
+
+.run-status-failed {
+  background: #fde1e3;
+  color: #b4232f;
+}
+
+.table-items {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.table-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: #e8efff;
+  color: #4263b4;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.additional-items {
+  position: relative;
+  color: #3557b5;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: help;
+}
+
+.additional-items-tooltip {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 3;
+  display: none;
+  width: max-content;
+  min-width: 150px;
+  max-width: 250px;
+  padding: 10px 12px;
+  border: 1px solid #d5dfef;
+  border-radius: 10px;
+  background: #ffffff;
+  box-shadow: 0 10px 24px #1725421f;
+  color: #172542;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.additional-items-tooltip span {
+  display: block;
+}
+
+.additional-items:hover .additional-items-tooltip,
+.additional-items:focus-visible .additional-items-tooltip {
+  display: block;
+}
+
+.candidates-cell .additional-items-tooltip {
+  left: auto;
+  right: 0;
+}
+
+.empty-runs-message {
+  text-align: center;
+  color: $dashboard-muted-text-color;
+}
+
+@media (max-width: 1150px) {
+  .recent-runs-table-wrapper {
+    overflow-x: auto;
+  }
+
+  .recent-runs-table {
+    min-width: 1050px;
+  }
+}
+
+@media (max-width: 700px) {
+  .recent-runs-card {
+    padding: 18px;
+  }
+
+  .recent-runs-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

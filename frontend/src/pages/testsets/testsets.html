@@ -1,0 +1,147 @@
+<section class="testsets-layout">
+  <nav class="dialog-navigation" aria-label="Dialoge auswählen">
+    <h2>Dialoge</h2>
+
+    @for (dialog of dialogs; track dialog.id) {
+      <button
+        type="button"
+        class="dialog-navigation-item"
+        [class.selected]="selectedDialog.id === dialog.id"
+        [attr.aria-pressed]="selectedDialog.id === dialog.id"
+        (click)="selectDialog(dialog)"
+      >
+        <span class="dialog-id">{{ dialog.id }}</span>
+
+        <span class="dialog-navigation-text">
+          <strong>{{ dialog.title }}</strong>
+        </span>
+      </button>
+    }
+  </nav>
+
+  <article class="dialog-content">
+    <header class="dialog-heading">
+      <h1>
+        {{ selectedDialog.id }} · {{ selectedDialog.title }}
+      </h1>
+
+      <p>{{ selectedDialog.description }}</p>
+
+      <p class="evaluation-focus">
+        <strong>Prüfschwerpunkte:</strong>
+        {{ selectedDialog.evaluationFocus }}
+      </p>
+    </header>
+
+    <details class="german-dialogue">
+      <summary>Deutsche Skriptübersetzung</summary>
+
+      <p>{{ selectedDialog.germanDialogue }}</p>
+    </details>
+
+    <section class="audio-section" aria-labelledby="audio-heading">
+      <div class="audio-section-heading">
+        <div>
+          <h2 id="audio-heading">Audioaufnahmen</h2>
+
+          <p>
+            Agent: Deutsch · Kunde: {{ selectedCustomerLanguage }}
+          </p>
+        </div>
+
+        <div class="language-filter">
+          <span id="language-filter-label">Kundensprache</span>
+
+          <details class="language-dropdown" #languageDropdown>
+            <summary
+              class="language-dropdown-toggle"
+              aria-labelledby="language-filter-label selected-language"
+            >
+              <span id="selected-language">
+                {{ selectedCustomerLanguage }}
+              </span>
+
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m6 9 6 6 6-6"></path>
+              </svg>
+            </summary>
+
+            <div
+              class="language-dropdown-options"
+              role="group"
+              aria-label="Kundensprachen"
+            >
+              @for (language of customerLanguages; track language) {
+                <button
+                  type="button"
+                  class="language-dropdown-option"
+                  [class.selected]="selectedCustomerLanguage === language"
+                  [attr.aria-pressed]="
+                    selectedCustomerLanguage === language
+                  "
+                  (click)="
+                    selectCustomerLanguage(language);
+                    languageDropdown.open = false
+                  "
+                >
+                  {{ language }}
+
+                  @if (selectedCustomerLanguage === language) {
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="m5 12 4 4L19 6"></path>
+                    </svg>
+                  }
+                </button>
+              }
+            </div>
+          </details>
+        </div>
+      </div>
+
+
+      @for (
+        variation of selectedAudioVariations;
+        track variation.filePath
+      ) {
+        <div class="audio-card">
+          <div class="audio-card-heading">
+            <strong>{{ variation.name }}</strong>
+
+            @if (variation.condition) {
+              <span class="audio-condition">
+                {{ variation.condition }}
+              </span>
+            }
+          </div>
+
+          @if (failedAudioPaths.has(variation.filePath)) {
+            <p class="audio-message" role="alert">
+              Die Audioaufnahme konnte nicht geladen werden.
+              Bitte Dateipfad oder Dateiformat prüfen.
+            </p>
+          } @else {
+            <audio
+              controls
+              preload="metadata"
+              [src]="variation.filePath"
+              [attr.aria-label]="
+                selectedDialog.id + ' · ' +
+                selectedCustomerLanguage + ' · ' +
+                variation.name
+              "
+              (error)="markAudioAsFailed(variation.filePath)"
+            >
+              Die Audioaufnahme konnte nicht geladen oder wiedergegeben werden.
+            </audio>
+          }
+        </div>
+      } @empty {
+        <div class="audio-empty" role="status">
+          Für {{ selectedDialog.id }} ist noch keine Aufnahme auf
+          {{ selectedCustomerLanguage }} hinterlegt.
+        </div>
+      }
+
+    </section>
+  </article>
+</section>

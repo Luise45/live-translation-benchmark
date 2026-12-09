@@ -26,15 +26,25 @@ from pathlib import Path
 
 import websocket
 from dotenv import load_dotenv
-import numpy as np
+from array import array
 
-
-# Verbindung herstellen und Audio zerlegen. Audiomesswerte pro Sekunde unf Messwerte pro Nachricht. Wss für WebSocket Secure Verbindung. 
+# Connection setup and audio chunking: samples per second and samples per message.
+# wss = WebSocket Secure connection.
 URL = "wss://api.openai.com/v1/realtime/translations?model=gpt-realtime-translate"
-SAMPLE_RATE = 24000
-CHUNK_FRAMES = 4800  
+SAMPLE_RATE = 24000 # The audio has 24,000 samples per second.
+CHUNK_FRAMES = 4800  # Frames sent per message. Mono: one frame = one sample. 4800 / 24000 = 0.2 s of audio per message
+#BYTES_PER_SAMPLE = 2  # 16 Bit pro Messwert
 
-# receive wartet auf die Nachricht vom Server. Event ist was gerade passiert z.B session created oder error mit exception. 
+# Silence detection. The value 200 is an estimate (approx. -44 dBFS).
+SILENCE_PEAK = 200  # peak = <255 is silence. 
+
+# Returns True if a PCM16 chunk is silent: either empty or with a peak amplitude below SILENCE_PEAK.
+def _is_silent(pcm: bytes) -> bool:
+    samples = array("h")
+    samples.frombytes(pcm)
+    return not samples or max(abs(s) for s in samples) < SILENCE_PEAK
+
+# Waits for the next message from the server and parses it into an event. Session created or error. 
 def receive(ws):
     message = ws.recv()
     if not message:
@@ -45,10 +55,15 @@ def receive(ws):
         raise RuntimeError(f"OpenAI: {error.get('message', error)}")
     return event
 
-# liest so lange Nachrichten vom Server bis das gewünschte Event eintrifft. Pass: keine weitere Aktion, nur warten.
+# Reads events until one of the given type arrives; all other events are skipped.
 def wait_for(ws, event_type):
     while receive(ws).get("type") != event_type:
         pass
+
+def elapsed_ms(end, start):
+    if end is None or start is None:
+        return None
+    return round((end - start) * 1000, 2)
 
 # - Funktion für Audio checken und Verbindung herstellen  -
 '''
@@ -59,57 +74,74 @@ def translate(audio_path: Path, output_path: Path, target_language: str = "en"):
     if audio_path.resolve() == output_path.resolve():
         raise ValueError("Input and output paths must be different")
 
-    # Audioformat wird kontrolliert, es muss mono, 16Bit (zwei Bytes pro Messwert), 24 kHz und nicht zip sein.
+    # Check the audio format: it must be mono, 16-bit (two bytes per sample), 24 kHz and uncompressed.
     with wave.open(str(audio_path), "rb") as audio:
         if (audio.getnchannels(), audio.getsampwidth(), audio.getframerate(),
                 audio.getcomptype()) != (1, 2, SAMPLE_RATE, "NONE"):
             raise ValueError("Input must be a 24 kHz, mono, PCM16 WAV file")
+        # Reject files without frames, then compute the input duration in seconds from frame count and sample rate.
         if audio.getnframes() == 0:
             raise ValueError("Input recording is empty")
+        input_duration = audio.getnframes() / SAMPLE_RATE
     # API-Schlüssel gelesen. 
     api_key = os.getenv("OPENAI_API_KEY")
     if not api_key:
         raise ValueError("Set OPENAI_API_KEY in .env")
+    
+    timing = {"input_start": None, "input_end": None,
+              "first_output_audio": None,
+              "last_output_audio": None
+    }
 
-    # Vorbereitungen für das spätere Senden und Empfangen. Die Aufgaben sind: Stoppsignal für threads, Fehler sammenl, Platzhalter für den kommenden Sender-Thread.
+    # Preparation for sending and receiving: stop signal for the threads, error collection, placeholders.
+    sender_errors, transcript, source_transcript, audio_chunks = [], [], [], []
     stop = threading.Event()
-    sender_errors = []
     sender = None
-    # Aufgabe später: übersetzter text, erkannter Orginaltext und übersetzt Audiodaten werden gesammelt. 
-    transcript = []
-    source_transcript = []
-    audio_chunks = []
-    #Verbindung wird geöffnet
+    last_speech_index = 0
+
+    # Open the WebSocket connection and pass the API key in the Authorization header.
     ws = websocket.create_connection(
-        URL, header=[f"Authorization: Bearer {api_key}"], timeout=60,
-    )
-# - Funktion organisiert den Vorgang des Sendens. Audio_send sendet dan die Datei.-
+        URL, header=[f"Authorization: Bearer {api_key}"], timeout=60,)
+   
+    
+    # Handles sending: streams the audio file to the server in chunks,
+    # while the main thread receives responses at the same time.
     def send_audio():
         try:
             with wave.open(str(audio_path), "rb") as audio:
-                deadline = time.perf_counter()
-                while not stop.is_set():
-                # Wav wird in Stücken gesendet. Jedes Stück ist in einer JSON Nachricht verpackt. 
+                 
+                   # Remember when input started (baseline for latency measurement)
+
+                 timing["input_start"] = time.perf_counter()
+                   # Time at which the next chunk should be sent
+                 deadline = time.perf_counter()
+                 while not stop.is_set():
                     chunk = audio.readframes(CHUNK_FRAMES)
+                       # Empty chunk = end of file
                     if not chunk:
                         break
+
                     ws.send(json.dumps({
-                        "type": "session.input_audio_buffer.append",
-                        "audio": base64.b64encode(chunk).decode("ascii"),
+                       "type": "session.input_audio_buffer.append",
+                       "audio": base64.b64encode(chunk).decode("ascii"),
                     }))
-                    # berechnet Dauer des Audiostücks
+                     # Chunk duration in seconds (2 bytes per sample)
                     deadline += len(chunk) / (SAMPLE_RATE * 2)
-                    # Lesend und senden - verbleibende Wartezeit. 
+                    # Wait until the next chunk is due, so audio is sent in real time
                     if stop.wait(max(0, deadline - time.perf_counter())):
                         return
+            # Remember when input ended (baseline for completion_lag)
             if not stop.is_set():
+                timing["input_end"] = time.perf_counter()
+                # Ask the server to flush any pending translation, then close the session
                 ws.send(json.dumps({"type": "session.close"}))
         except Exception as exc:
             sender_errors.append(exc)
-            ws.abort()  
+            ws.abort() 
 
     try:
         wait_for(ws, "session.created")
+         # Send the translation configuration to the server.
         ws.send(json.dumps({
             "type": "session.update",
             "session": {"audio": {
@@ -118,28 +150,44 @@ def translate(audio_path: Path, output_path: Path, target_language: str = "en"):
             }},
         }))
         wait_for(ws, "session.updated")
-
+        # Run send_audio in a separate thread so the main thread can receive responses at the same time.
         sender = threading.Thread(target=send_audio, daemon=True)
+
+       
         sender.start()
         while True:
             event = receive(ws)
+            received_at = time.perf_counter()
             if event["type"] == "session.output_audio.delta":
+                  # The output format must match
                 if (event.get("sample_rate", SAMPLE_RATE) != SAMPLE_RATE
                         or event.get("channels", 1) != 1
                         or event.get("format", "pcm16") != "pcm16"):
                     raise RuntimeError("Received unexpected audio format")
-                audio_chunks.append(base64.b64decode(event["delta"], validate=True))
+                 # Decode Base64 back into audio bytes. Non-empty chunks are stored in the order received.
+                data = base64.b64decode(event["delta"], validate=True)
+                #print(f"{received_at - timing['input_start']:6.2f}s  {len(data):6d} bytes  peak={max(data) if data else 0}")
+                if data:
+                    audio_chunks.append(data)
+                    if not _is_silent(data):
+                        last_speech_index = len(audio_chunks)
+                        if timing["first_output_audio"] is None:
+                            timing["first_output_audio"] = received_at
+                        timing["last_output_audio"] = received_at
+                 
+               
             elif event["type"] == "session.input_transcript.delta":
                 source_transcript.append(event["delta"])
             elif event["type"] == "session.output_transcript.delta":
                 transcript.append(event["delta"])
             elif event["type"] == "session.closed":
                 break
+                
     except Exception:
         if sender_errors:
             raise RuntimeError("Audio sending failed") from sender_errors[0]
         raise
-    # sagt Stop und schlißt die Verbindung. Wartet auf den Sender-Thread, bis er fertig ist
+     # Send the stop signal, close the connection and wait for the sender thread to finish.
     finally:
         stop.set()
         ws.close()
@@ -148,53 +196,121 @@ def translate(audio_path: Path, output_path: Path, target_language: str = "en"):
 
     if sender_errors:
         raise RuntimeError("Audio sending failed") from sender_errors[0]
-    if not audio_chunks:
-        raise RuntimeError("Session finished without translated audio")
-
+    if not last_speech_index:
+        raise RuntimeError("Session finished without audible translated audio")
+    # Write the translated audio to the output file.
     with wave.open(str(output_path), "wb") as audio:
         audio.setnchannels(1)
         audio.setsampwidth(2)
         audio.setframerate(SAMPLE_RATE)
-        audio.writeframes(b"".join(audio_chunks))
-        # Gibt den Übersetzten Text und den Originaltext zurück.
-    return "".join(source_transcript), "".join(transcript)
+        # join(...) concatenates the received bytes. Cutting at last_speech_index removes whole silent chunks at the end.
+        # Silence at the start and between spoken parts is kept.
+        audio.writeframes(b"".join(audio_chunks[:last_speech_index]))
+   
+   # Compute and return the latency.
+    latency = {
+        "first_audio_latency_ms": elapsed_ms(
+            timing["first_output_audio"], timing["input_start"]
+        ),
+        "completion_lag_ms": elapsed_ms(
+            timing["last_output_audio"], timing["input_end"]
+        ),
+        "input_duration_seconds": round(input_duration, 3),
+    }
+        # Return the original transcript, the translated transcript and the latency.
+    return "".join(source_transcript), "".join(transcript), latency
 
 '''
 sucht nach der env Datei, liest die Eingabedatei, die Ausgabedatei und die Zielsprache ein.
 ruft die Funktion translate auf und speichert die Transkripte in einer JSON Datei.
-Zeigt Texte und Speicherorte an.
+
 '''
+# Translates all conversation turns one after another.
+def translate_turns(turns, out_dir: Path):
+          # Create the output folder if it does not exist yet
+    out_dir.mkdir(parents=True, exist_ok=True)
+    results = []
+
+
+    for number, (speaker, audio_path, target_language) in enumerate(turns, 1):
+        output_path = out_dir / f"{number:03d}_{speaker}_{target_language}.wav"
+
+        print(f"Translating turn {number}: {speaker}")
+   # Exactly one call per turn
+        source, translation, latency = translate(
+            audio_path,
+            output_path,
+            target_language,
+        )
+         # results is returned; main() prints speaker, original, translation and latency from it.  
+        results.append({
+            "turn": number,
+            "speaker": speaker,
+            "input_file": str(audio_path),
+            "output_file": str(output_path),
+            "target_language": target_language,
+            "source_transcript": source,
+            "translated_transcript": translation,
+            "metrics": {
+              "latency": latency,
+              "translation_accuracy": None,
+              "critical_information": None,
+              "terminology": None,
+},
+        })
+      
+         # Save after every turn
+        (out_dir / "conversation.json").write_text(
+            json.dumps(results, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+
+    return results
+    
+def parse_args():
+    
+    parser = argparse.ArgumentParser(
+        description="Translate WAV turns (24 kHz, mono, PCM16) with OpenAI realtime translation."
+    )
+     # --turn for each conversation turn, --out for the output folder
+    parser.add_argument(
+        "--turn",
+        nargs=3,
+        action="append",
+        required=True,
+        metavar=("SPEAKER", "AUDIO_FILE", "TARGET_LANG"),
+        help="One conversation turn. Repeat for each turn. TARGET_LANG is the "
+             "language to translate INTO (e.g. en, de).",
+    )
+    parser.add_argument("--out", type=Path, default=Path("out"),
+                        help="Output directory (default: .../out)")
+    return parser.parse_args()
+
 
 def main():
-    # Search from the script folder upwards, including backend/.env.
     for directory in (Path(__file__).resolve().parent, *Path(__file__).resolve().parents):
         if (directory / ".env").is_file():
             load_dotenv(directory / ".env")
             break
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("input", type=Path, help="24 kHz mono PCM16 WAV recording")
-    parser.add_argument("--target", default="en", help="Target language code (default: en)")
-    parser.add_argument("--output", type=Path, default=Path("translated.wav"))
-    args = parser.parse_args()
-    try:
-        # ruft Funktion translate auf
-        source, text = translate(args.input, args.output, args.target)
-        # schreibt die Ergebnisse in die json Datei ein und macht print der Ergebnisse auf die Konsole. 
-        transcript_path = args.output.with_suffix(".transcripts.json")
-        transcript_path.write_text(json.dumps({
-            "input_file": str(args.input),
-            "target_language": args.target,
-            "source_transcript": source,
-            "translated_transcript": text,
-        }, ensure_ascii=False, indent=2), encoding="utf-8")
-    except (OSError, ValueError, RuntimeError, wave.Error, websocket.WebSocketException) as exc:
-        parser.exit(1, f"Translation failed: {exc}\n")
-    print(f"Source: {source}")
-    print(f"Translation: {text}")
-    print(f"Audio saved to: {args.output.resolve()}")
-    print(f"Transcripts saved to: {transcript_path.resolve()}")
 
-# wird beim Aufruf des Skripts/ Datei ausgeführt.
+    args = parse_args()
+
+    turns = []
+    for speaker, audio_file, target_language in args.turn:
+        audio_path = Path(audio_file)
+        if not audio_path.is_file():
+            raise SystemExit(f"Audio file not found: {audio_path}")
+        turns.append((speaker, audio_path, target_language))
+
+    results = translate_turns(turns, args.out)
+# Console log
+    for turn in results:
+        print(f"\n{turn['turn']}. {turn['speaker']}")
+        print(f"Original: {turn['source_transcript']}")
+        print(f"Translation: {turn['translated_transcript']}")
+        print(f"Latency: {turn['metrics']['latency']}")
+
+# Runs when the script is executed directly.
 if __name__ == "__main__":
     main()
 

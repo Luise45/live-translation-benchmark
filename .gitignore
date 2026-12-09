@@ -1,16 +1,49 @@
-# Secrets
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# IntelliJ
+.idea/
+
+# Secrets / API-Keys
 .env
 .env.*
 !.env.example
 
-# Python
-.venv/
-__pycache__/
-*.pyc
+# Temporäre Testergebnisse
+deepgram-antwort.json
+elevenlabs-antwort.txt
+test.mp3
+uebersetzung.mp3
+
+# Lokale Prototypen mit Zugangsdaten
+prototypes/
 
 # Generated results
 results/
 translated.transcripts.json
 translated.wav
 
+# Testdateien
 test.py 
+
+testdata/
+
+# --- XY-44: Noise Test Data ---
+# We do not commit large audio files directly to keep the repo size small.
+# Instead, only the README with license information is committed.
+testdata/noise/**/*.wav
+testdata/noise/**/*.zip
+!testdata/noise/**/README.md
+
+*.egg-info/
+
+# --- XY-151: Dynamically generated stressed audio ---
+testdata/stress_output/
+
+# --- XY-151: Baseline Audio (large files) ---
+testdata/dialogue_01_de-ben/audio/*.wav
+testdata/dialogue_01_de-tr/audio/*.wav

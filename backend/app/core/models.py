@@ -1,29 +1,18 @@
-"""
-shared data models for the benchmark
 
-purpose:
-defines common data structures used across the benchmark, for example
-benchmark requests, results, latency values and errors
+"""Shared data models for the benchmark."""
 
-used by:
-- API routes
-- benchmark runner
-- candidates
-- integrations when provider responses are converted into our common format
+from dataclasses import dataclass, field
+from pathlib import Path
 
-does not contain:
-- provider-specific API responses
-- provider API calls
-- FE logic
-"""
 
-"""
-Beispiel erstmal für das Walking Skeleton
-"""
-from dataclasses import dataclass
+# Compatibility exports for external callers; new code uses CandidateResult.
+from app.core.legacy_models import BenchmarkResult, StageResult
+
 
 @dataclass
 class TranslationResult:
+    """Shared speech translation result."""
+
     provider: str
     architecture: str
     source_language: str
@@ -31,8 +20,97 @@ class TranslationResult:
 
     source_transcript: str | None
     translated_transcript: str | None
-    translated_audio: bytes
+    translated_audio: bytes | None
 
     time_to_first_audio_ms: float | None
     total_processing_time_ms: float
-    
+
+
+@dataclass
+class CandidateResult(TranslationResult):
+    """Translation result with benchmark metadata."""
+
+    candidate: str
+    model: str
+    input_audio_duration_s: float
+    output_audio_duration_s: float | None
+    output_sample_rate: int | None
+    cost_usd: float | None
+    metadata: dict[str, object]
+
+
+@dataclass
+class BenchmarkCase:
+    """A test case with input audio and a language direction."""
+
+    id: str
+    audio_path: Path
+    source_language: str
+    target_language: str
+    reference: str | None = None
+    tags: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass
+class BenchmarkConfig:
+    """Configuration of a benchmark run."""
+
+    candidates: list[str]
+    cases: list[BenchmarkCase]
+    repetitions: int = 1
+    output_dir: Path = Path("results")
+
+
+@dataclass
+class RunRecord:
+    """Result or error from one candidate execution."""
+
+    candidate: str
+    case_id: str
+    repetition: int
+    started_at: str
+    runner_wall_time_ms: float
+    result: CandidateResult | None
+    error: str | None
+    audio_file: str | None
+
+
+# Models for the provider-independent streaming cascade
+
+
+@dataclass
+class STTSegment:
+    """Recognized speech segment with times in seconds."""
+
+    segment_id: int
+    text: str
+    is_final: bool
+    start_seconds: float | None = None
+    duration_seconds: float | None = None
+    received_at_seconds: float = 0.0
+    speech_final: bool = False
+
+
+@dataclass
+class TranslatedSegment:
+    """Translated segment; processing, queue and completion times are in seconds."""
+
+    source: STTSegment
+    text: str
+    provider: str
+    translation_seconds: float
+    completed_at_seconds: float
+    queue_wait_seconds: float | None = None
+
+
+@dataclass
+class SynthesizedSegment:
+    """Generated audio; queue, synthesis and completion times are in seconds."""
+
+    source: TranslatedSegment
+    audio: bytes
+    audio_format: str
+    provider: str
+    synthesis_seconds: float
+    completed_at_seconds: float
+    queue_wait_seconds: float | None = None
