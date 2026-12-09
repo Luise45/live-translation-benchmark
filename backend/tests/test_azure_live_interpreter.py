@@ -126,6 +126,22 @@ def test_translate_collects_transcripts_audio_and_first_audible_chunk(monkeypatc
     assert timing["input_start"] <= timing["first_audio"] <= timing["first_audible_audio"]
 
 
+def test_each_chunk_is_sent_after_its_real_time_interval(monkeypatch):
+    def scenario(recognizer):
+        recognizer.session_stopped.emit(None)
+
+    sdk = fake_sdk(scenario)
+    monkeypatch.setattr(azure, "_sdk", lambda: sdk)
+    chunks_written_before_sleep = []
+
+    def sleep(seconds):
+        chunks_written_before_sleep.append(len(sdk.created["stream"].written))
+
+    azure.translate(b"\x00\x00" * 3200, "de", key="k", endpoint="wss://e", sleep=sleep)
+
+    assert chunks_written_before_sleep == [0, 1]
+
+
 def test_canceled_error_raises_without_details(monkeypatch):
     def scenario(recognizer):
         recognizer.canceled.emit(SimpleNamespace(

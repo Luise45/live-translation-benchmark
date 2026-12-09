@@ -136,10 +136,10 @@ def translate(
             if stopped.is_set():
                 break
             chunk = pcm16_16k[offset:offset + chunk_bytes]
-            stream.write(chunk)
-            # Send the chunk, then wait for its duration
+            # Wait until the chunk has been spoken before sending it, like real-time input.
             deadline += len(chunk) / (INPUT_SAMPLE_RATE * 2)
             sleep(max(0.0, deadline - time.perf_counter()))
+            stream.write(chunk)
         timing["input_end"] = time.perf_counter()
         stream.close()
         if not stopped.wait(timeout_seconds):
