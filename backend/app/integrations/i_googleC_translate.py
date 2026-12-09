@@ -1,0 +1,59 @@
+# Google Cloud Translation Advanced (NMT) integration
+
+import os
+from google.api_core.client_options import ClientOptions
+from google.cloud import translate_v3 as translate
+
+
+def _short(code: str) -> str:
+    return code.split("-")[0].lower()
+
+class GoogleTranslate:
+    def __init__(
+        self,
+        project: str | None = None,
+        location: str | None = None,
+        endpoint: str | None = None,
+        glossary_id: str | None = None,
+        timeout: float = 30.0,
+    ):
+        # Initialize the GoogleTranslate class with project, location, endpoint, glossary_id, and timeout.
+        self.project = project or os.environ["GOOGLE_CLOUD_PROJECT"]
+        self.location = location or os.getenv("GOOGLE_TRANSLATE_LOCATION", "global")
+        default_endpoint = (
+            "translate.googleapis.com"
+            if self.location == "global"
+            else "translate-eu.googleapis.com"
+        )
+        # If no endpoint is provided, use the default endpoint based on the location.
+        endpoint = endpoint or os.getenv("GOOGLE_TRANSLATE_ENDPOINT", default_endpoint)
+        self.timeout = timeout
+        self.client = translate.TranslationServiceClient(
+            client_options=ClientOptions(api_endpoint=endpoint)
+        )
+        self.parent = f"projects/{self.project}/locations/{self.location}"
+        self.glossary = (
+            f"{self.parent}/glossaries/{glossary_id}" if glossary_id else None
+        )
+
+    # Translate text from source language to target language
+    def translate(self, text: str, source: str, target: str) -> str:
+        if not text.strip():
+            return ""  
+
+        request = {
+            "parent": self.parent,
+            "contents": [text],
+            "mime_type": "text/plain",
+            "source_language_code": _short(source),
+            "target_language_code": _short(target),
+        }
+        # If a glossary is provided, add it to the request. !Currently we dont use the glossaries yet.
+        if self.glossary:
+            request["glossary_config"] = {"glossary": self.glossary}
+
+        response = self.client.translate_text(request=request, timeout=self.timeout)
+        translations = (
+            response.glossary_translations if self.glossary else response.translations
+        )
+        return " ".join(t.translated_text for t in translations)
