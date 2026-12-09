@@ -16,6 +16,7 @@ import numpy as np
 from dotenv import load_dotenv
 from scipy.signal import resample_poly
 
+from app.benchmark.costs import calculate_costs, load_price_config, total_usd
 from app.candidates.c_openai import _read_wav_as_float
 from app.core.interfaces import Candidate
 from app.core.models import CandidateResult
@@ -68,6 +69,7 @@ class AzureLiveInterpreterCandidate(Candidate):
 
     def __init__(self) -> None:
         _load_env()
+        self.price_config = load_price_config(self.name)
 
     def translate(
         self,
@@ -106,6 +108,13 @@ class AzureLiveInterpreterCandidate(Candidate):
         translated_audio = pcm_to_wav(raw["audio_pcm16"], rate) if raw["audio_pcm16"] else None
         output_duration_s = len(raw["audio_pcm16"]) / 2 / rate if translated_audio else None
 
+        # Usage as billed by Azure: audio sent to and audio received from the service.
+        usage = {
+            "input_audio": {"audio_seconds": input_duration_s},
+            "output_audio": {"audio_seconds": output_duration_s or 0.0},
+        }
+        costs = calculate_costs(usage, self.price_config) if self.price_config else None
+
         return CandidateResult(
             provider=self.provider,
             architecture=self.architecture,
@@ -121,7 +130,7 @@ class AzureLiveInterpreterCandidate(Candidate):
             input_audio_duration_s=input_duration_s,
             output_audio_duration_s=output_duration_s,
             output_sample_rate=rate if translated_audio else None,
-            cost_usd=None,
+            cost_usd=total_usd(costs) if costs else None,
             metadata={
                 "ttfa_basis": "input_send_start_to_first_non_silent_audio_chunk",
                 "time_to_first_chunk_ms": since_input("first_audio"),
@@ -134,6 +143,7 @@ class AzureLiveInterpreterCandidate(Candidate):
                 "requested_target_language": target_language,
                 "voice": voice,
                 "audio_chunks": raw["audio_chunks"],
-                "cost_status": "not_estimated",
+                "usage": usage,
+                "costs": costs,
             },
         )

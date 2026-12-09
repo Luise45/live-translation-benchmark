@@ -193,6 +193,12 @@ def test_candidate_returns_wav_and_timings(tmp_path, monkeypatch):
     assert result.output_audio_duration_s == pytest.approx(1.0)
     with wave.open(BytesIO(result.translated_audio), "rb") as audio:
         assert audio.getframerate() == 16000
+    assert result.metadata["usage"]["input_audio"]["audio_seconds"] == pytest.approx(1.0)
+    assert result.metadata["usage"]["output_audio"]["audio_seconds"] == pytest.approx(1.0)
+    stages = result.metadata["costs"]["stages"]
+    assert stages["input_audio"]["cost"] == pytest.approx(1.00 / 3600)
+    assert stages["output_audio"]["cost"] == pytest.approx(1.50 / 3600)
+    assert result.cost_usd == pytest.approx(2.50 / 3600)
 
 
 def test_voice_per_target_language(monkeypatch):
