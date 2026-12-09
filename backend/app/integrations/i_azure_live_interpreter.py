@@ -137,7 +137,7 @@ def translate(
                 break
             chunk = pcm16_16k[offset:offset + chunk_bytes]
             stream.write(chunk)
-            # Send at the end of each chunk interval to match real-time input.
+            # Send the chunk, then wait for its duration
             deadline += len(chunk) / (INPUT_SAMPLE_RATE * 2)
             sleep(max(0.0, deadline - time.perf_counter()))
         timing["input_end"] = time.perf_counter()
