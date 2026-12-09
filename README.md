@@ -265,8 +265,9 @@ The voice is chosen per target language: `AZURE_SPEECH_VOICE_<LANG>` (for exampl
 `AZURE_SPEECH_VOICE_DE=de-DE-KatjaNeural`), then `AZURE_SPEECH_VOICE`, then `personal-voice`.
 `personal-voice` keeps the speaker's voice but requires approved Personal Voice access;
 without it, Azure rejects the request ("Personal voice is not enabled"). A standard voice
-works without that approval. The candidate needs the `azure-cognitiveservices-speech` package. Costs are not
-estimated yet (`metadata.cost_status`).
+works without that approval. The candidate needs the `azure-cognitiveservices-speech` package.
+Costs are calculated from the audio sent and received (`metadata.usage`, `metadata.costs`,
+`cost_usd`) with the prices in `app/benchmark/configs/prices/azure_live_interpreter.yaml`.
 
 ```sh
 cd backend
