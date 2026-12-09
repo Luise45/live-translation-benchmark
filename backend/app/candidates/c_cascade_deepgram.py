@@ -1,6 +1,6 @@
 """Streaming cascade candidate: Deepgram Nova-3 -> DeepL -> ElevenLabs Flash v2.5.
 
-Runs run_streaming_cascade, joins the segment WAVs into one translated_audio
+Runs run_cascade, joins the segment WAVs into one translated_audio
 and the segment texts into transcripts.
 
 time_to_first_audio_ms: input send start to the first non-silent ElevenLabs
@@ -21,10 +21,10 @@ import wave
 
 from dotenv import load_dotenv
 
-from app.benchmark.streaming_cascade import run_streaming_cascade
+from app.benchmark.cascade_pipeline import run_cascade
 from app.core.interfaces import Candidate
 from app.core.models import CandidateResult, STTSegment, SynthesizedSegment, TranslatedSegment
-from app.integrations.i_deepgram_streaming import DeepgramStreamingProvider, normalize_language
+from app.integrations.i_deepgram import DeepgramSTTProvider, normalize_language
 from app.integrations.i_deepl import DeepLTranslationProvider
 from app.integrations.i_elevenlabs import MODEL_ID as TTS_MODEL_ID
 from app.integrations.i_elevenlabs import SAMPLE_RATE, ElevenLabsTTSProvider, validate_speed
@@ -132,7 +132,7 @@ class CascadeCandidate(Candidate):
         def skip(segment: STTSegment, reason: str) -> None:
             skipped_segments.append({"segment_id": segment.segment_id, "reason": reason})
 
-        stt_provider = DeepgramStreamingProvider(smart_format=self.smart_format)
+        stt_provider = DeepgramSTTProvider(smart_format=self.smart_format)
         preparation_started = time.perf_counter()
         with ExitStack() as resources:
             # Create TTS first so unsupported languages fail before any API call.
@@ -146,7 +146,7 @@ class CascadeCandidate(Candidate):
             if self.warm_up:
                 translation_provider.warm_up()
             started_at = time.perf_counter()
-            translated_segments = run_streaming_cascade(
+            translated_segments = run_cascade(
                 audio_path,
                 stt_provider=stt_provider,
                 translation_provider=translation_provider,
