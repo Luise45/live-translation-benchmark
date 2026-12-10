@@ -249,7 +249,7 @@ holds the cost of each stage and the total per currency. Currencies are not
 converted; `cost_usd` is set only when every stage has a price in USD. A stage
 without a configured price has cost `null` and the result is marked incomplete.
 Subscription and base fees are not included. Normalising to cost per conversation
-minute is part of the central cost calculation (XY-169).
+minute is part of the central cost calculation.
 
 ### Language support
 
