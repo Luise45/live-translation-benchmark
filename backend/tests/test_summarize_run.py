@@ -2,8 +2,10 @@
 
 import json
 
+import pytest
+
 from app.benchmark.runner import _append_record, run_benchmark
-from app.benchmark.summarize_run import summarize
+from app.benchmark.summarize_run import _stats, summarize
 from app.core.models import BenchmarkCase, BenchmarkConfig, CandidateResult, RunRecord
 
 
@@ -39,7 +41,7 @@ def test_summary_groups_by_direction_and_counts_failures(tmp_path):
     assert summary["en->de"]["speakers"] == ["client"]
     assert summary["en->de"]["runs"] == 2
     assert summary["en->de"]["failed"] == 1
-    assert summary["en->de"]["time_to_first_audio_ms"] == {"median": 400.0, "max": 400.0}
+    assert summary["en->de"]["time_to_first_audio_ms"] == {"median": 400.0, "p95": 400.0}
     assert summary["de->en"]["speakers"] == ["agent"]
     assert summary["de->en"]["skipped_segments"] == 1
 
@@ -53,3 +55,8 @@ def test_runner_stores_case_directions(tmp_path):
     assert saved[0]["id"] == "d1_t01"
     assert saved[0]["source_language"] == "en" and saved[0]["target_language"] == "de"
     assert saved[0]["tags"]["speaker"] == "client"
+
+
+def test_stats_report_median_and_p95():
+    assert _stats([]) == {"median": None, "p95": None}
+    assert _stats([float(v) for v in range(1, 21)]) == {"median": 10.5, "p95": pytest.approx(19.05)}
