@@ -106,6 +106,9 @@ class ScriptedWebSocket:
     def send(self, message):
         self.sent.append(json.loads(message))
 
+    def settimeout(self, timeout):
+        pass
+
 
 def test_receive_text_and_bytes(i_gemini):
     ws = ScriptedWebSocket(['{"a": 1}', b'{"b": 2}'])
@@ -158,6 +161,18 @@ def test_start_session_waits_for_setup_complete(i_gemini):
     assert ws.messages == []  # all three messages were read
     assert ws.sent[0]["setup"]["generationConfig"]["translationConfig"][
         "targetLanguageCode"] == "de"
+
+
+def test_start_session_times_out(i_gemini, monkeypatch):
+    """No setupComplete -> TimeoutError instead of waiting forever."""
+    monkeypatch.setattr(i_gemini, "SETUP_TIMEOUT_S", 0.2)
+
+    class SilentServer(ScriptedWebSocket):
+        def recv(self):
+            raise FakeTimeout()
+
+    with pytest.raises(TimeoutError, match="setupComplete"):
+        i_gemini.start_session(SilentServer([]), "de")
 
 
 def test_audio_message(i_gemini):

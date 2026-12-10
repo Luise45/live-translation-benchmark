@@ -45,6 +45,7 @@ CHUNK_FRAMES = INPUT_SAMPLE_RATE * CHUNK_MS // 1000
 IDLE_TIMEOUT_S = 4.0
 MAX_WAIT_AFTER_INPUT_S = 30.0
 RECV_POLL_S = 0.5  # how long one recv() waits before we check the end again
+SETUP_TIMEOUT_S = 10.0  # max. wait for setupComplete after sending the setup
 
 # Gemini keeps sending audio (silence) after the translation is finished.
 # A chunk counts as speech if its loudest sample is above this value
@@ -127,12 +128,18 @@ def connect(api_key: str):
 
 
 def start_session(ws, target_language: str) -> None:
-    """Sends the setup and waits until Gemini answers with setupComplete."""
+    """Sends the setup and waits until Gemini answers with setupComplete.
+
+    Raises TimeoutError if setupComplete does not come within SETUP_TIMEOUT_S.
+    """
     ws.send(json.dumps(build_setup_message(target_language)))
-    while True:
+    ws.settimeout(RECV_POLL_S)  # short recv() so we can check the deadline
+    deadline = time.perf_counter() + SETUP_TIMEOUT_S
+    while time.perf_counter() < deadline:
         event = receive(ws)
         if event is not None and "setupComplete" in event:
             return
+    raise TimeoutError(f"No setupComplete from Gemini within {SETUP_TIMEOUT_S} s")
 
 
 def audio_message(chunk: bytes) -> dict:
