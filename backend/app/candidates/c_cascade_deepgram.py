@@ -75,6 +75,17 @@ def _ms(seconds: float | None) -> float | None:
     return None if seconds is None else seconds * 1000.0
 
 
+def env_float(name: str, default: float) -> float:
+    """Read a numeric .env setting; an invalid value raises an error that names the variable."""
+    raw = (os.getenv(name) or "").strip()
+    if not raw:
+        return default
+    try:
+        return float(raw)
+    except ValueError:
+        raise ValueError(f"{name} must be a number, got {raw!r}.") from None
+
+
 class CascadeCandidate(Candidate):
     name = "cascade_deepgram_deepl_elevenlabs"
     provider = "deepgram+deepl+elevenlabs"
@@ -89,9 +100,9 @@ class CascadeCandidate(Candidate):
         self.tts_timeout_seconds = tts_timeout_seconds
         # Optional .env settings: ELEVENLABS_SPEED (0.7-1.2) and CASCADE_SEGMENT_PAUSE_MS.
         self.tts_speed = validate_speed(
-            tts_speed if tts_speed is not None else float(os.getenv("ELEVENLABS_SPEED") or 1.0))
+            tts_speed if tts_speed is not None else env_float("ELEVENLABS_SPEED", 1.0))
         self.segment_pause_ms = (segment_pause_ms if segment_pause_ms is not None
-                                 else float(os.getenv("CASCADE_SEGMENT_PAUSE_MS") or 0.0))
+                                 else env_float("CASCADE_SEGMENT_PAUSE_MS", 0.0))
         if not math.isfinite(self.segment_pause_ms) or not 0 <= self.segment_pause_ms <= 2000:
             raise ValueError("Segment pause must be between 0 and 2000 ms.")
         self.price_config = load_price_config(self.name)

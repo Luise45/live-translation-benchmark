@@ -140,6 +140,13 @@ def test_speed_and_pause_come_from_env_and_reach_provider(tmp_path, fake_provide
         assert audio.getnframes() == 480 + 7200
 
 
+@pytest.mark.parametrize("name", ["ELEVENLABS_SPEED", "CASCADE_SEGMENT_PAUSE_MS"])
+def test_invalid_env_number_names_the_variable(fake_providers, monkeypatch, name):
+    monkeypatch.setenv(name, "fast")
+    with pytest.raises(ValueError, match=name):
+        c_cascade_deepgram.CascadeCandidate()
+
+
 @pytest.mark.parametrize("speed", [0.5, 1.5])
 def test_invalid_speed_is_rejected(fake_providers, speed):
     with pytest.raises(ValueError, match="speed"):
