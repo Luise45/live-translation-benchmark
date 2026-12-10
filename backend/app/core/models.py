@@ -1,35 +1,17 @@
-"""Gemeinsame Datenmodelle für den Benchmark."""
+
+"""Shared data models for the benchmark."""
 
 from dataclasses import dataclass, field
 from pathlib import Path
 
 
-@dataclass
-class StageResult:
-    """Ergebnis eines einzelnen Verarbeitungsschritts."""
-
-    stage: str
-    model: str
-    output: str
-    latency_seconds: float
-    error: str | None = None
-
-
-@dataclass
-class BenchmarkResult:
-    """Ergebnisse der bisherigen dateibasierten Kaskade."""
-
-    input_audio: str
-    steps: list[StageResult] = field(default_factory=list)
-
-    @property
-    def total_latency_seconds(self) -> float:
-        return sum(step.latency_seconds for step in self.steps)
+# Compatibility exports for external callers; new code uses CandidateResult.
+from app.core.legacy_models import BenchmarkResult, StageResult
 
 
 @dataclass
 class TranslationResult:
-    """Gemeinsames Ergebnis einer Sprachübersetzung."""
+    """Shared speech translation result."""
 
     provider: str
     architecture: str
@@ -38,7 +20,7 @@ class TranslationResult:
 
     source_transcript: str | None
     translated_transcript: str | None
-    translated_audio: bytes
+    translated_audio: bytes | None
 
     time_to_first_audio_ms: float | None
     total_processing_time_ms: float
@@ -46,20 +28,20 @@ class TranslationResult:
 
 @dataclass
 class CandidateResult(TranslationResult):
-    """Übersetzungsergebnis mit zusätzlichen Benchmark-Angaben."""
+    """Translation result with benchmark metadata."""
 
     candidate: str
     model: str
     input_audio_duration_s: float
-    output_audio_duration_s: float
-    output_sample_rate: int
-    cost_usd: float
+    output_audio_duration_s: float | None
+    output_sample_rate: int | None
+    cost_usd: float | None
     metadata: dict[str, object]
 
 
 @dataclass
 class BenchmarkCase:
-    """Ein Testfall mit Audioeingabe und Sprachrichtung."""
+    """A test case with input audio and a language direction."""
 
     id: str
     audio_path: Path
@@ -71,7 +53,7 @@ class BenchmarkCase:
 
 @dataclass
 class BenchmarkConfig:
-    """Konfiguration eines Benchmark-Durchlaufs."""
+    """Configuration of a benchmark run."""
 
     candidates: list[str]
     cases: list[BenchmarkCase]
@@ -81,7 +63,7 @@ class BenchmarkConfig:
 
 @dataclass
 class RunRecord:
-    """Ergebnis oder Fehler eines einzelnen Kandidaten-Durchlaufs."""
+    """Result or error from one candidate execution."""
 
     candidate: str
     case_id: str
@@ -91,3 +73,44 @@ class RunRecord:
     result: CandidateResult | None
     error: str | None
     audio_file: str | None
+
+
+# Models for the provider-independent streaming cascade
+
+
+@dataclass
+class STTSegment:
+    """Recognized speech segment with times in seconds."""
+
+    segment_id: int
+    text: str
+    is_final: bool
+    start_seconds: float | None = None
+    duration_seconds: float | None = None
+    received_at_seconds: float = 0.0
+    speech_final: bool = False
+
+
+@dataclass
+class TranslatedSegment:
+    """Translated segment; processing, queue and completion times are in seconds."""
+
+    source: STTSegment
+    text: str
+    provider: str
+    translation_seconds: float
+    completed_at_seconds: float
+    queue_wait_seconds: float | None = None
+
+
+@dataclass
+class SynthesizedSegment:
+    """Generated audio; queue, synthesis and completion times are in seconds."""
+
+    source: TranslatedSegment
+    audio: bytes
+    audio_format: str
+    provider: str
+    synthesis_seconds: float
+    completed_at_seconds: float
+    queue_wait_seconds: float | None = None

@@ -30,4 +30,20 @@ translated.wav
 # Testdateien
 test.py 
 
+testdata/
+
+# --- XY-44: Noise Test Data ---
+# We do not commit large audio files directly to keep the repo size small.
+# Instead, only the README with license information is committed.
+testdata/noise/**/*.wav
+testdata/noise/**/*.zip
+!testdata/noise/**/README.md
+
 *.egg-info/
+
+# --- XY-151: Dynamically generated stressed audio ---
+testdata/stress_output/
+
+# --- XY-151: Baseline Audio (large files) ---
+testdata/dialogue_01_de-ben/audio/*.wav
+testdata/dialogue_01_de-tr/audio/*.wav

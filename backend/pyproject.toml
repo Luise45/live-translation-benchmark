@@ -9,6 +9,8 @@ dependencies = [
     # Per-client timeout_s and max_retries require the supported 1.33 SDK.
     "deepl>=1.33.0,<2.0",
     "numpy>=2.0,<3.0",
+    # Reusable ElevenLabs HTTP sessions; no implicit POST retries.
+    "requests>=2.32,<3.0",
     # PostgreSQL driver for Supabase; binary includes native dependencies.
     "psycopg[binary]>=3.3.9",
     "python-dotenv>=1.2.4",
