@@ -3,6 +3,7 @@ import os
 from google.api_core.client_options import ClientOptions
 from google.cloud.speech_v2 import SpeechClient
 from google.cloud.speech_v2.types import cloud_speech
+import google.auth
 
 LANG_MAP = {
     "de": "de-DE",
@@ -14,6 +15,15 @@ LANG_MAP = {
     "bg": "bg-BG",
 }
 
+def _default_project() -> str:
+  # project id form environment variable 
+    project = os.getenv("GOOGLE_CLOUD_PROJECT") or google.auth.default()[1]
+    if not project:
+        raise RuntimeError(
+            "Google Cloud project ID not found"
+        )
+    return project
+
 class GoogleSTT:
     def __init__(
         self,
@@ -22,7 +32,7 @@ class GoogleSTT:
         model: str | None = None,
         timeout: float = 60.0,
     ):
-        self.project = project or os.environ["GOOGLE_CLOUD_PROJECT"]
+        self.project = project or _default_project()
         self.location = location or os.getenv("GOOGLE_STT_LOCATION", "eu")
         self.model = model or os.getenv("GOOGLE_STT_MODEL", "chirp_3")
         self.timeout = timeout

@@ -3,10 +3,19 @@
 import os
 from google.api_core.client_options import ClientOptions
 from google.cloud import translate_v3 as translate
-
+import google.auth
 
 def _short(code: str) -> str:
     return code.split("-")[0].lower()
+
+def _default_project() -> str:
+    # project id form environment variable
+    project = os.getenv("GOOGLE_CLOUD_PROJECT") or google.auth.default()[1]
+    if not project:
+        raise RuntimeError(
+            "Google Cloud project ID not found"
+        )
+    return project
 
 class GoogleTranslate:
     def __init__(
@@ -18,7 +27,7 @@ class GoogleTranslate:
         timeout: float = 30.0,
     ):
         # Initialize the GoogleTranslate class with project, location, endpoint, glossary_id, and timeout.
-        self.project = project or os.environ["GOOGLE_CLOUD_PROJECT"]
+        self.project = project or _default_project()
         self.location = location or os.getenv("GOOGLE_TRANSLATE_LOCATION", "global")
         default_endpoint = (
             "translate.googleapis.com"
@@ -51,7 +60,6 @@ class GoogleTranslate:
         # If a glossary is provided, add it to the request. !Currently we dont use the glossaries yet.
         if self.glossary:
             request["glossary_config"] = {"glossary": self.glossary}
-
         response = self.client.translate_text(request=request, timeout=self.timeout)
         translations = (
             response.glossary_translations if self.glossary else response.translations
