@@ -4,13 +4,20 @@ import argparse
 import json
 from collections import defaultdict
 from pathlib import Path
-from statistics import median
+from statistics import median, quantiles
+
+
+def _p95(values: list[float]) -> float:
+    """95th percentile with linear interpolation between the measured values."""
+    if len(values) == 1:
+        return values[0]
+    return quantiles(values, n=20, method="inclusive")[18]
 
 
 def _stats(values: list[float]) -> dict[str, float | None]:
     if not values:
-        return {"median": None, "max": None}
-    return {"median": median(values), "max": max(values)}
+        return {"median": None, "p95": None}
+    return {"median": median(values), "p95": _p95(values)}
 
 
 def summarize(run_dir: Path) -> list[dict]:
@@ -54,7 +61,7 @@ def main() -> None:
         ttfa = row["time_to_first_audio_ms"]
         print(f"{row['candidate']} | {row['direction']} | {', '.join(row['speakers'])} | "
               f"runs {row['runs']}, failed {row['failed']} | "
-              f"TTFA median {ttfa['median']} ms, max {ttfa['max']} ms")
+              f"TTFA median {ttfa['median']} ms, p95 {ttfa['p95']} ms")
 
 
 if __name__ == "__main__":
