@@ -79,6 +79,7 @@ def to_gemini_language(code: str) -> str:
         raise ValueError(f"Unknown language code: {code!r}")
     return primary
 
+
 def _read_wav_as_float(path: Path) -> tuple[np.ndarray, int, int]:
     """Reads a 16-bit PCM WAV as float32 in [-1, 1], already mono.
 
@@ -138,12 +139,14 @@ def prepare_audio(input_path: Path, work_dir: Path) -> tuple[Path, dict]:
     return converted_path, {"converted": True, "original_sample_rate": rate,
                             "original_channels": channels}
 
+
 def estimate_cost_usd(input_duration_s: float, output_duration_s: float) -> float:
     """Input and output audio are billed as tokens (25 tokens per second)."""
     tokens_per_s = PRICING["audio_tokens_per_second"]
     input_cost = input_duration_s * tokens_per_s * PRICING["input_usd_per_1m_tokens"] / 1e6
     output_cost = output_duration_s * tokens_per_s * PRICING["output_usd_per_1m_tokens"] / 1e6
     return round(input_cost + output_cost, 6)
+
 
 def _wav_duration_s(path: Path) -> float:
     with wave.open(str(path), "rb") as audio:
@@ -206,6 +209,8 @@ class GeminiCandidate(Candidate):
 
             translated_audio = output_path.read_bytes()
             output_duration_s = _wav_duration_s(output_path)
+            # Gemini bills all audio it sent, also the silence we cut off
+            billed_output_s = latency.get("received_output_seconds", output_duration_s)
 
         # 4. Build the shared result
         return CandidateResult(
@@ -223,7 +228,7 @@ class GeminiCandidate(Candidate):
             input_audio_duration_s=round(input_duration_s, 3),
             output_audio_duration_s=round(output_duration_s, 3),
             output_sample_rate=i_gemini.OUTPUT_SAMPLE_RATE,
-            cost_usd=estimate_cost_usd(input_duration_s, output_duration_s),
+            cost_usd=estimate_cost_usd(input_duration_s, billed_output_s),
             metadata={
                 "audio_conversion": conversion,
                 "latency": latency,

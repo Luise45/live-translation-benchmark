@@ -190,7 +190,8 @@ def has_speech(chunk: bytes) -> bool:
 
 def new_collected() -> dict:
     """Empty container for everything we receive."""
-    return {"audio": [], "source_transcript": [], "translated_transcript": []}
+    return {"audio": [], "speech_chunks": 0,
+            "source_transcript": [], "translated_transcript": []}
 
 
 def handle_event(event: dict, received_at: float, timing: dict, collected: dict) -> None:
@@ -211,6 +212,8 @@ def handle_event(event: dict, received_at: float, timing: dict, collected: dict)
                 if timing.get("first_speech_audio") is None:
                     timing["first_speech_audio"] = received_at
                 timing["last_speech_audio"] = received_at
+                # number of chunks up to and including the last speech chunk
+                collected["speech_chunks"] = len(collected["audio"])
 
     source_text = (content.get("inputTranscription") or {}).get("text")
     if source_text:
@@ -325,9 +328,15 @@ def translate(audio_path: Path, output_path: Path, target_language: str = "en"):
     if timing["first_speech_audio"] is None:
         raise RuntimeError("Gemini returned only silence (no translated speech)")
 
-    write_output_wav(output_path, collected["audio"])
+    # save only up to the last speech: the silence at the end is not part of
+    # the translation (but Gemini bills it, see received_output_seconds)
+    write_output_wav(output_path, collected["audio"][: collected["speech_chunks"]])
+    latency = build_latency(timing, input_duration_s)
+    received_bytes = sum(len(chunk) for chunk in collected["audio"])
+    latency["received_output_seconds"] = round(
+        received_bytes / (OUTPUT_SAMPLE_RATE * SAMPLE_WIDTH), 3)
     return (
         "".join(collected["source_transcript"]),
         "".join(collected["translated_transcript"]),
-        build_latency(timing, input_duration_s),
+        latency,
     )

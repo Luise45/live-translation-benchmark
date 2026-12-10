@@ -91,7 +91,8 @@ def fake_i_gemini(monkeypatch):
             w.setframerate(24000)
             w.writeframes(b"\x00\x00" * 12000)
         return " Guten Tag ", " Good afternoon ", {"first_audio_latency_ms": 640.0,
-                                                    "idle_wait_ms": 10_000_000.0}
+                                                    "idle_wait_ms": 10_000_000.0,
+                                                    "received_output_seconds": 2.0}
 
     monkeypatch.setattr(i_gemini, "translate", fake_translate)
     return calls
@@ -120,7 +121,8 @@ def test_both_directions(fake_i_gemini, tmp_path, source, target):
     assert result.input_audio_duration_s == pytest.approx(1.0)
     assert result.output_audio_duration_s == pytest.approx(0.5)
     assert result.output_sample_rate == 24000
-    assert result.cost_usd == pytest.approx(c_gemini.estimate_cost_usd(1.0, 0.5))
+    # cost uses the received audio (2.0 s, billed), not the cut WAV (0.5 s)
+    assert result.cost_usd == pytest.approx(c_gemini.estimate_cost_usd(1.0, 2.0))
     assert result.metadata["audio_conversion"]["converted"] is True
 
 

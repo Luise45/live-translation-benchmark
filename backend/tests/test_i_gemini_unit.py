@@ -223,6 +223,7 @@ def test_handle_event_marks_only_speech(i_gemini):
     for data, at in [(loud, 1.0), (quiet, 2.0)]:
         event = {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"data": data}}]}}}
         i_gemini.handle_event(event, at, timing, collected)
+    assert timing["first_speech_audio"] == 1.0
     assert timing["last_speech_audio"] == 1.0  # silence does not count as speech
     assert timing["last_output_audio"] == 2.0
 
@@ -267,9 +268,11 @@ def test_write_output_wav(i_gemini, tmp_path):
 
 def test_build_latency(i_gemini):
     timing = {"input_start": 1.0, "input_end": 5.0, "first_output_audio": 1.6,
-              "last_output_audio": 9.4, "last_speech_audio": 5.5, "session_end": 9.5}
+              "first_speech_audio": 1.9, "last_output_audio": 9.4,
+              "last_speech_audio": 5.5, "session_end": 9.5}
     latency = i_gemini.build_latency(timing, 4.0)
-    assert latency["first_audio_latency_ms"] == pytest.approx(600.0)
+    assert latency["first_audio_latency_ms"] == pytest.approx(900.0)  # first speech
+    assert latency["first_any_audio_latency_ms"] == pytest.approx(600.0)
     assert latency["completion_lag_ms"] == pytest.approx(500.0)
     assert latency["input_duration_seconds"] == 4.0
     assert latency["idle_wait_ms"] == pytest.approx(4000.0)
@@ -278,7 +281,8 @@ def test_build_latency(i_gemini):
 class FakeGeminiServer:
     """Answers like the Gemini Live API: setupComplete, transcripts, audio."""
 
-    def __init__(self, error=None):
+    def __init__(self, error=None, loud=True):
+        self.loud = loud  # True: speech-like audio, False: only silence
         self.sent = []
         self.error = error
         self.q = queue.Queue()
@@ -302,7 +306,8 @@ class FakeGeminiServer:
             self.q.put(json.dumps({"serverContent": {"outputTranscription": {"text": "Good afternoon"}}}))
         # "translated" audio: 24 kHz silence, same length as the 16 kHz input chunk
         samples = len(base64.b64decode(audio["data"])) // 2
-        out = b"\x00\x00" * (samples * 3 // 2)
+        sample = (2000).to_bytes(2, "little", signed=True) if self.loud else b"\x00\x00"
+        out = sample * (samples * 3 // 2)
         self.q.put(json.dumps({"serverContent": {"modelTurn": {"parts": [
             {"inlineData": {"data": base64.b64encode(out).decode()}}]}}}).encode())
 
@@ -361,6 +366,13 @@ def test_translate_server_error(fast, tmp_path):
     assert server.closed
 
 
+def test_translate_only_silence_is_an_error(fast, tmp_path):
+    server = FakeGeminiServer(loud=False)
+    fast.websocket.create_connection = lambda url, **kw: server
+    with pytest.raises(RuntimeError, match="only silence"):
+        fast.translate(write_wav(tmp_path / "in.wav", seconds=0.2), tmp_path / "out.wav", "en")
+
+
 def test_translate_without_audio(fast, tmp_path):
     server = FakeGeminiServer()
     server.send = lambda message: (
@@ -404,3 +416,7 @@ def test_translate_stops_when_only_silence_comes(fast, tmp_path, monkeypatch):
 
     assert time.perf_counter() - start < 3.0  # not the 10 s maximum
     assert latency["completion_lag_ms"] < 1000
+    # the WAV ends with the last speech (3 loud chunks of 0.1 s), silence is cut
+    with wave.open(str(tmp_path / "out.wav")) as w:
+        assert w.getnframes() == 3 * 2400
+    assert latency["received_output_seconds"] > 0.3  # silence was received (billed)
