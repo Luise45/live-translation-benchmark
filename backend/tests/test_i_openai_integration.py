@@ -1,5 +1,5 @@
 # Integration tests for OpenAI API integraton
-# python3.14 -m pytest -v .\test_i_openai.py
+# python3.14 -m pytest -v .\test_i_openai_integration.py
 
 
 import base64
@@ -8,7 +8,7 @@ import queue
 import wave
 import pytest
 import websocket
-from app import runner
+from app.benchmark import runner
 from app.integrations import i_openai
 
 RATE = 24000

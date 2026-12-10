@@ -1,4 +1,4 @@
-#  pytest -v test_i_openai.py
+#live-translation-benchmark\backend\tests>  python3.14 -m pytest -v .\test_i_openai_unit.py
 
 import base64
 import json
@@ -6,7 +6,7 @@ import queue
 import wave
 import pytest
 import websocket
-import i_openai
+from app.integrations import i_openai
 
 RATE = 24000
 AUDIO_OUT = bytes(range(200)) * 2
