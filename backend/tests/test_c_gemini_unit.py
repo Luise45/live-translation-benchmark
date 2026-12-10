@@ -22,6 +22,8 @@ from app.candidates import c_gemini
 @pytest.mark.parametrize("code, expected", [
     ("de", "de"), ("de-DE", "de"), ("en_US", "en"), ("deu", "de"),
     ("German", "de"), ("Englisch", "en"), ("tr", "tr"),
+    ("rus", "ru"), ("Russian", "ru"), ("ben", "bn"), ("Bengali", "bn"),
+    ("est", "et"), ("Estonian", "et"), ("et-EE", "et"),
 ])
 def test_language_codes(code, expected):
     assert c_gemini.to_gemini_language(code) == expected

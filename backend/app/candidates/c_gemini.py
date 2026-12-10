@@ -63,6 +63,9 @@ _LANGUAGE_ALIASES = {
     "fra": "fr", "fre": "fr", "french": "fr", "französisch": "fr",
     "tur": "tr", "turkish": "tr", "türkisch": "tr",
     "ara": "ar", "arabic": "ar", "arabisch": "ar",
+    "rus": "ru", "russian": "ru", "russisch": "ru",
+    "ben": "bn", "bengali": "bn", "bangla": "bn", "bengalisch": "bn",
+    "est": "et", "estonian": "et", "estnisch": "et",
 }
 
 
