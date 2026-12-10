@@ -82,6 +82,13 @@ def test_pass_through_translation_returns_text_unchanged():
     assert translator.translate(" Hello ", source_language="de", target_language="en") == " Hello "
 
 
+@pytest.mark.parametrize("name", ["SONIOX_TTS_SPEED", "CASCADE_SEGMENT_PAUSE_MS"])
+def test_invalid_env_number_names_the_variable(fake_providers, monkeypatch, name):
+    monkeypatch.setenv(name, "fast")
+    with pytest.raises(ValueError, match=name):
+        c_cascade_soniox.SonioxCascadeCandidate()
+
+
 @pytest.mark.parametrize("speed", [0.5, 1.5])
 def test_invalid_speed_is_rejected(fake_providers, speed):
     with pytest.raises(ValueError, match="speed"):

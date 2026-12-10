@@ -8,7 +8,6 @@ cost recording follow the Deepgram cascade.
 from contextlib import ExitStack
 from io import BytesIO
 import math
-import os
 from pathlib import Path
 import time
 import wave
@@ -16,7 +15,7 @@ import wave
 from app.benchmark.cascade_metrics import segment_metrics_ms
 from app.benchmark.cascade_pipeline import run_cascade
 from app.benchmark.costs import calculate_costs, load_price_config, total_usd
-from app.candidates.c_cascade_deepgram import _load_env, _ms, is_audible, join_wav_segments
+from app.candidates.c_cascade_deepgram import _load_env, _ms, env_float, is_audible, join_wav_segments
 from app.core.interfaces import Candidate
 from app.core.models import CandidateResult, STTSegment, SynthesizedSegment, TranslatedSegment
 from app.integrations.i_deepgram import normalize_language
@@ -50,11 +49,11 @@ class SonioxCascadeCandidate(Candidate):
         self.tts_timeout_seconds = tts_timeout_seconds
         # Optional .env settings: SONIOX_TTS_SPEED (0.7-1.3) and CASCADE_SEGMENT_PAUSE_MS.
         self.tts_speed = (tts_speed if tts_speed is not None
-                          else float(os.getenv("SONIOX_TTS_SPEED") or 1.0))
+                          else env_float("SONIOX_TTS_SPEED", 1.0))
         if not math.isfinite(self.tts_speed) or not 0.7 <= self.tts_speed <= 1.3:
             raise ValueError("TTS speed must be between 0.7 and 1.3.")
         self.segment_pause_ms = (segment_pause_ms if segment_pause_ms is not None
-                                 else float(os.getenv("CASCADE_SEGMENT_PAUSE_MS") or 0.0))
+                                 else env_float("CASCADE_SEGMENT_PAUSE_MS", 0.0))
         if not math.isfinite(self.segment_pause_ms) or not 0 <= self.segment_pause_ms <= 2000:
             raise ValueError("Segment pause must be between 0 and 2000 ms.")
         self.max_endpoint_delay_ms = max_endpoint_delay_ms
