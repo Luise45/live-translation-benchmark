@@ -18,7 +18,7 @@ CANDIDATES: dict[str, tuple[str, str]] = {
     "openai_s2s": ("app.candidates.c_openai", "OpenAICandidate"),
     "cascade_deepgram_deepl_elevenlabs": ("app.candidates.c_cascade_deepgram", "CascadeCandidate"),
     "azure_live_interpreter": ("app.candidates.c_azure_live_interpreter", "AzureLiveInterpreterCandidate"),
-    #"soniox": ("app.candidates.c_soniox", "<KLASSENNAME>"),
+    "cascade_soniox": ("app.candidates.c_cascade_soniox", "SonioxCascadeCandidate"),
 }
 
 def available_candidates() -> list[str]:
