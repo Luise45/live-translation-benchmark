@@ -31,6 +31,8 @@ translated.wav
 test.py 
 
 testdata/
+/backend/app/integrations/smoke_test_google.py
+
 
 # --- XY-44: Noise Test Data ---
 # We do not commit large audio files directly to keep the repo size small.

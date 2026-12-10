@@ -3,6 +3,7 @@
 import os
 from google.api_core.client_options import ClientOptions
 from google.cloud import translate_v3 as translate
+from app.integrations.i_google_common import close_client, default_project, short_code
 import google.auth
 
 def _short(code: str) -> str:
@@ -17,18 +18,21 @@ def _default_project() -> str:
         )
     return project
 
-class GoogleTranslate:
+class GoogleTranslationProvider:
+    name = "google_translate"
     def __init__(
         self,
+        *,
         project: str | None = None,
         location: str | None = None,
         endpoint: str | None = None,
         glossary_id: str | None = None,
-        timeout: float = 30.0,
-    ):
+        timeout_seconds: float = 30.0,
+    ) -> None:
+    
         # Initialize the GoogleTranslate class with project, location, endpoint, glossary_id, and timeout.
         self.project = project or _default_project()
-        self.location = location or os.getenv("GOOGLE_TRANSLATE_LOCATION", "global")
+        self.location = location or os.getenv("GOOGLE_TRANSLATE_LOCATION", "europe-west1")
         default_endpoint = (
             "translate.googleapis.com"
             if self.location == "global"
@@ -36,7 +40,7 @@ class GoogleTranslate:
         )
         # If no endpoint is provided, use the default endpoint based on the location.
         endpoint = endpoint or os.getenv("GOOGLE_TRANSLATE_ENDPOINT", default_endpoint)
-        self.timeout = timeout
+        self.timeout = timeout_seconds
         self.client = translate.TranslationServiceClient(
             client_options=ClientOptions(api_endpoint=endpoint)
         )
@@ -44,6 +48,12 @@ class GoogleTranslate:
         self.glossary = (
             f"{self.parent}/glossaries/{glossary_id}" if glossary_id else None
         )
+    def close(self) -> None:
+        close_client(self.client)
+
+    def warm_up(self) -> None:
+        # connection and authentication before first request
+        self.translate("Hello", source_language="en", target_language="de")
 
     # Translate text from source language to target language
     def translate(self, text: str, source: str, target: str) -> str:
@@ -54,8 +64,8 @@ class GoogleTranslate:
             "parent": self.parent,
             "contents": [text],
             "mime_type": "text/plain",
-            "source_language_code": _short(source),
-            "target_language_code": _short(target),
+            "source_language_code": short_code(source_language),
+            "target_language_code": short_code(target_language),
         }
         # If a glossary is provided, add it to the request. !Currently we dont use the glossaries yet.
         if self.glossary:
