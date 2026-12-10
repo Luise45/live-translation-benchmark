@@ -223,6 +223,12 @@ def handle_event(event: dict, received_at: float, timing: dict, collected: dict)
         collected["translated_transcript"].append(translated_text)
 
 
+def hit_max_wait(timing: dict, now: float) -> bool:
+    """True when we waited MAX_WAIT_AFTER_INPUT_S after the input ended."""
+    input_end = timing.get("input_end")
+    return input_end is not None and now - input_end > MAX_WAIT_AFTER_INPUT_S
+
+
 def is_finished(timing: dict, now: float) -> bool:
     """True when the input is sent and no new speech came for IDLE_TIMEOUT_S.
 
@@ -231,7 +237,7 @@ def is_finished(timing: dict, now: float) -> bool:
     input_end = timing.get("input_end")
     if input_end is None:
         return False
-    if now - input_end > MAX_WAIT_AFTER_INPUT_S:
+    if hit_max_wait(timing, now):
         return True
     last_activity = max(timing.get("last_speech_audio") or input_end, input_end)
     return now - last_activity > IDLE_TIMEOUT_S
@@ -267,6 +273,8 @@ def build_latency(timing: dict, input_duration_s: float) -> dict:
         "idle_wait_ms": elapsed_ms(
             timing.get("session_end"),
             _last_speech(timing) or timing.get("input_end")),
+        # True: stopped at MAX_WAIT_AFTER_INPUT_S, translation may be cut off
+        "timed_out": bool(timing.get("timed_out")),
     }
 
 
@@ -316,6 +324,7 @@ def translate(audio_path: Path, output_path: Path, target_language: str = "en"):
                 handle_event(event, time.perf_counter(), timing, collected)
     finally:
         timing["session_end"] = time.perf_counter()
+        timing["timed_out"] = hit_max_wait(timing, timing["session_end"])
         stop.set()
         ws.close()
         if sender is not None:

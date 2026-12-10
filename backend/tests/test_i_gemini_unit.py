@@ -257,6 +257,8 @@ def test_is_finished(i_gemini):
 def test_is_finished_max_wait(i_gemini):
     timing = {"input_end": 0.0, "last_output_audio": 999.0}
     assert i_gemini.is_finished(timing, i_gemini.MAX_WAIT_AFTER_INPUT_S + 1) is True
+    assert i_gemini.hit_max_wait(timing, i_gemini.MAX_WAIT_AFTER_INPUT_S + 1) is True
+    assert i_gemini.hit_max_wait(timing, 1.0) is False
 
 
 def test_write_output_wav(i_gemini, tmp_path):
@@ -276,6 +278,12 @@ def test_build_latency(i_gemini):
     assert latency["completion_lag_ms"] == pytest.approx(500.0)
     assert latency["input_duration_seconds"] == 4.0
     assert latency["idle_wait_ms"] == pytest.approx(4000.0)
+    assert latency["timed_out"] is False
+
+
+def test_build_latency_marks_timeout(i_gemini):
+    timing = {"input_end": 0.0, "timed_out": True}
+    assert i_gemini.build_latency(timing, 1.0)["timed_out"] is True
 
 
 class FakeGeminiServer:
