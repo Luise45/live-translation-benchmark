@@ -8,7 +8,7 @@ from queue import Queue
 from threading import Event, Thread
 
 from app.core.interfaces import (
-    StreamingSTTProvider,
+    STTProvider,
     TranslationProvider,
     TTSProvider,
 )
@@ -21,10 +21,10 @@ from app.core.models import (
 
 logger = logging.getLogger(__name__)
 
-def run_streaming_cascade(
+def run_cascade(
     audio_path: Path,
     *,
-    stt_provider: StreamingSTTProvider,
+    stt_provider: STTProvider,
     translation_provider: TranslationProvider,
     source_language: str,
     target_language: str,

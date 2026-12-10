@@ -16,8 +16,8 @@ from app.core.models import BenchmarkCase, BenchmarkConfig, RunRecord
 CANDIDATES: dict[str, tuple[str, str]] = {
     "mock_s2s": ("app.candidates.c_mock", "MockCandidate"), # Offline candidate without API tokens.
     "openai_s2s": ("app.candidates.c_openai", "OpenAICandidate"),
-    "cascade_deepgram_deepl_elevenlabs": ("app.candidates.c_cascade", "CascadeCandidate"),
-    "gemini_s2s": ("app.candidates.c_gemini", "GeminiCandidate"),
+    "cascade_deepgram_deepl_elevenlabs": ("app.candidates.c_cascade_deepgram", "CascadeCandidate"),
+    "gemini_s2s": ("app.candidates.c_gemini", "GeminiCandidate"), 
     #"soniox": ("app.candidates.c_soniox", "<KLASSENNAME>"),
 }
 
@@ -37,6 +37,12 @@ def run_benchmark(config: BenchmarkConfig) -> list[RunRecord]:
 
     # Load candidates before starting cases so configuration errors fail early.
     candidates = {name: load_candidate(name) for name in config.candidates}
+
+    # Store speaker, direction and dialogue per case; reference translations are not sent to providers.
+    (run_dir / "cases.json").write_text(
+        json.dumps([asdict(case) for case in config.cases], ensure_ascii=False, indent=2, default=str),
+        encoding="utf-8",
+    )
 
     records: list[RunRecord] = []
     for name, candidate in candidates.items():
