@@ -275,6 +275,30 @@ uv run --locked python -m app.benchmark.runner --candidates azure_live_interpret
   --metadata ../testdata/d1_metadata.json
 ```
 
+### Soniox cascade candidate
+
+`cascade_soniox` (`app/candidates/c_cascade_soniox.py`) takes every stage from one provider:
+Soniox real-time speech recognition with built-in one-way translation (`stt-rt-v6`) and
+Soniox real-time text-to-speech (`tts-rt-v2`). Soniox detects endpoints and returns the
+translation of each segment; the segment is synthesized right away as its own TTS stream.
+Recognition and translation come from the same call, so they share one stage (`stt_mt`);
+the translation stage of the shared pipeline only forwards the text and `translation_ms`
+is close to zero. Input is paced in real time like the Deepgram cascade, and TTFA is
+measured the same way.
+
+Set `SONIOX_API_KEY` in `.env`. Optional: `SONIOX_TTS_VOICE_<LANG>` (for example
+`SONIOX_TTS_VOICE_DE`) or `SONIOX_TTS_VOICE` selects a built-in voice (default `Adrian`),
+`SONIOX_TTS_SPEED` (0.7 to 1.3) the speech speed, and `CASCADE_SEGMENT_PAUSE_MS` the pause
+between joined segments. `max_endpoint_delay_ms` (500 to 3000, default 500) limits how long
+Soniox waits after speech ends before closing a segment. Costs are recorded per stage
+(`stt_mt`, `tts`) with the prices in `app/benchmark/configs/prices/cascade_soniox.yaml`.
+
+```sh
+cd backend
+uv run --locked python -m app.benchmark.runner --candidates cascade_soniox \
+  --metadata ../testdata/d1_metadata.json
+```
+
 ### Language support
 
 | Benchmark language | Code | DeepL text translation | ElevenLabs Flash v2.5 output |
