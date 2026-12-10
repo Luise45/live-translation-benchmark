@@ -322,6 +322,8 @@ def translate(audio_path: Path, output_path: Path, target_language: str = "en"):
         raise RuntimeError("Audio sending failed") from sender_errors[0]
     if not collected["audio"]:
         raise RuntimeError("Session finished without translated audio")
+    if timing["first_speech_audio"] is None:
+        raise RuntimeError("Gemini returned only silence (no translated speech)")
 
     write_output_wav(output_path, collected["audio"])
     return (
