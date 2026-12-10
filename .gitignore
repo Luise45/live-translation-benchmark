@@ -32,6 +32,7 @@ test.py
 
 testdata/
 /backend/app/integrations/smoke_test_google.py
+/backend/app/integrations/i_google_common.py
 
 
 # --- XY-44: Noise Test Data ---
