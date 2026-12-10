@@ -14,6 +14,9 @@ import pytest
 
 from app.candidates.c_gemini import GeminiCandidate, _load_env
 
+# excluded by: pytest -m "not integration"
+pytestmark = pytest.mark.integration
+
 _load_env()  # read GEMINI_API_KEY from .env before the skip check
 
 AUDIO_DIR = Path(__file__).resolve().parents[1] / "app" / "integrations" / "audio"
