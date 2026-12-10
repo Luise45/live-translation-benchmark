@@ -16,8 +16,8 @@ from app.core.models import BenchmarkCase, BenchmarkConfig, RunRecord
 CANDIDATES: dict[str, tuple[str, str]] = {
     "mock_s2s": ("app.candidates.c_mock", "MockCandidate"), # Offline candidate without API tokens.
     "openai_s2s": ("app.candidates.c_openai", "OpenAICandidate"),
-    "cascade_deepgram_deepl_elevenlabs": ("app.candidates.c_cascade_deepgram", "CascadeCandidate"),
-    "gemini_s2s": ("app.candidates.c_gemini", "GeminiCandidate"), 
+    "cascade_deepgram_deepl_elevenlabs": ("app.candidates.c_deepgram_deepl_elevenlabs", "DeepgramDeepLElevenLabsCascadeCandidate"),
+    "gemini_s2s": ("app.candidates.c_gemini", "GeminiCandidate"),
     #"soniox": ("app.candidates.c_soniox", "<KLASSENNAME>"),
 }
 
