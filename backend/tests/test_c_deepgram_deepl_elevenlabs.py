@@ -6,7 +6,7 @@ import wave
 
 import pytest
 
-from app.candidates import c_cascade_deepgram
+from app.candidates import c_deepgram_deepl_elevenlabs
 from app.core.models import STTSegment
 
 
@@ -73,19 +73,19 @@ class FakeTTS:
 @pytest.fixture
 def fake_providers(monkeypatch):
     FakeTranslator.calls = []
-    monkeypatch.setattr(c_cascade_deepgram, "_load_env", lambda: None)
+    monkeypatch.setattr(c_deepgram_deepl_elevenlabs, "_load_env", lambda: None)
     monkeypatch.delenv("ELEVENLABS_SPEED", raising=False)
     monkeypatch.delenv("CASCADE_SEGMENT_PAUSE_MS", raising=False)
-    monkeypatch.setattr(c_cascade_deepgram, "DeepgramSTTProvider", FakeSTT)
-    monkeypatch.setattr(c_cascade_deepgram, "DeepLTranslationProvider", FakeTranslator)
-    monkeypatch.setattr(c_cascade_deepgram, "ElevenLabsTTSProvider", FakeTTS)
+    monkeypatch.setattr(c_deepgram_deepl_elevenlabs, "DeepgramSTTProvider", FakeSTT)
+    monkeypatch.setattr(c_deepgram_deepl_elevenlabs, "DeepLTranslationProvider", FakeTranslator)
+    monkeypatch.setattr(c_deepgram_deepl_elevenlabs, "ElevenLabsTTSProvider", FakeTTS)
 
 
 def test_candidate_joins_segments_and_reports_chunk_based_ttfa(tmp_path, fake_providers):
     audio_path = tmp_path / "input.wav"
     audio_path.write_bytes(make_wav(10, rate=16000))
 
-    result = c_cascade_deepgram.CascadeCandidate().translate(audio_path, "de", "en")
+    result = c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate().translate(audio_path, "de", "en")
 
     assert result.architecture == "cascade"
     assert result.source_transcript == "Hallo Welt"
@@ -114,13 +114,13 @@ def test_candidate_joins_segments_and_reports_chunk_based_ttfa(tmp_path, fake_pr
 def test_audibility_uses_openai_silence_threshold():
     from app.integrations.i_openai import SILENCE_PEAK
 
-    assert not c_cascade_deepgram.is_audible(b"")
-    assert not c_cascade_deepgram.is_audible((SILENCE_PEAK - 1).to_bytes(2, "little", signed=True) * 4)
-    assert c_cascade_deepgram.is_audible((-SILENCE_PEAK).to_bytes(2, "little", signed=True) * 4)
+    assert not c_deepgram_deepl_elevenlabs.is_audible(b"")
+    assert not c_deepgram_deepl_elevenlabs.is_audible((SILENCE_PEAK - 1).to_bytes(2, "little", signed=True) * 4)
+    assert c_deepgram_deepl_elevenlabs.is_audible((-SILENCE_PEAK).to_bytes(2, "little", signed=True) * 4)
 
 
 def test_join_inserts_silent_pause_between_segments():
-    joined = c_cascade_deepgram.join_wav_segments([make_wav(10), make_wav(10)], pause_ms=1)
+    joined = c_deepgram_deepl_elevenlabs.join_wav_segments([make_wav(10), make_wav(10)], pause_ms=1)
     with wave.open(BytesIO(joined), "rb") as audio:
         assert audio.getnframes() == 10 + 24 + 10
         frames = audio.readframes(audio.getnframes())
@@ -132,7 +132,7 @@ def test_speed_and_pause_come_from_env_and_reach_provider(tmp_path, fake_provide
     monkeypatch.setenv("CASCADE_SEGMENT_PAUSE_MS", "300")
     audio_path = tmp_path / "input.wav"
     audio_path.write_bytes(make_wav(10, rate=16000))
-    result = c_cascade_deepgram.CascadeCandidate().translate(audio_path, "de", "en")
+    result = c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate().translate(audio_path, "de", "en")
     assert FakeTTS.init_kwargs["speed"] == 0.9
     assert result.metadata["tts_speed"] == 0.9
     assert result.metadata["segment_pause_ms"] == 300
@@ -144,23 +144,23 @@ def test_speed_and_pause_come_from_env_and_reach_provider(tmp_path, fake_provide
 def test_invalid_env_number_names_the_variable(fake_providers, monkeypatch, name):
     monkeypatch.setenv(name, "fast")
     with pytest.raises(ValueError, match=name):
-        c_cascade_deepgram.CascadeCandidate()
+        c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate()
 
 
 @pytest.mark.parametrize("speed", [0.5, 1.5])
 def test_invalid_speed_is_rejected(fake_providers, speed):
     with pytest.raises(ValueError, match="speed"):
-        c_cascade_deepgram.CascadeCandidate(tts_speed=speed)
+        c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate(tts_speed=speed)
 
 
 def test_join_rejects_segments_with_other_sample_rate():
     with pytest.raises(ValueError):
-        c_cascade_deepgram.join_wav_segments([make_wav(10), make_wav(10, rate=16000)])
+        c_deepgram_deepl_elevenlabs.join_wav_segments([make_wav(10), make_wav(10, rate=16000)])
 
 
 def test_missing_input_file_fails_before_providers(tmp_path, fake_providers):
     with pytest.raises(FileNotFoundError):
-        c_cascade_deepgram.CascadeCandidate().translate(tmp_path / "missing.wav", "de", "en")
+        c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate().translate(tmp_path / "missing.wav", "de", "en")
 
 
 def test_candidate_loads_env_without_overriding_shell(tmp_path, monkeypatch):
@@ -169,11 +169,11 @@ def test_candidate_loads_env_without_overriding_shell(tmp_path, monkeypatch):
     (tmp_path / ".env").write_text("DEEPL_API_KEY=from-file\nELEVEN_API_KEY=from-file\n")
     module_dir = tmp_path / "backend" / "app" / "candidates"
     module_dir.mkdir(parents=True)
-    monkeypatch.setattr(c_cascade_deepgram, "__file__", str(module_dir / "c_cascade_deepgram.py"))
+    monkeypatch.setattr(c_deepgram_deepl_elevenlabs, "__file__", str(module_dir / "c_deepgram_deepl_elevenlabs.py"))
     monkeypatch.delenv("DEEPL_API_KEY", raising=False)
     monkeypatch.setenv("ELEVEN_API_KEY", "from-shell")
 
-    c_cascade_deepgram.CascadeCandidate()
+    c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate()
 
     assert os.environ["DEEPL_API_KEY"] == "from-file"
     assert os.environ["ELEVEN_API_KEY"] == "from-shell"
@@ -187,16 +187,16 @@ def test_cascade_is_registered_without_importing_provider(monkeypatch):
 
     def load(name):
         calls.append(name)
-        return SimpleNamespace(CascadeCandidate=lambda: candidate)
+        return SimpleNamespace(DeepgramDeepLElevenLabsCascadeCandidate=lambda: candidate)
 
     monkeypatch.setattr(runner.importlib, "import_module", load)
     assert "cascade_deepgram_deepl_elevenlabs" in runner.available_candidates()
     assert runner.load_candidate("cascade_deepgram_deepl_elevenlabs") is candidate
-    assert calls == ["app.candidates.c_cascade_deepgram"]
+    assert calls == ["app.candidates.c_deepgram_deepl_elevenlabs"]
 
 
 def test_usage_and_costs_are_recorded_per_stage(tmp_path, fake_providers, monkeypatch):
-    monkeypatch.setattr(c_cascade_deepgram, "load_price_config", lambda name: {
+    monkeypatch.setattr(c_deepgram_deepl_elevenlabs, "load_price_config", lambda name: {
         "retrieved": "2026-12-09",
         "stages": {
             "stt": {"billing": "audio_minutes", "unit_price": 0.006, "currency": "USD"},
@@ -207,7 +207,7 @@ def test_usage_and_costs_are_recorded_per_stage(tmp_path, fake_providers, monkey
     audio_path = tmp_path / "input.wav"
     audio_path.write_bytes(make_wav(10, rate=16000))
 
-    result = c_cascade_deepgram.CascadeCandidate().translate(audio_path, "de", "en")
+    result = c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate().translate(audio_path, "de", "en")
 
     usage = result.metadata["usage"]
     assert usage["stt"] == {"audio_seconds": 2.0}
@@ -222,11 +222,11 @@ def test_usage_and_costs_are_recorded_per_stage(tmp_path, fake_providers, monkey
 
 
 def test_cost_is_unknown_without_price_config(tmp_path, fake_providers, monkeypatch):
-    monkeypatch.setattr(c_cascade_deepgram, "load_price_config", lambda name: None)
+    monkeypatch.setattr(c_deepgram_deepl_elevenlabs, "load_price_config", lambda name: None)
     audio_path = tmp_path / "input.wav"
     audio_path.write_bytes(make_wav(10, rate=16000))
 
-    result = c_cascade_deepgram.CascadeCandidate().translate(audio_path, "de", "en")
+    result = c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate().translate(audio_path, "de", "en")
 
     assert result.cost_usd is None
     assert result.metadata["costs"] is None

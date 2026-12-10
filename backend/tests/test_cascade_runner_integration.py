@@ -7,9 +7,9 @@ import pytest
 
 from app.benchmark.runner import run_benchmark
 from app.benchmark.summarize_run import summarize
-from app.candidates import c_cascade_deepgram
+from app.candidates import c_deepgram_deepl_elevenlabs
 from app.core.models import BenchmarkCase, BenchmarkConfig
-from tests.test_c_cascade_deepgram import FakeSTT, FakeTTS, make_wav
+from tests.test_c_deepgram_deepl_elevenlabs import FakeSTT, FakeTTS, make_wav
 
 
 class Translator:
@@ -27,12 +27,12 @@ class Translator:
 
 @pytest.fixture
 def cascade_with_fakes(monkeypatch):
-    monkeypatch.setattr(c_cascade_deepgram, "_load_env", lambda: None)
+    monkeypatch.setattr(c_deepgram_deepl_elevenlabs, "_load_env", lambda: None)
     monkeypatch.delenv("ELEVENLABS_SPEED", raising=False)
     monkeypatch.delenv("CASCADE_SEGMENT_PAUSE_MS", raising=False)
-    monkeypatch.setattr(c_cascade_deepgram, "DeepgramSTTProvider", FakeSTT)
-    monkeypatch.setattr(c_cascade_deepgram, "DeepLTranslationProvider", Translator)
-    monkeypatch.setattr(c_cascade_deepgram, "ElevenLabsTTSProvider", FakeTTS)
+    monkeypatch.setattr(c_deepgram_deepl_elevenlabs, "DeepgramSTTProvider", FakeSTT)
+    monkeypatch.setattr(c_deepgram_deepl_elevenlabs, "DeepLTranslationProvider", Translator)
+    monkeypatch.setattr(c_deepgram_deepl_elevenlabs, "ElevenLabsTTSProvider", FakeTTS)
 
 
 def test_runner_executes_cascade_in_both_directions_with_repetitions_and_errors(tmp_path, cascade_with_fakes):
@@ -79,7 +79,7 @@ def test_processing_failure_names_stage_in_runner_error(tmp_path, cascade_with_f
         def translate(self, text, *, source_language, target_language):
             raise ValueError("provider detail")
 
-    monkeypatch.setattr(c_cascade_deepgram, "DeepLTranslationProvider", FailingTranslator)
+    monkeypatch.setattr(c_deepgram_deepl_elevenlabs, "DeepLTranslationProvider", FailingTranslator)
     audio = tmp_path / "input.wav"
     audio.write_bytes(make_wav(10, rate=16000))
 
