@@ -102,3 +102,27 @@ def test_single_case_end_to_end(run_chain):
     assert lines[0]["error"] is None
     assert lines[0]["result"]["translated_transcript"] == "Hello"
     assert "translated_audio" not in lines[0]["result"]
+
+# Multiple cases and repetitions are all saved, in the order they were run
+def test_multiple_cases_and_repetitions_are_all_saved(run_chain):
+    records, run_dir, lines = run_chain(n_cases=2, repetitions=2)
+
+# 2 cases x 2 repetitions
+    assert [(l["case_id"], l["repetition"]) for l in lines] == [
+        ("case0", 1), ("case0", 2), ("case1", 1), ("case1", 2)]
+    assert len(records) == 4
+    assert len(list((run_dir / "audio").glob("*.wav"))) == 4
+
+# A provider error is recorded, but the run continues with the next case
+def test_provider_error_is_recorded_and_run_continues(run_chain):
+# First call server rate-limits. Second call succeeds.
+    fakes = [FakeWS(error="Rate limit reached"), FakeWS()]
+    records, run_dir, lines = run_chain(n_cases=2, fakes=fakes)
+
+# The failed case is saved
+    assert "OpenAI: Rate limit reached" in records[0].error
+    assert records[0].result is None and records[0].audio_file is None
+    assert records[1].error is None
+    assert len(lines) == 2
+    assert lines[0]["error"] and lines[1]["error"] is None
+    assert len(list((run_dir / "audio").glob("*.wav"))) == 1 
