@@ -4,7 +4,6 @@ from collections.abc import Callable
 from io import BytesIO
 import math
 import os
-from pathlib import Path
 import re
 from urllib.parse import quote
 import wave
@@ -18,6 +17,14 @@ SAMPLE_RATE = 24000
 SUPPORTED_LANGUAGES = frozenset(
     "en ja zh de hi fr ko pt it es id nl tr fil pl sv bg ro ar cs el fi hr ms sk da ta uk ru hu no vi".split()
 )
+
+
+def validate_speed(speed: float) -> float:
+    """Accept the Flash v2.5 speech speed range 0.7 to 1.2 (1.0 is the provider default)."""
+    if isinstance(speed, bool) or not isinstance(speed, (int, float)) or not math.isfinite(speed) \
+            or not 0.7 <= speed <= 1.2:
+        raise ValueError("TTS speed must be a number between 0.7 and 1.2.")
+    return float(speed)
 
 
 def pcm_to_wav(pcm: bytes) -> bytes:
@@ -37,18 +44,20 @@ class ElevenLabsTTSProvider:
     """ElevenLabs TTS session for sequential calls from one TTS worker.
 
     target_language is validated against the model's supported languages.
-    None is only used by the legacy MP3 helper, which relies on language detection.
+    None leaves the language to ElevenLabs' automatic detection.
     timeout_seconds limits connection and read inactivity, not total run time.
     """
 
     name = "elevenlabs"
 
     def __init__(self, *, target_language: str | None = None,
-                 audio_format: str = "wav", timeout_seconds: float = 10.0) -> None:
+                 audio_format: str = "wav", timeout_seconds: float = 10.0,
+                 speed: float = 1.0) -> None:
         if audio_format not in {"wav", "mp3"}:
             raise ValueError("Audio format must be wav or mp3.")
         if not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
             raise ValueError("TTS timeout must be a positive finite number.")
+        self._speed = validate_speed(speed)
         language = None
         if target_language is not None:
             language = target_language.strip().replace("_", "-").split("-")[0].lower()
@@ -57,7 +66,10 @@ class ElevenLabsTTSProvider:
         if language is not None and language not in SUPPORTED_LANGUAGES:
             raise ValueError(f"Language {language!r} is not supported by {MODEL_ID}.")
         api_key = (os.getenv("ELEVEN_API_KEY") or "").strip()
-        voice_id = ((os.getenv("ELEVENLABS_VOICE_ID") or "").strip()
+        # A voice for the target language (e.g. ELEVENLABS_VOICE_ID_DE) takes precedence.
+        language_voice = (os.getenv(f"ELEVENLABS_VOICE_ID_{language.upper()}") or "").strip() if language else ""
+        voice_id = (language_voice
+                    or (os.getenv("ELEVENLABS_VOICE_ID") or "").strip()
                     or (os.getenv("VOICE_ID") or "").strip())
         if not api_key:
             raise RuntimeError("Missing environment variable: ELEVEN_API_KEY")
@@ -94,6 +106,8 @@ class ElevenLabsTTSProvider:
         payload = {"text": text, "model_id": MODEL_ID}
         if self._language is not None:
             payload["language_code"] = self._language
+        if self._speed != 1.0:
+            payload["voice_settings"] = {"speed": self._speed}
         output_format = "pcm_24000" if self.audio_format == "wav" else "mp3_44100_128"
         with self._session.post(
             self._url + ("/stream" if on_chunk is not None else ""), params={"output_format": output_format}, json=payload,
@@ -147,18 +161,3 @@ class ElevenLabsTTSProvider:
 
     def __exit__(self, exc_type, exc_value, traceback) -> None:
         self.close()
-
-
-def synthesize_audio(text: str) -> bytes:
-    """Preserve the standalone MP3 API; streaming runs reuse a provider instead."""
-    with ElevenLabsTTSProvider(audio_format="mp3") as provider:
-        return provider.synthesize(text)
-
-
-def synthesize_mp3(text: str, output_path: str) -> str:
-    """Compatibility helper used by the existing file-based cascade runner."""
-    audio = synthesize_audio(text)
-    path = Path(output_path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(audio)
-    return str(path)

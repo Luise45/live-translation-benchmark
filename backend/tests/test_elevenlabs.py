@@ -1,6 +1,7 @@
 """ElevenLabs contract tests without provider requests."""
 
 from io import BytesIO
+import os
 import wave
 
 import pytest
@@ -14,6 +15,8 @@ def sessions(monkeypatch):
     monkeypatch.setenv("ELEVEN_API_KEY", "test-key")
     monkeypatch.setenv("VOICE_ID", "legacy-voice")
     monkeypatch.delenv("ELEVENLABS_VOICE_ID", raising=False)
+    for name in [name for name in os.environ if name.startswith("ELEVENLABS_VOICE_ID_")]:
+        monkeypatch.delenv(name)
     created = []
 
     class Session:
@@ -76,13 +79,27 @@ def test_new_voice_variable_takes_precedence(monkeypatch, sessions):
     assert sessions[0].calls[0][1]["json"]["language_code"] == "ru"
 
 
-def test_legacy_mp3_api_and_file_output(sessions, tmp_path):
-    target = tmp_path / "audio" / "segment.mp3"
-    assert i_elevenlabs.synthesize_mp3("Hello", str(target)) == str(target)
-    assert target.read_bytes() == sessions[0].body
-    assert sessions[0].calls[0][1]["params"] == {"output_format": "mp3_44100_128"}
-    assert "language_code" not in sessions[0].calls[0][1]["json"]
-    assert sessions[0].closed
+def test_target_language_voice_takes_precedence(monkeypatch, sessions):
+    monkeypatch.setenv("ELEVENLABS_VOICE_ID", "default-voice")
+    monkeypatch.setenv("ELEVENLABS_VOICE_ID_DE", "german-voice")
+    monkeypatch.setenv("ELEVENLABS_VOICE_ID_EN", "english-voice")
+    with i_elevenlabs.ElevenLabsTTSProvider(target_language="de") as provider:
+        provider.synthesize("Hallo")
+    with i_elevenlabs.ElevenLabsTTSProvider(target_language="en-US") as provider:
+        provider.synthesize("Hello")
+    with i_elevenlabs.ElevenLabsTTSProvider(target_language="fr") as provider:
+        provider.synthesize("Bonjour")
+    assert [s.calls[0][0].rsplit("/", 1)[-1] for s in sessions] == [
+        "german-voice", "english-voice", "default-voice",
+    ]
+
+
+def test_speed_is_sent_only_when_changed(sessions):
+    with i_elevenlabs.ElevenLabsTTSProvider(target_language="de", speed=0.9) as provider:
+        provider.synthesize("Hallo")
+    assert sessions[0].calls[0][1]["json"]["voice_settings"] == {"speed": 0.9}
+    with pytest.raises(ValueError, match="speed"):
+        i_elevenlabs.ElevenLabsTTSProvider(speed=1.3)
 
 
 def test_empty_text_does_not_send_request(sessions):
