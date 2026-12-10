@@ -56,7 +56,9 @@ def load_level(name: str, config_path: Path = DEFAULT_CONFIG) -> Level:
 
     unknown = set(raw) - ALLOWED_FIELDS
     if unknown:
-        raise ValueError(f"Level {name!r} has unknown fields: {', '.join(sorted(unknown))}")
+        raise ValueError(
+            f"Level {name!r} has unknown fields: {', '.join(sorted(unknown))}"
+        )
 
     cases = raw["cases"]
     if not isinstance(cases, list) or not cases:
@@ -71,12 +73,20 @@ def load_level(name: str, config_path: Path = DEFAULT_CONFIG) -> Level:
     if unknown_checks:
         raise ValueError(f"Level {name!r}: unknown checks: {', '.join(unknown_checks)}")
 
+    speakers = raw.get("speakers", ["client"])
+    if (
+        not isinstance(speakers, list)
+        or not speakers
+        or not all(isinstance(s, str) and s for s in speakers)
+    ):
+        raise ValueError(f"Level {name!r}: speakers must be a non-empty list of names.")
+
     conditions = [_parse_condition(item, name) for item in raw.get("conditions") or []]
 
     return Level(
         name=name,
         cases=[str(case) for case in cases],
-        speakers=list(raw.get("speakers", ["client"])),
+        speakers=list(speakers),
         repetitions=repetitions,
         conditions=conditions,
         checks=list(checks),
@@ -86,7 +96,9 @@ def load_level(name: str, config_path: Path = DEFAULT_CONFIG) -> Level:
 def _parse_condition(item: Any, level_name: str) -> Condition:
     """Turn one YAML condition entry into a Condition; check the factor name."""
     if not isinstance(item, dict) or "factor" not in item or "level" not in item:
-        raise ValueError(f"Level {level_name!r}: each condition needs factor and level.")
+        raise ValueError(
+            f"Level {level_name!r}: each condition needs factor and level."
+        )
     if item["factor"] not in FACTORS:
         raise ValueError(f"Level {level_name!r}: unknown factor {item['factor']!r}")
     return Condition(
