@@ -91,7 +91,7 @@ closes both after worker shutdown, including initialization, warm-up and process
 failures. Client construction is outside segment latency but inside total run time.
 No automatic retries are made for synthesis requests.
 
-DeepL warm-up is opt-in (`CascadeCandidate(warm_up=True)`): a `get_usage()` request
+DeepL warm-up is opt-in (`DeepgramDeepLElevenLabsCascadeCandidate(warm_up=True)`): a `get_usage()` request
 runs before the measurement clock starts, without translating text. The result
 metadata records whether it ran. This attempts to establish a reusable connection but
 cannot guarantee that a later request reuses the same network connection.
@@ -102,7 +102,7 @@ Do not combine cold and warmed results in the same comparison.
 
 | File | Role |
 | --- | --- |
-| `app/candidates/c_cascade_deepgram.py` | Candidate `cascade_deepgram_deepl_elevenlabs` for the runner |
+| `app/candidates/c_deepgram_deepl_elevenlabs.py` | Candidate `cascade_deepgram_deepl_elevenlabs` for the runner |
 | `app/benchmark/cascade_pipeline.py` | `run_cascade`: STT, translation and TTS workers |
 | `app/benchmark/cascade_metrics.py` | Segment timings in milliseconds |
 | `app/integrations/i_deepgram.py` | `DeepgramSTTProvider` (Deepgram Nova-3 over WebSocket) |
@@ -143,7 +143,7 @@ in seconds. Translation and TTS run in separate workers, each preserving segment
 order. Slow synthesis does not block translation.
 
 `smart_format` stays on by default. Disable it with
-`CascadeCandidate(smart_format=False)` for a controlled comparison. Use the same documented text
+`DeepgramDeepLElevenLabsCascadeCandidate(smart_format=False)` for a controlled comparison. Use the same documented text
 normalization policy for reference and hypothesis when evaluating WER/entities;
 do not adapt references to the generated output.
 
@@ -151,7 +151,7 @@ Run the cascade tests without external API calls:
 
 ```sh
 cd backend
-uv run --locked python -m pytest tests/test_cascade_pipeline.py tests/test_deepgram.py tests/test_deepl.py tests/test_cascade_metrics.py tests/test_runner_optional_audio.py tests/test_elevenlabs.py tests/test_c_cascade_deepgram.py -q
+uv run --locked python -m pytest tests/test_cascade_pipeline.py tests/test_deepgram.py tests/test_deepl.py tests/test_cascade_metrics.py tests/test_runner_optional_audio.py tests/test_elevenlabs.py tests/test_c_deepgram_deepl_elevenlabs.py -q
 ```
 
 
@@ -174,9 +174,9 @@ connection/read inactivity; it is not an absolute end-to-end deadline.
 
 ### ElevenLabs HTTP streaming
 
-The cascade detects the optional `StreamingTTSProvider.synthesize_stream()`
-capability and receives audio through `on_audio_chunk` while the HTTPS response
-is still arriving. ElevenLabs uses `/text-to-speech/{voice_id}/stream` with
+Every TTS provider implements `TTSProvider.synthesize_stream()`; the cascade
+receives audio through `on_audio_chunk` while the HTTPS response is still
+arriving. ElevenLabs uses `/text-to-speech/{voice_id}/stream` with
 `stream=True`; chunks are read incrementally, not via `response.content`.
 The ordinary `synthesize()` method remains available.
 The model, target language and existing voice configuration are unchanged.
@@ -217,7 +217,7 @@ uv run --locked python -m app.benchmark.runner --candidates cascade_deepgram_dee
   --audio ../testdata/de_Kunde_001_test.wav --source de --target en
 ```
 
-`app/candidates/c_cascade_deepgram.py` wraps `run_cascade`, joins the segment
+`app/candidates/c_deepgram_deepl_elevenlabs.py` wraps `run_cascade`, joins the segment
 WAVs into one `translated_audio` (mono PCM16, 24 kHz) and joins the segment texts.
 `time_to_first_audio_ms` is input send start to the first received ElevenLabs
 chunk that is not silent, using the OpenAI candidate's threshold
@@ -228,12 +228,28 @@ segment are kept in `metadata.time_to_first_chunk_ms` and
 `metadata.time_to_first_complete_segment_ms`. `total_processing_time_ms` starts
 after client setup and optional warm-up, like OpenAI's timing around
 `i_openai.translate()`; `metadata.total_including_setup_ms` includes setup.
-`cost_usd` is not estimated yet.
+Costs are recorded per pipeline stage (see "Cascade costs per stage").
 Optional `.env` settings: `ELEVENLABS_SPEED` (0.7 to 1.2, default 1.0) sets the speech
 speed; `CASCADE_SEGMENT_PAUSE_MS` (default 0) inserts silence between joined segments.
 Both values are recorded in the result metadata.
 Unsupported TTS target languages (for example `bn`, `et`) fail before any paid
 call and are recorded as errors by the runner.
+
+### Cascade costs per stage
+
+Each cascade result stores the usage per stage in `metadata.usage`:
+`stt.audio_seconds` (audio sent to Deepgram), `mt.characters` (characters sent to
+DeepL, including segments skipped afterwards), and `tts.characters` plus
+`tts.audio_seconds` (text sent to ElevenLabs and audio received).
+
+Unit prices are configured in
+`app/benchmark/configs/prices/cascade_deepgram_deepl_elevenlabs.yaml` with billing
+model, unit price, currency, retrieval date and source per stage. `metadata.costs`
+holds the cost of each stage and the total per currency. Currencies are not
+converted; `cost_usd` is set only when every stage has a price in USD. A stage
+without a configured price has cost `null` and the result is marked incomplete.
+Subscription and base fees are not included. Normalising to cost per conversation
+minute is part of the central cost calculation.
 
 ### Language support
 

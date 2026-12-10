@@ -21,6 +21,20 @@ from app.core.models import (
 
 logger = logging.getLogger(__name__)
 
+
+class CascadeProcessingError(RuntimeError):
+    """Processing failure with the failing stage and segment; the original error is the cause."""
+
+    def __init__(self, stage: str, segment_id: int | None, error_type: str) -> None:
+        super().__init__(
+            f"Streaming cascade processing failed: stage={stage} "
+            f"segment_id={segment_id} error_type={error_type}."
+        )
+        self.stage = stage
+        self.segment_id = segment_id
+        self.error_type = error_type
+
+
 def run_cascade(
     audio_path: Path,
     *,
@@ -60,7 +74,7 @@ def run_cascade(
 
     stt_segments: Queue[tuple[STTSegment, float] | None] = Queue()
     translated_segments: Queue[tuple[TranslatedSegment, float] | None] = Queue()
-    processing_errors: Queue[Exception] = Queue()
+    processing_errors: Queue[tuple[str, int, Exception]] = Queue()
     failed = Event()
 
     results: list[TranslatedSegment] = []
@@ -75,7 +89,7 @@ def run_cascade(
         )
 
     def record_error(stage: str, error: Exception, segment_id: int) -> None:
-        processing_errors.put(error)
+        processing_errors.put((stage, segment_id, error))
         failed.set()
         log_failure(stage, error, segment_id)
 
@@ -169,17 +183,13 @@ def run_cascade(
             try:
                 synthesis_started = time.perf_counter()
 
-                stream_synthesize = getattr(tts_provider, "synthesize_stream", None)
-                if callable(stream_synthesize):
-                    def receive_chunk(chunk: bytes) -> None:
-                        if failed.is_set():
-                            raise RuntimeError("TTS stream cancelled.")
-                        if on_audio_chunk is not None:
-                            on_audio_chunk(segment, chunk)
-                    audio = stream_synthesize(segment.text, on_chunk=receive_chunk)
-                else:
-                    audio = tts_provider.synthesize(segment.text)
+                def receive_chunk(chunk: bytes) -> None:
+                    if failed.is_set():
+                        raise RuntimeError("TTS stream cancelled.")
+                    if on_audio_chunk is not None:
+                        on_audio_chunk(segment, chunk)
 
+                audio = tts_provider.synthesize_stream(segment.text, on_chunk=receive_chunk)
 
                 synthesis_finished = time.perf_counter()
 
@@ -254,8 +264,7 @@ def run_cascade(
             tts_worker.join()
 
     if not processing_errors.empty():
-        raise RuntimeError(
-            "Streaming cascade processing failed."
-        ) from processing_errors.get()
+        stage, segment_id, error = processing_errors.get()
+        raise CascadeProcessingError(stage, segment_id, type(error).__name__) from error
 
     return results
