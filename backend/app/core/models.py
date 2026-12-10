@@ -1,4 +1,3 @@
-
 """Shared data models for the benchmark."""
 
 from dataclasses import dataclass, field
@@ -61,17 +60,16 @@ class BenchmarkConfig:
     repetitions: int = 1
     output_dir: Path = Path("results")
 
-"""part of restructuring XY-261"""
+
 @dataclass
 class Condition:
-    """One audio change applied to a clean turn, e.g. noise at 10 dB SNR."""
+    """One audio change applied to an unmodified turn, e.g. noise at 10 dB SNR."""
 
     factor: str                     # key in data_prep.degradations.FACTORS
     level: str                      # level name, e.g. "moderate" or "02"
     params: dict[str, Any] = field(default_factory=dict)
 
 
-"""part of restructuring XY-261"""
 @dataclass
 class Level:
     """One test level from configs/levels.yaml."""
@@ -80,7 +78,7 @@ class Level:
     cases: list[str]                # metadata files of the dialogues to run
     speakers: list[str] = field(default_factory=lambda: ["client"])
     repetitions: int = 1
-    conditions: list[Condition] = field(default_factory=list)  # clean baseline always runs too
+    conditions: list[Condition] = field(default_factory=list)  # unmodified baseline always runs too
     checks: list[str] = field(default_factory=list)            # keys in performance_checks.score.CHECKS
 
 
@@ -95,8 +93,8 @@ class RunRecord:
     runner_wall_time_ms: float
     result: CandidateResult | None
     error: str | None
-    audio_file: str | None #next two rows: part of restructuring XY-261
-    condition: Condition | None = None   # None = clean input
+    audio_file: str | None
+    condition: Condition | None = None   # None = unmodified input
     seed: int | None = None
 
 

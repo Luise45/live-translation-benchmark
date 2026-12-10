@@ -1,18 +1,11 @@
-# !!!! this is work in progress !!! 
-
-# these cards need to be fit to the actual checks we will implement, w 
-# fitting conditions, etc
-
-# also the names from e.g. file make_variants will need to match this
-
-
-
-
 # Test level definitions ("recipe cards"), read by app/benchmark/levels.py.
 # Fields: cases (required), checks (required), speakers, repetitions, conditions.
 # The unmodified recording always runs in addition to the listed conditions.
 # Candidates are not set here; choose them on the command line (--candidates).
 # Quote level names that look like numbers ("02"), otherwise YAML reads them as 2.
+#
+# Status: paths, checks and conditions are placeholders until the test corpus
+# and the checks are final. Factor and level names must match make_variants.py.
 
 baseline:
   cases:

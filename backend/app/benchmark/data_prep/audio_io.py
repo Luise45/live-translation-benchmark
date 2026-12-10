@@ -18,7 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
-TARGET_SR = 24_000  # sample rate expected by the candidates (mono PCM16)
+TARGET_SR = 24_000  # sample rate of the prepared turn files (mono PCM16)
 
 
 def load_mono(path: Path) -> tuple[np.ndarray, int]:

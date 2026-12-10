@@ -15,7 +15,10 @@ does not contain:
 def latency(records: list[dict], references: dict[str, dict]) -> dict:
     """Return median and p95 of time_to_first_audio_ms and completion_lag_ms.
 
-    Comparison endpoint is the first received audio chunk for all candidates.
+    Comparison endpoint for time_to_first_audio_ms is the first audible audio
+    chunk (peak above SILENCE_PEAK), not the first received one, for all candidates.
+    completion_lag_ms is not a top-level field: for OpenAI it is in
+    metadata.latency; read it per candidate.
     Failed runs are excluded from the values but counted.
     """
     raise NotImplementedError

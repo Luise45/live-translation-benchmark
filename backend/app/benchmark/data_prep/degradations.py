@@ -1,8 +1,4 @@
 """
-
---> this can use the code from benchmark/apply_stress.py and make_variants.py attached to the corresponding jira ticket
-
-
 Audio degradations for robustness and single factor tests.
 
 purpose: change the unmodified turn recording in memory according to one
