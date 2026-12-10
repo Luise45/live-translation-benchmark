@@ -208,6 +208,8 @@ def handle_event(event: dict, received_at: float, timing: dict, collected: dict)
                 timing["first_output_audio"] = received_at
             timing["last_output_audio"] = received_at
             if has_speech(data):
+                if timing.get("first_speech_audio") is None:
+                    timing["first_speech_audio"] = received_at
                 timing["last_speech_audio"] = received_at
 
     source_text = (content.get("inputTranscription") or {}).get("text")
@@ -247,10 +249,13 @@ def _last_speech(timing: dict):
 
 
 def build_latency(timing: dict, input_duration_s: float) -> dict:
-    """first_audio_latency_ms: start of sending -> first translated audio.
+    """first_audio_latency_ms (TTFA): start of sending -> first translated speech.
+    first_any_audio_latency_ms: start of sending -> first audio chunk (also silence).
     completion_lag_ms: end of sending -> last translated speech."""
     return {
         "first_audio_latency_ms": elapsed_ms(
+            timing.get("first_speech_audio"), timing.get("input_start")),
+        "first_any_audio_latency_ms": elapsed_ms(
             timing.get("first_output_audio"), timing.get("input_start")),
         "completion_lag_ms": elapsed_ms(
             _last_speech(timing), timing.get("input_end")),
@@ -275,7 +280,8 @@ def translate(audio_path: Path, output_path: Path, target_language: str = "en"):
     api_key = get_api_key()
 
     timing = {"input_start": None, "input_end": None, "first_output_audio": None,
-              "last_output_audio": None, "last_speech_audio": None}
+              "last_output_audio": None, "first_speech_audio": None,
+              "last_speech_audio": None}
     collected = new_collected()
     stop = threading.Event()
     sender_errors = []
