@@ -26,5 +26,8 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
+markers = [
+    "integration: calls real provider APIs and can use credits",
+]
 # Canonical package: app; this directory is the backend import root.
 pythonpath = ["."]
