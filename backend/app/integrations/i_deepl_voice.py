@@ -1,0 +1,49 @@
+"""
+Integration for the DeepL Voice API (real-time speech-to-speech translation).
+
+purpose:
+Streams a WAV file in real-time chunks to DeepL Voice and receives
+translated speech and transcripts.
+
+Two steps (DeepL's flow):
+1. REST: POST /v3/voice/realtime -> streaming_url + one-time token
+2. WebSocket: connect to streaming_url?token=..., send audio, receive results
+
+Input:  WAV, 16 kHz, mono, PCM16 (the candidate prepares this)
+Output: WAV, 24 kHz, mono, PCM16
+
+called by:
+- candidates/c_deepl_voice.py
+
+sources:
+https://developers.deepl.com/api-reference/voice/request-session
+https://developers.deepl.com/api-reference/voice/websocket-streaming
+https://developers.deepl.com/docs/voice/voice-api-requirements
+"""
+
+import base64
+import json
+import os
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import wave
+from array import array
+from pathlib import Path
+
+import websocket
+
+
+SESSION_URL = "https://api.deepl.com/v3/voice/realtime"
+
+INPUT_SAMPLE_RATE = 16000   # we send PCM s16le, mono, 16 kHz
+OUTPUT_SAMPLE_RATE = 24000  # we ask for PCM s16le, mono, 24 kHz
+SAMPLE_WIDTH = 2            # PCM16 = 2 bytes per sample
+SOURCE_CONTENT_TYPE = f"audio/pcm;encoding=s16le;rate={INPUT_SAMPLE_RATE}"
+TARGET_CONTENT_TYPE = f"audio/pcm;encoding=s16le;rate={OUTPUT_SAMPLE_RATE}"
+
+# DeepL recommends chunks of 50-250 ms; we send 100 ms in real time
+CHUNK_MS = 100
+CHUNK_FRAMES = INPUT_SAMPLE_RATE * CHUNK_MS // 1000
