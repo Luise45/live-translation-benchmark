@@ -235,3 +235,28 @@ def hit_max_wait(timing: dict, now: float) -> bool:
 def is_finished(timing: dict, collected: dict, now: float) -> bool:
     """DeepL sends end_of_stream as last message; MAX_WAIT is only a safety net."""
     return collected["done"] or hit_max_wait(timing, now)
+
+def write_output_wav(output_path: Path, chunks: list) -> None:
+    """Joins all audio chunks into one 24 kHz mono PCM16 WAV."""
+    with wave.open(str(output_path), "wb") as audio:
+        audio.setnchannels(1)
+        audio.setsampwidth(SAMPLE_WIDTH)
+        audio.setframerate(OUTPUT_SAMPLE_RATE)
+        audio.writeframes(b"".join(chunks))
+
+
+def build_latency(timing: dict, input_duration_s: float) -> dict:
+    """first_audio_latency_ms (TTFA): start of sending -> first translated speech.
+    first_any_audio_latency_ms: start of sending -> first audio chunk (also silence).
+    completion_lag_ms: end of sending -> last translated speech."""
+    return {
+        "first_audio_latency_ms": elapsed_ms(
+            timing.get("first_speech_audio"), timing.get("input_start")),
+        "first_any_audio_latency_ms": elapsed_ms(
+            timing.get("first_output_audio"), timing.get("input_start")),
+        "completion_lag_ms": elapsed_ms(
+            timing.get("last_speech_audio"), timing.get("input_end")),
+        "input_duration_seconds": round(input_duration_s, 3),
+        # True: stopped at MAX_WAIT_AFTER_INPUT_S without end_of_stream
+        "timed_out": bool(timing.get("timed_out")),
+    }
