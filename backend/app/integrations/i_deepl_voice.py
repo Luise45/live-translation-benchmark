@@ -124,3 +124,8 @@ def request_session(api_key: str, body: dict) -> tuple[str, str]:
         detail = exc.read().decode("utf-8", errors="replace")
         raise RuntimeError(f"DeepL session request failed: HTTP {exc.code}: {detail}") from exc
     return data["streaming_url"], data["token"]
+
+def connect(streaming_url: str, token: str):
+    """Opens the WebSocket. The one-time token is a query parameter."""
+    url = f"{streaming_url}?token={urllib.parse.quote(token, safe='')}"
+    return websocket.create_connection(url, timeout=30)
