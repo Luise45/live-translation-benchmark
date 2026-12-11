@@ -73,3 +73,19 @@ def check_input_audio(audio_path: Path) -> float:
         if audio.getnframes() == 0:
             raise ValueError("Input recording is empty")
         return audio.getnframes() / INPUT_SAMPLE_RATE
+
+def get_api_key() -> str:
+    """Reads DEEPL_VOICE_API_KEY, falls back to DEEPL_API_KEY.
+
+    The cascade uses DEEPL_API_KEY (often a Free key). Voice needs a paid
+    API key, so a separate variable lets both work side by side.
+    """
+    api_key = (os.getenv("DEEPL_VOICE_API_KEY") or os.getenv("DEEPL_API_KEY") or "").strip()
+    if not api_key:
+        raise ValueError("Set DEEPL_VOICE_API_KEY (or DEEPL_API_KEY) in .env")
+    if api_key.endswith(":fx"):
+        raise ValueError(
+            "This is a DeepL API Free key (ends with ':fx'). "
+            "The Voice API needs a paid DeepL API subscription."
+        )
+    return api_key
