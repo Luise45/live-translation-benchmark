@@ -82,3 +82,58 @@ def test_costs_one_minute():
 
 def test_costs_without_price_config():
     assert c_deepl_voice.calculate_candidate_costs(60.0, None) is None
+
+@pytest.fixture
+def fake_voice(monkeypatch):
+    """Replaces i_deepl_voice.translate with a fake and records the calls."""
+    fake_ws = types.ModuleType("websocket")
+    fake_ws.WebSocketTimeoutException = type("FakeTimeout", (Exception,), {})
+    fake_ws.WebSocketConnectionClosedException = type("FakeClosed", (Exception,), {})
+    monkeypatch.setitem(sys.modules, "websocket", fake_ws)  # if websocket-client is missing
+    i_deepl_voice = importlib.import_module("app.integrations.i_deepl_voice")
+    calls = []
+
+    def fake_translate(audio_path, output_path, source_language, target_language):
+        with wave.open(str(audio_path)) as w:
+            calls.append({"rate": w.getframerate(), "channels": w.getnchannels(),
+                          "source": source_language, "target": target_language})
+        # 0.5 s translated "audio" at 24 kHz
+        with wave.open(str(output_path), "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(24000)
+            w.writeframes(b"\x00\x00" * 12000)
+        return " Guten Tag ", " Good afternoon ", {"first_audio_latency_ms": 820.0,
+                                                    "timed_out": False}
+
+    monkeypatch.setattr(i_deepl_voice, "translate", fake_translate)
+    return calls
+
+
+@pytest.mark.parametrize("source, target", [("de", "en"), ("en", "de")])
+def test_both_directions(fake_voice, tmp_path, source, target):
+    audio = write_wav(tmp_path / "in.wav", 24000, 1, seconds=1.0)
+
+    result = c_deepl_voice.DeepLVoiceCandidate().translate(audio, source, target)
+
+    # the integration got 16 kHz mono and both languages
+    assert fake_voice == [{"rate": 16000, "channels": 1, "source": source, "target": target}]
+
+    # shared result format
+    assert result.candidate == "deepl_voice_s2s"
+    assert result.provider == "deepl"
+    assert result.architecture == "s2s"
+    assert result.model == "deepl-voice-api"
+    assert (result.source_language, result.target_language) == (source, target)
+    assert result.source_transcript == "Guten Tag"
+    assert result.translated_transcript == "Good afternoon"
+    assert result.translated_audio[:4] == b"RIFF"
+    assert result.time_to_first_audio_ms == 820.0
+    assert result.input_audio_duration_s == pytest.approx(1.0)
+    assert result.output_audio_duration_s == pytest.approx(0.5)
+    assert result.output_sample_rate == 24000
+
+    # cost: 1 s of source audio at the configured price per minute
+    unit_price = result.metadata["costs"]["stages"]["s2s"]["unit_price"]
+    assert result.cost_usd == pytest.approx(unit_price / 60)
+    assert result.metadata["usage"] == {"s2s": {"audio_seconds": 1.0}}
