@@ -89,3 +89,19 @@ def get_api_key() -> str:
             "The Voice API needs a paid DeepL API subscription."
         )
     return api_key
+
+def build_session_request(source_language: str, target_language: str) -> dict:
+    """Body for POST /v3/voice/realtime.
+
+    source_language_mode "auto": the source language is only a hint, like
+    OpenAI and Gemini, which detect the source language themselves.
+    """
+    return {
+        "source_media_content_type": SOURCE_CONTENT_TYPE,
+        "source_language": source_language,
+        "source_language_mode": "auto",
+        "target_languages": [target_language],
+        "target_media_languages": [target_language],  # one language as speech
+        "target_media_content_type": TARGET_CONTENT_TYPE,
+        "message_format": "json",
+    }
