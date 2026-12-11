@@ -181,3 +181,47 @@ def has_speech(chunk: bytes) -> bool:
     """True if the PCM16 chunk is louder than SPEECH_PEAK (not only silence)."""
     samples = array("h", chunk[: len(chunk) // 2 * 2])
     return any(abs(sample) > SPEECH_PEAK for sample in samples)
+
+def new_collected() -> dict:
+    """Empty container for everything we receive.
+
+    Transcripts are dicts keyed by start_time, so a segment that DeepL
+    sends again is stored only once.
+    """
+    return {"audio": [], "source_segments": {}, "target_segments": {}, "done": False}
+
+
+def _store_concluded(segments: dict, update: dict) -> None:
+    for segment in update.get("concluded") or []:
+        segments[(segment.get("start_time"), segment.get("end_time"))] = segment.get("text", "")
+
+
+def handle_event(event: dict, received_at: float, timing: dict, collected: dict) -> None:
+    """Takes one server event and stores audio, transcripts and the end signal."""
+    media = event.get("target_media_chunk")
+    if media:
+        for packet in media.get("data") or []:
+            data = base64.b64decode(packet, validate=True)
+            if not data:
+                continue
+            collected["audio"].append(data)
+            if timing.get("first_output_audio") is None:
+                timing["first_output_audio"] = received_at
+            timing["last_output_audio"] = received_at
+            if has_speech(data):
+                if timing.get("first_speech_audio") is None:
+                    timing["first_speech_audio"] = received_at
+                timing["last_speech_audio"] = received_at
+
+    if "source_transcript_update" in event:
+        _store_concluded(collected["source_segments"], event["source_transcript_update"])
+    if "target_transcript_update" in event:
+        _store_concluded(collected["target_segments"], event["target_transcript_update"])
+    if "end_of_stream" in event:
+        collected["done"] = True
+
+
+def joined_text(segments: dict) -> str:
+    """Segments in time order, joined with spaces."""
+    ordered = sorted(segments.items(), key=lambda item: (item[0][0] or 0, item[0][1] or 0))
+    return " ".join(text.strip() for _, text in ordered if text and text.strip())
