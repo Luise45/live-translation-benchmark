@@ -1,0 +1,70 @@
+"""
+Entry point for performance checks.
+
+purpose: read a saved results folder plus reference metadata, run the selected
+checks and write scores.json and scores.csv into the run folder.
+
+used by:
+- benchmark/runner.py (after a run)
+- command line, on an existing results folder:
+  python -m app.benchmark.performance_checks.score results/<run>
+
+uses:
+- performance_checks/latency.py, stability.py, translation_quality.py, transcription_quality.py, content.py
+
+does not contain:
+- running candidates
+"""
+
+from collections.abc import Callable
+from pathlib import Path
+
+from app.benchmark.performance_checks.transcription_quality import wer
+from app.benchmark.performance_checks.content import entities, negation, terminology
+from app.benchmark.performance_checks.latency import latency
+from app.benchmark.performance_checks.stability import stability
+from app.benchmark.performance_checks.translation_quality import chrf, comet, cometkiwi, xcomet
+
+# All checks share this signature: (records, references) -> results
+Check = Callable[[list[dict], dict[str, dict]], dict]
+
+# Lookup table: check name in levels.yaml -> function
+CHECKS: dict[str, Check] = {
+    "latency": latency,
+    "stability": stability,
+    "chrf": chrf,
+    "comet": comet,
+    "xcomet": xcomet,
+    "cometkiwi": cometkiwi,
+    "wer": wer,
+    "entities": entities,
+    "negation": negation,
+    "terminology": terminology,
+}
+
+
+def load_results(run_dir: Path) -> list[dict]:
+    """Read results.jsonl from a run folder."""
+    raise NotImplementedError
+
+
+def load_references(metadata_paths: list[Path]) -> dict[str, dict]:
+    """Read reference data per case id from the dialogue metadata files."""
+    raise NotImplementedError
+
+
+def score_run(run_dir: Path, checks: list[str], metadata_paths: list[Path]) -> dict:
+    """Run the selected checks, group by candidate and condition, write scores.json and scores.csv.
+
+    Raises ValueError for an unknown check name.
+    """
+    raise NotImplementedError
+
+
+def main() -> None:
+    """Command line: score an existing results folder."""
+    raise NotImplementedError
+
+
+if __name__ == "__main__":
+    main()
