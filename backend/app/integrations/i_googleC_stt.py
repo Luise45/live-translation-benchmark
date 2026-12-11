@@ -1,6 +1,6 @@
 # streaming STT (gRPC)
 # speech to text v2 
-
+# https://docs.cloud.google.com/speech-to-text/docs/overview?hl=de 
 import os
 import threading
 import time
@@ -90,34 +90,131 @@ class GoogleStreamingSTTProvider:
         )
     def close(self) -> None:
         close_client(self.client)
-        
-    def _config(self, audio: bytes, sample_rate: int, lang_code: str):
-        if audio[:4] == b"RIFF":
-            decoding = {"auto_decoding_config": cloud_speech.AutoDetectDecodingConfig()}
-        else:
-            decoding = {
-                "explicit_decoding_config": cloud_speech.ExplicitDecodingConfig(
-                    encoding=cloud_speech.ExplicitDecodingConfig.AudioEncoding.LINEAR16,
-                    sample_rate_hertz=sample_rate,
-                    audio_channel_count=1,
-                )
-            }
-        return cloud_speech.RecognitionConfig(
-            language_codes=[lang_code],
+# streaming STT: send audio in chunks, receive segments in real-time
+    def stream(
+        self,
+        audio_path: Path,
+        on_segment: Callable[[STTSegment], None],
+        *,
+        started_at: float,
+        source_language: str,
+        cancel_event: threading.Event,
+    ) -> None:
+        self.metadata = None
+        language_code = to_bcp47(source_language)
+        if cancel_event.is_set():
+            return
+        # check audio file
+        path = Path(audio_path)
+        with wave.open(str(path), "rb") as audio:
+            channels = audio.getnchannels()
+            sample_rate = audio.getframerate()
+            sample_width = audio.getsampwidth()
+            compression = audio.getcomptype()
+            duration = audio.getnframes() / sample_rate
+        # check audio format
+        if compression != "NONE" or sample_width != 2:
+            raise ValueError("Only uncompressed PCM16 WAV is supported.")
+        if channels not in (1, 2):
+            raise ValueError("The WAV file must be mono or stereo.")
+
+        metadata = GoogleStreamMetadata(
+            original_channels=channels,
+            sample_rate=sample_rate,
+            audio_duration_seconds=duration,
+        )
+        self.metadata = metadata
+
+        # configure streaming request like Deepgram, but with Google STT v2
+        config = cloud_speech.RecognitionConfig(
+            explicit_decoding_config=cloud_speech.ExplicitDecodingConfig(
+                encoding=cloud_speech.ExplicitDecodingConfig.AudioEncoding.LINEAR16,
+                sample_rate_hertz=sample_rate,
+                audio_channel_count=1,
+            ),
+            language_codes=[language_code],
             model=self.model,
-            **decoding,
         )
-    def transcribe(self, audio: bytes, sample_rate: int, lang: str) -> str:
-        lang_code = to_bcp47(lang)
-        request = cloud_speech.RecognizeRequest(
-            recognizer=self.recognizer,
-            config=self._config(audio, sample_rate, lang_code),
-            content=audio,
+        streaming_config = cloud_speech.StreamingRecognitionConfig(
+            config=config,
+            streaming_features=cloud_speech.StreamingRecognitionFeatures(
+                interim_results=self.interim_results,
+            ),
         )
-        response = self.client.recognize(request=request, timeout=self.timeout)
-        parts = [
-            r.alternatives[0].transcript.strip()
-            for r in response.results
-            if r.alternatives
-        ]
-        return " ".join(p for p in parts if p)
+
+        stop = threading.Event()
+
+        def requests() -> Iterator[cloud_speech.StreamingRecognizeRequest]:
+            # give over config first then the Audio in real-time chunks
+            yield cloud_speech.StreamingRecognizeRequest(
+                recognizer=self.recognizer, streaming_config=streaming_config
+            )
+            with wave.open(str(path), "rb") as audio:
+                frames_per_chunk = max(1, round(sample_rate * CHUNK_MS / 1000))
+                frames_sent = 0
+                send_started = time.perf_counter()
+                metadata.audio_started_at_seconds = send_started - started_at
+           # send audio in chunks, wait for the right time to send each chunk
+                while not stop.is_set() and not cancel_event.is_set():
+                    raw_chunk = audio.readframes(frames_per_chunk)
+                    if not raw_chunk:
+                        break
+                    frames_sent += len(raw_chunk) // (channels * sample_width)
+                    deadline = send_started + frames_sent / sample_rate
+                    delay = max(0.0, deadline - time.perf_counter())
+                    if stop.wait(delay) or cancel_event.is_set():
+                        return
+                    yield cloud_speech.StreamingRecognizeRequest(
+                        audio=to_mono(raw_chunk, channels)
+                    )
+                    metadata.chunks_sent += 1
+
+            if not stop.is_set() and not cancel_event.is_set():
+                metadata.audio_finished_at_seconds = time.perf_counter() - started_at
+        responses = self.client.streaming_recognize(
+            requests=requests(), timeout=duration + RECEIVE_TIMEOUT
+        )
+
+        next_segment_id = 1
+        previous_end = 0.0
+        try:
+            for response in responses:
+                if cancel_event.is_set():
+                    break
+                request_id = getattr(response.metadata, "request_id", "")
+                if request_id and metadata.request_id is None:
+                    metadata.request_id = request_id
+                # process each result in the response, create STTSegment objects, and call on_segment callback
+                for result in response.results:
+                    if not result.alternatives:
+                        continue
+                    text = result.alternatives[0].transcript.strip()
+                    if not text:
+                        continue
+
+                    end = _seconds(result.result_end_offset)
+                    has_end = end is not None and end > previous_end
+                    segment = STTSegment(
+                        segment_id=next_segment_id,
+                        text=text,
+                        is_final=bool(result.is_final),
+                        start_seconds=previous_end,
+                        duration_seconds=(end - previous_end) if has_end else None,
+                        received_at_seconds=time.perf_counter() - started_at,
+                        # there is no separate speech_final in Google STT v2; final segments are marked with is_final is true
+                        speech_final=bool(result.is_final),
+                    )
+                    on_segment(segment)
+
+                    if result.is_final:
+                        next_segment_id += 1
+                        if has_end:
+                            previous_end = end
+        finally:
+            stop.set()
+            cancel = getattr(responses, "cancel", None)
+            if cancel:
+                try:
+                    cancel()
+                except Exception:
+                    pass
