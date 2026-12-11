@@ -205,3 +205,17 @@ def test_receive_closed_connection(voice):
 def test_audio_message(voice):
     message = voice.audio_message(b"\x01\x02\x03\x04")
     assert base64.b64decode(message["source_media_chunk"]["data"]) == b"\x01\x02\x03\x04"
+
+def test_send_audio_streams_chunks(voice, tmp_path):
+    ws = ScriptedWebSocket([])
+    timing, errors = {}, []
+    path = write_wav(tmp_path / "in.wav", seconds=0.3)
+
+    voice.send_audio(ws, path, timing, threading.Event(), errors)
+
+    chunks = [m["source_media_chunk"]["data"] for m in ws.sent if "source_media_chunk" in m]
+    assert len(chunks) == 3
+    assert all(len(base64.b64decode(c)) == 3200 for c in chunks)
+    assert ws.sent[-1] == {"end_of_source_media": {}}
+    assert timing["input_end"] >= timing["input_start"]
+    assert errors == []
