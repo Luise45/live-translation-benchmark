@@ -10,7 +10,7 @@ from app.integrations.i_google_common import close_client, to_bcp47
 SAMPLE_RATE = 24000
 MODEL_ID = "google-cloud-tts"
 
-class GoogleTTS:
+class GoogleTTSProvider:
     name = "google_tts"
     def __init__(
         self,
@@ -27,7 +27,7 @@ class GoogleTTS:
         self.client = texttospeech.TextToSpeechClient()
         self.timeout_seconds = timeout_seconds
         self.voice = voice or os.getenv("GOOGLE_TTS_VOICE") or None
-    
+        self.speaking_rate = speaking_rate
     @property
     def audio_format(self) -> str:
         return "wav"
@@ -39,11 +39,7 @@ class GoogleTTS:
     def synthesize(self, text: str) -> bytes:
         if not text.strip():
             raise ValueError("TTS: leerer Text")
-
-        lang_code = to_bcp47(self.language_code)
-        voice_name = self.voices.get(lang_code)
        
-
         audio_config = {
             "audio_encoding": texttospeech.AudioEncoding.LINEAR16,
             "sample_rate_hertz": SAMPLE_RATE,
@@ -54,8 +50,8 @@ class GoogleTTS:
         response = self.client.synthesize_speech(
             input=texttospeech.SynthesisInput(text=text),
             voice = texttospeech.VoiceSelectionParams(
-                language_code=lang_code,
-                name=voice_name,
+                language_code=self.language_code,
+                name=self.voice,
             ),
             audio_config=texttospeech.AudioConfig(**audio_config),
             timeout=self.timeout_seconds,

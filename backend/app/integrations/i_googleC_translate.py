@@ -56,7 +56,7 @@ class GoogleTranslationProvider:
         self.translate("Hello", source_language="en", target_language="de")
 
     # Translate text from source language to target language
-    def translate(self, text: str, source: str, target: str) -> str:
+    def translate(self, text: str, source_language: str, target_language: str) -> str:
         if not text.strip():
             return ""  
 
