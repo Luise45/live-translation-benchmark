@@ -270,3 +270,19 @@ def test_handle_event_end_of_stream(voice):
     assert collected["done"] is False
     voice.handle_event({"end_of_stream": {}}, 1.1, timing, collected)
     assert collected["done"] is True
+
+def test_is_finished(voice):
+    collected = voice.new_collected()
+    assert voice.is_finished({"input_end": None}, collected, 100.0) is False
+    assert voice.is_finished({"input_end": 10.0}, collected, 11.0) is False
+    max_wait = voice.MAX_WAIT_AFTER_INPUT_S
+    assert voice.is_finished({"input_end": 10.0}, collected, 10.0 + max_wait + 1) is True
+    collected["done"] = True
+    assert voice.is_finished({"input_end": None}, collected, 0.0) is True
+
+
+def test_hit_max_wait(voice):
+    max_wait = voice.MAX_WAIT_AFTER_INPUT_S
+    assert voice.hit_max_wait({"input_end": 0.0}, max_wait + 1) is True
+    assert voice.hit_max_wait({"input_end": 0.0}, 1.0) is False
+    assert voice.hit_max_wait({}, 999.0) is False
