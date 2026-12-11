@@ -395,3 +395,32 @@ def test_translate_full_session(fast, tmp_path, source, target):
         assert w.getnframes() == 12000  # 0.5 s at 24 kHz
     assert server.sent[-1] == {"end_of_source_media": {}}
     assert server.closed
+
+def test_translate_same_input_and_output(fast, tmp_path):
+    path = write_wav(tmp_path / "in.wav")
+    with pytest.raises(ValueError, match="different"):
+        fast.translate(path, path, "de", "en")
+
+
+def test_translate_deepl_error(fast, tmp_path):
+    server = FakeDeepLServer(error="Audio format not supported")
+    fast.websocket.create_connection = lambda url, **kw: server
+    with pytest.raises(RuntimeError, match="Audio format not supported"):
+        fast.translate(write_wav(tmp_path / "in.wav", seconds=0.2), tmp_path / "out.wav", "de", "en")
+    assert server.closed
+
+
+def test_translate_only_silence_is_an_error(fast, tmp_path):
+    server = FakeDeepLServer(loud=False)
+    fast.websocket.create_connection = lambda url, **kw: server
+    with pytest.raises(RuntimeError, match="only silence"):
+        fast.translate(write_wav(tmp_path / "in.wav", seconds=0.2), tmp_path / "out.wav", "de", "en")
+
+
+def test_translate_without_end_of_stream_is_marked(fast, tmp_path, monkeypatch):
+    monkeypatch.setattr(fast, "MAX_WAIT_AFTER_INPUT_S", 0.3)
+    server = FakeDeepLServer(send_end=False)
+    fast.websocket.create_connection = lambda url, **kw: server
+    _, _, latency = fast.translate(
+        write_wav(tmp_path / "in.wav", seconds=0.2), tmp_path / "out.wav", "de", "en")
+    assert latency["timed_out"] is True
