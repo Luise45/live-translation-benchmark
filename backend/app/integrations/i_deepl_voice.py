@@ -150,3 +150,30 @@ def receive(ws):
 def audio_message(chunk: bytes) -> dict:
     """One audio chunk as source_media_chunk message (base64 PCM16, 16 kHz)."""
     return {"source_media_chunk": {"data": base64.b64encode(chunk).decode("ascii")}}
+
+def send_audio(ws, audio_path: Path, timing: dict, stop: threading.Event,
+               errors: list) -> None:
+    """Thread target: sends the WAV in real time, then end_of_source_media.
+
+    Writes timing["input_start"] and timing["input_end"].
+    Errors are stored in `errors`, because a thread cannot raise to the caller.
+    """
+    try:
+        with wave.open(str(audio_path), "rb") as audio:
+            timing["input_start"] = time.perf_counter()
+            deadline = timing["input_start"]
+            while not stop.is_set():
+                chunk = audio.readframes(CHUNK_FRAMES)
+                if not chunk:
+                    break
+                ws.send(json.dumps(audio_message(chunk)))
+                # wait as long as the chunk lasts -> real-time speed (DeepL max: 2x)
+                deadline += len(chunk) / (INPUT_SAMPLE_RATE * SAMPLE_WIDTH)
+                if stop.wait(max(0, deadline - time.perf_counter())):
+                    return
+        if not stop.is_set():
+            timing["input_end"] = time.perf_counter()
+            ws.send(json.dumps({"end_of_source_media": {}}))
+    except Exception as exc:
+        errors.append(exc)
+        stop.set()
