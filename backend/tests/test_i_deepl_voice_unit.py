@@ -201,3 +201,7 @@ def test_receive_deepl_error(voice):
 def test_receive_closed_connection(voice):
     with pytest.raises(ConnectionError):
         voice.receive(ScriptedWebSocket([""]))
+
+def test_audio_message(voice):
+    message = voice.audio_message(b"\x01\x02\x03\x04")
+    assert base64.b64decode(message["source_media_chunk"]["data"]) == b"\x01\x02\x03\x04"
