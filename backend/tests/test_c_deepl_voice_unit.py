@@ -148,3 +148,8 @@ def test_unsupported_language_stops_before_api(fake_voice, tmp_path):
     with pytest.raises(ValueError, match="not supported"):
         c_deepl_voice.DeepLVoiceCandidate().translate(audio, "de", "sw")
     assert fake_voice == []  # integration was not called
+
+def test_runner_knows_deepl_voice():
+    from app.benchmark.runner import available_candidates, load_candidate
+    assert "deepl_voice_s2s" in available_candidates()
+    assert isinstance(load_candidate("deepl_voice_s2s"), c_deepl_voice.DeepLVoiceCandidate)
