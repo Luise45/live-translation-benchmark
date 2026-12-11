@@ -4,6 +4,7 @@
 # Candidates are not set here; choose them on the command line (--candidates).
 # Quote level names that look like numbers ("02"), otherwise YAML reads them as 2.
 #
+# Paths in cases are relative to backend/.
 # Status: paths, checks and conditions are placeholders until the test corpus
 # and the checks are final. Factor and level names must match make_variants.py.
 
