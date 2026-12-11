@@ -81,3 +81,28 @@ def test_check_input_audio_wrong(voice, tmp_path, rate, channels, seconds):
     path = write_wav(tmp_path / "in.wav", rate, channels, seconds)
     with pytest.raises(ValueError):
         voice.check_input_audio(path)
+
+def test_get_api_key_prefers_voice_key(voice, monkeypatch):
+    monkeypatch.setenv("DEEPL_VOICE_API_KEY", "  pro-voice-key  ")
+    monkeypatch.setenv("DEEPL_API_KEY", "other-key")
+    assert voice.get_api_key() == "pro-voice-key"
+
+
+def test_get_api_key_falls_back(voice, monkeypatch):
+    monkeypatch.delenv("DEEPL_VOICE_API_KEY", raising=False)
+    monkeypatch.setenv("DEEPL_API_KEY", "pro-key")
+    assert voice.get_api_key() == "pro-key"
+
+
+def test_get_api_key_missing(voice, monkeypatch):
+    monkeypatch.delenv("DEEPL_VOICE_API_KEY", raising=False)
+    monkeypatch.delenv("DEEPL_API_KEY", raising=False)
+    with pytest.raises(ValueError, match="DEEPL_VOICE_API_KEY"):
+        voice.get_api_key()
+
+
+def test_get_api_key_free_key_is_rejected(voice, monkeypatch):
+    monkeypatch.delenv("DEEPL_VOICE_API_KEY", raising=False)
+    monkeypatch.setenv("DEEPL_API_KEY", "abc-123:fx")
+    with pytest.raises(ValueError, match="Free key"):
+        voice.get_api_key()
