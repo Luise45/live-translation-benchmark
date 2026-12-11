@@ -44,3 +44,39 @@ MODEL = "deepl-voice-api"
 TARGET_SAMPLE_RATE = 16000
 TARGET_CHANNELS = 1
 TARGET_SAMPWIDTH = 2  # PCM16 = 2 bytes per sample
+
+# Languages of the DeepL Voice API (source_language list in the docs).
+SUPPORTED_LANGUAGES = {
+    "ar", "bg", "bn", "ca", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr",
+    "ga", "gl", "he", "hi", "hr", "hu", "id", "it", "ja", "ko", "lt", "lv", "ms",
+    "mt", "nb", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sv", "ta", "th", "tl",
+    "tr", "uk", "vi", "zh",
+}
+
+_LANGUAGE_ALIASES = {
+    "deu": "de", "ger": "de", "german": "de", "deutsch": "de",
+    "eng": "en", "english": "en", "englisch": "en",
+    "spa": "es", "spanish": "es", "spanisch": "es",
+    "fra": "fr", "fre": "fr", "french": "fr", "französisch": "fr",
+    "tur": "tr", "turkish": "tr", "türkisch": "tr",
+    "ara": "ar", "arabic": "ar", "arabisch": "ar",
+    "rus": "ru", "russian": "ru", "russisch": "ru",
+    "ben": "bn", "bengali": "bn", "bangla": "bn", "bengalisch": "bn",
+    "est": "et", "estonian": "et", "estnisch": "et",
+    "nor": "nb", "no": "nb", "norwegian": "nb",
+}
+
+
+def to_deepl_language(code: str) -> str:
+    """Examples: "de-DE" -> "de", "en_US" -> "en", "deu" -> "de", "German" -> "de"."""
+    if not code or not code.strip():
+        raise ValueError("Language code must not be empty")
+    normalized = code.strip().lower().replace("_", "-")
+    if normalized in _LANGUAGE_ALIASES:
+        language = _LANGUAGE_ALIASES[normalized]
+    else:
+        primary = normalized.split("-")[0]
+        language = _LANGUAGE_ALIASES.get(primary, primary)
+    if language not in SUPPORTED_LANGUAGES:
+        raise ValueError(f"Language not supported by DeepL Voice: {code!r}")
+    return language
