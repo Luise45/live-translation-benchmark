@@ -47,3 +47,10 @@ TARGET_CONTENT_TYPE = f"audio/pcm;encoding=s16le;rate={OUTPUT_SAMPLE_RATE}"
 # DeepL recommends chunks of 50-250 ms; we send 100 ms in real time
 CHUNK_MS = 100
 CHUNK_FRAMES = INPUT_SAMPLE_RATE * CHUNK_MS // 1000
+SESSION_TIMEOUT_S = 15.0          # REST request for the session
+RECV_POLL_S = 0.5                 # how long one recv() waits before we check again
+MAX_WAIT_AFTER_INPUT_S = 30.0     # safety limit if end_of_stream never comes
+
+# A chunk counts as speech if its loudest sample is above this value.
+# Same threshold as SILENCE_PEAK in i_openai.py.
+SPEECH_PEAK = 200
