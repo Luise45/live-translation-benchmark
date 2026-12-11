@@ -1,3 +1,10 @@
+"""
+Unit tests for benchmark/levels.py (load_level and its validation).
+
+Run (in folder backend/):
+    uv run --locked python -m pytest tests/test_levels.py -v
+"""
+
 import pytest
 from app.benchmark.levels import DEFAULT_CONFIG, load_level
 

@@ -1,3 +1,10 @@
+"""
+Unit tests for the restructure models in core/models.py (Condition, Level, RunRecord fields).
+
+Run (in folder backend/):
+    uv run --locked python -m pytest tests/test_models_levels.py -v
+"""
+
 from dataclasses import asdict
 
 from app.core.models import Condition, Level, RunRecord
