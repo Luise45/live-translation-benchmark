@@ -304,3 +304,94 @@ def test_build_latency(voice):
     assert latency["input_duration_seconds"] == 4.0
     assert latency["timed_out"] is False
     assert voice.build_latency({"timed_out": True}, 1.0)["timed_out"] is True
+
+class FakeDeepLServer:
+    """Answers like the DeepL Voice WebSocket API (JSON messages)."""
+
+    def __init__(self, loud=True, error=None, send_end=True):
+        self.loud = loud          # True: speech-like audio, False: only silence
+        self.error = error        # error message to send on the first chunk
+        self.send_end = send_end  # False: never send end_of_stream
+        self.sent = []
+        self.q = queue.Queue()
+        self.timeout = 30
+        self.first_chunk = True
+        self.closed = False
+
+    def send(self, message):
+        event = json.loads(message)
+        self.sent.append(event)
+        if "source_media_chunk" in event:
+            if self.error:
+                self.q.put(json.dumps({"error": {
+                    "request_type": "source_media_chunk", "error_code": 400,
+                    "reason_code": 4000, "error_message": self.error}}))
+                return
+            if self.first_chunk:
+                self.first_chunk = False
+                self.q.put(json.dumps({"source_transcript_update": {
+                    "concluded": [{"text": "Guten Tag", "start_time": 0,
+                                   "end_time": 500, "language": "de"}],
+                    "tentative": []}}))
+                self.q.put(json.dumps({"target_transcript_update": {
+                    "language": "en",
+                    "concluded": [{"text": "Good afternoon", "start_time": 0, "end_time": 500}],
+                    "tentative": []}}))
+            # "translated" audio: 24 kHz, same length as the 16 kHz input chunk
+            samples = len(base64.b64decode(event["source_media_chunk"]["data"])) // 2
+            sample = (2000).to_bytes(2, "little", signed=True) if self.loud else b"\x00\x00"
+            out = sample * (samples * 3 // 2)
+            self.q.put(json.dumps({"target_media_chunk": {
+                "language": "en", "duration": 100,
+                "data": [base64.b64encode(out).decode()]}}))
+        elif "end_of_source_media" in event and self.send_end:
+            for end in ({"end_of_source_transcript": {}},
+                        {"end_of_target_transcript": {"language": "en"}},
+                        {"end_of_target_media": {"language": "en"}},
+                        {"end_of_stream": {}}):
+                self.q.put(json.dumps(end))
+
+    def settimeout(self, timeout):
+        self.timeout = timeout
+
+    def recv(self):
+        try:
+            return self.q.get(timeout=self.timeout)
+        except queue.Empty:
+            raise FakeTimeout()
+
+    def close(self):
+        self.closed = True
+
+
+@pytest.fixture
+def fast(voice, monkeypatch):
+    """Short waiting times, a fake key and a fake REST session."""
+    monkeypatch.setattr(voice, "RECV_POLL_S", 0.05)
+    monkeypatch.setenv("DEEPL_VOICE_API_KEY", "pro-key")
+    voice.session_calls = []
+    monkeypatch.setattr(voice.urllib.request, "urlopen", fake_session_ok(voice.session_calls))
+    return voice
+
+
+@pytest.mark.parametrize("source, target", [("de", "en"), ("en", "de")])
+def test_translate_full_session(fast, tmp_path, source, target):
+    server = FakeDeepLServer()
+    urls = []
+    fast.websocket.create_connection = lambda url, **kw: urls.append(url) or server
+    output = tmp_path / "out.wav"
+
+    source_text, translated, latency = fast.translate(
+        write_wav(tmp_path / "in.wav", seconds=0.5), output, source, target)
+
+    assert source_text == "Guten Tag"
+    assert translated == "Good afternoon"
+    assert latency["first_audio_latency_ms"] is not None
+    assert latency["timed_out"] is False
+    assert fast.session_calls[0]["body"]["target_media_languages"] == [target]
+    assert urls[0].endswith("?token=one%2Ftime%2Btoken")
+    with wave.open(str(output)) as w:
+        assert w.getframerate() == 24000
+        assert w.getnframes() == 12000  # 0.5 s at 24 kHz
+    assert server.sent[-1] == {"end_of_source_media": {}}
+    assert server.closed
