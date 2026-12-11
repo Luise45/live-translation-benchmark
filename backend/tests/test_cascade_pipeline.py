@@ -4,8 +4,8 @@ from threading import Event
 
 import pytest
 
-from app.benchmark.streaming_cascade import (
-    run_streaming_cascade,
+from app.benchmark.cascade_pipeline import (
+    run_cascade,
 )
 from app.core.models import STTSegment
 
@@ -61,7 +61,7 @@ def test_final_segments_keep_order_and_data():
     )
     translator = FakeTranslationProvider()
 
-    results = run_streaming_cascade(
+    results = run_cascade(
         "test.wav",
         stt_provider=FakeSTTProvider(
             [interim, first, empty, second]
@@ -136,7 +136,7 @@ def test_translation_runs_during_stt_stream():
 
             return f"EN: {text}"
 
-    results = run_streaming_cascade(
+    results = run_cascade(
         "test.wav",
         stt_provider=StreamingSTT(),
         translation_provider=WaitingTranslator(),
@@ -165,7 +165,7 @@ def test_translation_provider_is_interchangeable(provider_name, prefix):
         prefix=prefix,
     )
 
-    results = run_streaming_cascade(
+    results = run_cascade(
         "test.wav",
         stt_provider=FakeSTTProvider([segment]),
         translation_provider=translator,
@@ -187,7 +187,7 @@ def test_translation_error_is_propagated():
             raise original_error
 
     with pytest.raises(RuntimeError) as caught:
-        run_streaming_cascade(
+        run_cascade(
             "test.wav",
             stt_provider=FakeSTTProvider(
                 [STTSegment(1, "Hallo", True)]
@@ -198,6 +198,10 @@ def test_translation_error_is_propagated():
         )
 
     assert caught.value.__cause__ is original_error
+    assert caught.value.stage == "translation"
+    assert caught.value.segment_id == 1
+    assert "stage=translation segment_id=1 error_type=ValueError" in str(caught.value)
+    assert "Testfehler" not in str(caught.value)
 
 
 def test_stt_error_is_propagated():
@@ -210,7 +214,7 @@ def test_stt_error_is_propagated():
             raise original_error
 
     with pytest.raises(ValueError) as caught:
-        run_streaming_cascade(
+        run_cascade(
             "test.wav",
             stt_provider=FailingSTT(),
             translation_provider=FakeTranslationProvider(),
@@ -224,7 +228,7 @@ def test_stt_error_is_propagated():
 def test_empty_stream_returns_no_translations():
     translator = FakeTranslationProvider()
 
-    results = run_streaming_cascade(
+    results = run_cascade(
         "test.wav",
         stt_provider=FakeSTTProvider([]),
         translation_provider=translator,
@@ -253,7 +257,7 @@ def test_observer_also_receives_interim_segments():
     observed_segments = []
     translator = FakeTranslationProvider()
 
-    results = run_streaming_cascade(
+    results = run_cascade(
         "test.wav",
         stt_provider=FakeSTTProvider([interim, final]),
         translation_provider=translator,
@@ -273,11 +277,11 @@ def test_observer_also_receives_interim_segments():
 def test_cascade_uses_shared_time_base(monkeypatch):
     """STT and translation share the same start time."""
 
-    from app.benchmark import streaming_cascade
+    from app.benchmark import cascade_pipeline
 
     # A fixed clock makes the test independent of machine speed.
     monkeypatch.setattr(
-        streaming_cascade.time,
+        cascade_pipeline.time,
         "perf_counter",
         lambda: 105.0,
     )
@@ -296,13 +300,13 @@ def test_cascade_uses_shared_time_base(monkeypatch):
                     text="Hallo",
                     is_final=True,
                     received_at_seconds=(
-                        streaming_cascade.time.perf_counter()
+                        cascade_pipeline.time.perf_counter()
                         - started_at
                     ),
                 )
             )
 
-    results = run_streaming_cascade(
+    results = run_cascade(
         "test.wav",
         stt_provider=RecordingSTT(),
         translation_provider=FakeTranslationProvider(),
@@ -338,7 +342,7 @@ def test_tts_provider_is_interchangeable(
             self.audio_format = audio_format
             self.calls = []
 
-        def synthesize(self, text):
+        def synthesize_stream(self, text, *, on_chunk):
             self.calls.append(text)
             return audio_data
 
@@ -349,7 +353,7 @@ def test_tts_provider_is_interchangeable(
     tts = FakeTTS()
     audio_segments = []
 
-    translations = run_streaming_cascade(
+    translations = run_cascade(
         "test.wav",
         stt_provider=FakeSTTProvider(source_segments),
         translation_provider=FakeTranslationProvider(),
@@ -387,11 +391,11 @@ def test_tts_error_is_propagated():
         name = "failing-tts"
         audio_format = "mp3"
 
-        def synthesize(self, text):
+        def synthesize_stream(self, text, *, on_chunk):
             raise original_error
 
     with pytest.raises(RuntimeError) as caught:
-        run_streaming_cascade(
+        run_cascade(
             "test.wav",
             stt_provider=FakeSTTProvider(
                 [STTSegment(1, "Hallo", True)]
@@ -442,7 +446,7 @@ def test_tts_does_not_block_and_audio_arrives_before_stream_end():
         name = "waiting-tts"
         audio_format = "mp3"
 
-        def synthesize(self, text):
+        def synthesize_stream(self, text, *, on_chunk):
             if text == "EN: Hallo":
                 if not second_translation_finished.wait(timeout=5):
                     raise AssertionError(
@@ -458,7 +462,7 @@ def test_tts_does_not_block_and_audio_arrives_before_stream_end():
         audio_segments.append(segment)
         first_audio_received.set()
 
-    translations = run_streaming_cascade(
+    translations = run_cascade(
         "test.wav",
         stt_provider=StreamingSTT(),
         translation_provider=Translator(),
@@ -486,11 +490,11 @@ def test_tts_does_not_block_and_audio_arrives_before_stream_end():
     ]
 def test_stt_failure_skips_queued_translation_and_followup_tts(monkeypatch):
     """An in-flight translation can finish, but no pending API call may follow."""
-    from app.benchmark import streaming_cascade
+    from app.benchmark import cascade_pipeline
 
     failed = Event()
     translating = Event()
-    monkeypatch.setattr(streaming_cascade, "Event", lambda: failed)
+    monkeypatch.setattr(cascade_pipeline, "Event", lambda: failed)
     original_error = RuntimeError("simulated STT failure")
     calls = []
 
@@ -516,11 +520,11 @@ def test_stt_failure_skips_queued_translation_and_followup_tts(monkeypatch):
         name = "tts"
         audio_format = "wav"
 
-        def synthesize(self, text):
+        def synthesize_stream(self, text, *, on_chunk):
             pytest.fail("Do not start synthesis after an STT failure")
 
     with pytest.raises(RuntimeError) as caught:
-        run_streaming_cascade(
+        run_cascade(
             "input.wav", stt_provider=STT(), translation_provider=Translator(),
             source_language="DE", target_language="EN-US", tts_provider=TTS(),
             on_audio=lambda result: pytest.fail("Unexpected audio"),
@@ -530,11 +534,11 @@ def test_stt_failure_skips_queued_translation_and_followup_tts(monkeypatch):
 
 
 def test_queue_wait_is_separate_from_translation_time(monkeypatch):
-    from app.benchmark import streaming_cascade
+    from app.benchmark import cascade_pipeline
 
     now = [105.0]
     queued = Event()
-    monkeypatch.setattr(streaming_cascade.time, "perf_counter", lambda: now[0])
+    monkeypatch.setattr(cascade_pipeline.time, "perf_counter", lambda: now[0])
 
     class STT:
         name = "stt"
@@ -553,7 +557,7 @@ def test_queue_wait_is_separate_from_translation_time(monkeypatch):
                 now[0] = 112.0
             return text
 
-    results = run_streaming_cascade(
+    results = run_cascade(
         "input.wav", stt_provider=STT(), translation_provider=Translator(),
         source_language="ES", target_language="DE", started_at=100.0,
     )
@@ -564,11 +568,11 @@ def test_queue_wait_is_separate_from_translation_time(monkeypatch):
 
 def test_tts_queue_wait_is_separate_from_synthesis_time(monkeypatch):
     """A busy TTS worker delays the next segment without delaying translation."""
-    from app.benchmark import streaming_cascade
+    from app.benchmark import cascade_pipeline
 
     now = [105.0]
     third_translation_started = Event()
-    monkeypatch.setattr(streaming_cascade.time, "perf_counter", lambda: now[0])
+    monkeypatch.setattr(cascade_pipeline.time, "perf_counter", lambda: now[0])
 
     class Translator:
         name = "translator"
@@ -583,7 +587,7 @@ def test_tts_queue_wait_is_separate_from_synthesis_time(monkeypatch):
         name = "tts"
         audio_format = "mp3"
 
-        def synthesize(self, text):
+        def synthesize_stream(self, text, *, on_chunk):
             if text == "first":
                 assert third_translation_started.wait(2)
                 now[0] = 112.0
@@ -592,7 +596,7 @@ def test_tts_queue_wait_is_separate_from_synthesis_time(monkeypatch):
             return text.encode()
 
     audio = []
-    translations = run_streaming_cascade(
+    translations = run_cascade(
         "input.wav",
         stt_provider=FakeSTTProvider([
             STTSegment(1, "first", True),
@@ -645,19 +649,19 @@ def test_concurrent_stt_and_worker_errors_are_logged(caplog, worker_stage):
         name = "tts"
         audio_format = "mp3"
 
-        def synthesize(self, text):
+        def synthesize_stream(self, text, *, on_chunk):
             fail_in_flight()
 
-    with caplog.at_level("ERROR", logger="app.benchmark.streaming_cascade"):
+    with caplog.at_level("ERROR", logger="app.benchmark.cascade_pipeline"):
         with pytest.raises(RuntimeError) as caught:
-            run_streaming_cascade(
+            run_cascade(
                 "input.wav", stt_provider=STT(), translation_provider=Translator(),
                 tts_provider=TTS(), on_audio=lambda segment: None,
                 source_language="DE", target_language="EN-US",
             )
 
     assert caught.value is stt_error
-    records = [r for r in caplog.records if r.name == "app.benchmark.streaming_cascade"]
+    records = [r for r in caplog.records if r.name == "app.benchmark.cascade_pipeline"]
     assert len(records) == 2
     assert {(r.cascade_stage, r.segment_id, r.error_type) for r in records} == {
         ("stt", None, "RuntimeError"), (worker_stage, 42, "ValueError"),
@@ -678,9 +682,7 @@ def test_streamed_chunk_reaches_consumer_before_tts_completion():
             assert not complete
             on_chunk(b"second")
             return b"complete-wav"
-        def synthesize(self, text):
-            raise AssertionError("Must use streaming capability")
-    run_streaming_cascade(
+    run_cascade(
         "unused.wav", stt_provider=FakeSTTProvider([STTSegment(17, "Hallo", True)]),
         translation_provider=FakeTranslationProvider(), tts_provider=TTS(),
         source_language="de", target_language="en",
@@ -695,7 +697,7 @@ def test_observer_failure_is_recorded_even_if_stt_ignores_callback_errors(caplog
     def observer(segment):
         raise ValueError('private callback detail')
     with pytest.raises(RuntimeError):
-        run_streaming_cascade(
+        run_cascade(
             'unused.wav', stt_provider=FakeSTTProvider([STTSegment(1, 'Hello', True)]),
             translation_provider=FakeTranslationProvider(),
             source_language='en', target_language='de', on_segment=observer,
@@ -714,7 +716,7 @@ def test_chunk_callback_failure_stops_stream(caplog):
     def consumer(segment, chunk):
         raise ValueError('private consumer detail')
     with pytest.raises(RuntimeError):
-        run_streaming_cascade(
+        run_cascade(
             'unused.wav', stt_provider=FakeSTTProvider([STTSegment(1, 'Hello', True)]),
             translation_provider=FakeTranslationProvider(), tts_provider=TTS(),
             source_language='en', target_language='de', on_audio=lambda item: None,
@@ -728,7 +730,7 @@ def test_empty_translation_is_skipped_and_reported_without_stopping_next_segment
         def translate(self, text, **kwargs):
             return '' if text == 'filler' else 'Hello'
     skipped = []
-    result = run_streaming_cascade(
+    result = run_cascade(
         'unused.wav', stt_provider=FakeSTTProvider([STTSegment(1, 'filler', True), STTSegment(2, 'Hallo', True)]),
         translation_provider=Translation(), source_language='de', target_language='en',
         on_skipped_segment=lambda item, reason: skipped.append((item.segment_id, reason)),

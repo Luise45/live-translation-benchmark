@@ -1,6 +1,6 @@
 """Streaming cascade candidate: Deepgram Nova-3 -> DeepL -> ElevenLabs Flash v2.5.
 
-Runs run_streaming_cascade, joins the segment WAVs into one translated_audio
+Runs run_cascade, joins the segment WAVs into one translated_audio
 and the segment texts into transcripts.
 
 time_to_first_audio_ms: input send start to the first non-silent ElevenLabs
@@ -11,6 +11,8 @@ segment and the total including setup.
 """
 
 from array import array
+import math
+import os
 from contextlib import ExitStack
 from io import BytesIO
 from pathlib import Path
@@ -19,20 +21,22 @@ import wave
 
 from dotenv import load_dotenv
 
-from app.benchmark.streaming_cascade import run_streaming_cascade
+from app.benchmark.cascade_pipeline import run_cascade
+from app.benchmark.cascade_metrics import segment_metrics_ms
+from app.benchmark.costs import calculate_costs, load_price_config, total_usd
 from app.core.interfaces import Candidate
 from app.core.models import CandidateResult, STTSegment, SynthesizedSegment, TranslatedSegment
-from app.integrations.i_deepgram_streaming import DeepgramStreamingProvider, normalize_language
+from app.integrations.i_deepgram import DeepgramSTTProvider, normalize_language
 from app.integrations.i_deepl import DeepLTranslationProvider
 from app.integrations.i_elevenlabs import MODEL_ID as TTS_MODEL_ID
-from app.integrations.i_elevenlabs import SAMPLE_RATE, ElevenLabsTTSProvider
+from app.integrations.i_elevenlabs import SAMPLE_RATE, ElevenLabsTTSProvider, validate_speed
 from app.integrations.i_openai import SILENCE_PEAK
 
 STT_MODEL_ID = "nova-3"
 
 
-def join_wav_segments(segments: list[bytes]) -> bytes:
-    """Concatenate mono PCM16 24 kHz WAV segments into one WAV file."""
+def join_wav_segments(segments: list[bytes], pause_ms: float = 0.0) -> bytes:
+    """Concatenate mono PCM16 24 kHz WAV segments, with an optional silent pause between them."""
     if not segments:
         raise ValueError("Expected at least one audio segment.")
     frames = []
@@ -47,7 +51,7 @@ def join_wav_segments(segments: list[bytes]) -> bytes:
         audio.setnchannels(1)
         audio.setsampwidth(2)
         audio.setframerate(SAMPLE_RATE)
-        audio.writeframes(b"".join(frames))
+        audio.writeframes((b"\x00\x00" * round(SAMPLE_RATE * pause_ms / 1000)).join(frames))
     return buffer.getvalue()
 
 
@@ -71,17 +75,37 @@ def _ms(seconds: float | None) -> float | None:
     return None if seconds is None else seconds * 1000.0
 
 
-class CascadeCandidate(Candidate):
+def env_float(name: str, default: float) -> float:
+    """Read a numeric .env setting; an invalid value raises an error that names the variable."""
+    raw = (os.getenv(name) or "").strip()
+    if not raw:
+        return default
+    try:
+        return float(raw)
+    except ValueError:
+        raise ValueError(f"{name} must be a number, got {raw!r}.") from None
+
+
+class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
     name = "cascade_deepgram_deepl_elevenlabs"
     provider = "deepgram+deepl+elevenlabs"
     architecture = "cascade"
 
     def __init__(self, *, warm_up: bool = False, smart_format: bool = True,
-                 tts_timeout_seconds: float = 10.0) -> None:
+                 tts_timeout_seconds: float = 10.0, tts_speed: float | None = None,
+                 segment_pause_ms: float | None = None) -> None:
         _load_env()
         self.warm_up = warm_up
         self.smart_format = smart_format
         self.tts_timeout_seconds = tts_timeout_seconds
+        # Optional .env settings: ELEVENLABS_SPEED (0.7-1.2) and CASCADE_SEGMENT_PAUSE_MS.
+        self.tts_speed = validate_speed(
+            tts_speed if tts_speed is not None else env_float("ELEVENLABS_SPEED", 1.0))
+        self.segment_pause_ms = (segment_pause_ms if segment_pause_ms is not None
+                                 else env_float("CASCADE_SEGMENT_PAUSE_MS", 0.0))
+        if not math.isfinite(self.segment_pause_ms) or not 0 <= self.segment_pause_ms <= 2000:
+            raise ValueError("Segment pause must be between 0 and 2000 ms.")
+        self.price_config = load_price_config(self.name)
 
     def translate(
         self,
@@ -99,10 +123,13 @@ class CascadeCandidate(Candidate):
 
         stt_segments: list[STTSegment] = []
         audio_segments: list[bytes] = []
+        audio_timings: list[dict[str, object]] = []
         skipped_segments: list[dict[str, object]] = []
         first_chunk_at: float | None = None
         first_audible_chunk_at: float | None = None
         first_segment_at: float | None = None
+        tts_characters = 0
+        tts_audio_seconds = 0.0
         started_at = 0.0
 
         def receive_chunk(segment: TranslatedSegment, chunk: bytes) -> None:
@@ -114,20 +141,30 @@ class CascadeCandidate(Candidate):
                 first_audible_chunk_at = received_at
 
         def receive_audio(segment: SynthesizedSegment) -> None:
-            nonlocal first_segment_at
+            nonlocal first_segment_at, tts_characters, tts_audio_seconds
             if first_segment_at is None:
                 first_segment_at = time.perf_counter() - started_at
             audio_segments.append(segment.audio)
+            tts_characters += len(segment.source.text)
+            with wave.open(BytesIO(segment.audio), "rb") as audio:
+                tts_audio_seconds += audio.getnframes() / audio.getframerate()
+            audio_timings.append({
+                "segment_id": segment.source.source.segment_id,
+                "queue_wait_ms": _ms(segment.queue_wait_seconds),
+                "synthesis_ms": _ms(segment.synthesis_seconds),
+                "completed_at_ms": _ms(segment.completed_at_seconds),
+            })
 
         def skip(segment: STTSegment, reason: str) -> None:
             skipped_segments.append({"segment_id": segment.segment_id, "reason": reason})
 
-        stt_provider = DeepgramStreamingProvider(smart_format=self.smart_format)
+        stt_provider = DeepgramSTTProvider(smart_format=self.smart_format)
         preparation_started = time.perf_counter()
         with ExitStack() as resources:
             # Create TTS first so unsupported languages fail before any API call.
             tts_provider = ElevenLabsTTSProvider(
                 target_language=target_code, timeout_seconds=self.tts_timeout_seconds,
+                speed=self.tts_speed,
             )
             resources.callback(tts_provider.close)
             translation_provider = DeepLTranslationProvider()
@@ -135,7 +172,7 @@ class CascadeCandidate(Candidate):
             if self.warm_up:
                 translation_provider.warm_up()
             started_at = time.perf_counter()
-            translated_segments = run_streaming_cascade(
+            translated_segments = run_cascade(
                 audio_path,
                 stt_provider=stt_provider,
                 translation_provider=translation_provider,
@@ -160,7 +197,7 @@ class CascadeCandidate(Candidate):
                 return None
             return seconds - input_start
 
-        translated_audio = join_wav_segments(audio_segments) if audio_segments else None
+        translated_audio = join_wav_segments(audio_segments, self.segment_pause_ms) if audio_segments else None
         output_duration_s = None
         if translated_audio is not None:
             with wave.open(BytesIO(translated_audio), "rb") as audio:
@@ -172,6 +209,17 @@ class CascadeCandidate(Candidate):
         translated_transcript = " ".join(
             segment.text.strip() for segment in translated_segments if segment.text.strip()
         )
+
+        # Usage per stage as billed by the providers: audio sent to STT, characters
+        # sent to translation (including segments skipped afterwards) and to TTS.
+        usage = {
+            "stt": {"audio_seconds": metadata.audio_duration_seconds},
+            "mt": {"characters": sum(
+                len(segment.text) for segment in stt_segments if segment.is_final and segment.text.strip()
+            )},
+            "tts": {"characters": tts_characters, "audio_seconds": tts_audio_seconds},
+        }
+        costs = calculate_costs(usage, self.price_config) if self.price_config else None
 
         return CandidateResult(
             provider=self.provider,
@@ -188,7 +236,7 @@ class CascadeCandidate(Candidate):
             input_audio_duration_s=metadata.audio_duration_seconds,
             output_audio_duration_s=output_duration_s,
             output_sample_rate=SAMPLE_RATE if translated_audio is not None else None,
-            cost_usd=None,
+            cost_usd=total_usd(costs) if costs else None,
             metadata={
                 "ttfa_basis": "input_send_start_to_first_non_silent_tts_chunk",
                 "silence_peak": SILENCE_PEAK,
@@ -197,12 +245,20 @@ class CascadeCandidate(Candidate):
                 "setup_ms": (started_at - preparation_started) * 1000.0,
                 "total_including_setup_ms": (finished_at - preparation_started) * 1000.0,
                 "warm_up_enabled": self.warm_up,
+                "tts_speed": self.tts_speed,
+                "segment_pause_ms": self.segment_pause_ms,
                 "deepl_target_language": deepl_target,
                 "requested_source_language": source_language,
                 "requested_target_language": target_language,
                 "synthesized_segments": len(audio_segments),
                 "translated_segments": len(translated_segments),
                 "skipped_segments": skipped_segments,
+                # Per-segment times in ms; *_at_ms values are relative to the measurement start.
+                "input_started_at_ms": _ms(input_start),
+                "segments": segment_metrics_ms(translated_segments),
+                "audio_segments": audio_timings,
                 "deepgram_request_id": metadata.request_id,
+                "usage": usage,
+                "costs": costs,
             },
         )
