@@ -225,3 +225,13 @@ def joined_text(segments: dict) -> str:
     """Segments in time order, joined with spaces."""
     ordered = sorted(segments.items(), key=lambda item: (item[0][0] or 0, item[0][1] or 0))
     return " ".join(text.strip() for _, text in ordered if text and text.strip())
+
+def hit_max_wait(timing: dict, now: float) -> bool:
+    """True when we waited MAX_WAIT_AFTER_INPUT_S after the input ended."""
+    input_end = timing.get("input_end")
+    return input_end is not None and now - input_end > MAX_WAIT_AFTER_INPUT_S
+
+
+def is_finished(timing: dict, collected: dict, now: float) -> bool:
+    """DeepL sends end_of_stream as last message; MAX_WAIT is only a safety net."""
+    return collected["done"] or hit_max_wait(timing, now)
