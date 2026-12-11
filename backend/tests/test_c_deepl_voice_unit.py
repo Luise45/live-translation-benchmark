@@ -61,3 +61,24 @@ def test_16k_mono_is_not_converted(tmp_path):
     prepared, info = c_deepl_voice.prepare_audio(source, tmp_path)
     assert prepared == source
     assert info["converted"] is False
+
+def test_price_config_is_valid():
+    from app.benchmark.costs import load_price_config
+    config = load_price_config("deepl_voice_s2s")
+    assert config is not None
+    stage = config["stages"]["s2s"]
+    assert stage["billing"] == "audio_minutes"
+    assert stage["currency"] == "USD"
+    assert stage["unit_price"] > 0
+
+
+def test_costs_one_minute():
+    from app.benchmark.costs import load_price_config, total_usd
+    config = load_price_config("deepl_voice_s2s")
+    costs = c_deepl_voice.calculate_candidate_costs(60.0, config)
+    assert costs["complete"] is True
+    assert total_usd(costs) == pytest.approx(config["stages"]["s2s"]["unit_price"])
+
+
+def test_costs_without_price_config():
+    assert c_deepl_voice.calculate_candidate_costs(60.0, None) is None
