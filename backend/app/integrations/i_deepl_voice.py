@@ -177,3 +177,7 @@ def send_audio(ws, audio_path: Path, timing: dict, stop: threading.Event,
     except Exception as exc:
         errors.append(exc)
         stop.set()
+def has_speech(chunk: bytes) -> bool:
+    """True if the PCM16 chunk is louder than SPEECH_PEAK (not only silence)."""
+    samples = array("h", chunk[: len(chunk) // 2 * 2])
+    return any(abs(sample) > SPEECH_PEAK for sample in samples)
