@@ -260,3 +260,73 @@ def build_latency(timing: dict, input_duration_s: float) -> dict:
         # True: stopped at MAX_WAIT_AFTER_INPUT_S without end_of_stream
         "timed_out": bool(timing.get("timed_out")),
     }
+
+def translate(audio_path: Path, output_path: Path,
+              source_language: str, target_language: str):
+    """Translates one WAV file (16 kHz mono PCM16) with DeepL Voice.
+
+    Returns (source_transcript, translated_transcript, latency_dict).
+    """
+    audio_path, output_path = Path(audio_path), Path(output_path)
+    if audio_path.resolve() == output_path.resolve():
+        raise ValueError("Input and output paths must be different")
+
+    input_duration_s = check_input_audio(audio_path)
+    api_key = get_api_key()
+
+    # step 1: REST session (no audio is sent yet, so this is not billed)
+    streaming_url, token = request_session(
+        api_key, build_session_request(source_language, target_language))
+
+    timing = {"input_start": None, "input_end": None, "first_output_audio": None,
+              "last_output_audio": None, "first_speech_audio": None,
+              "last_speech_audio": None}
+    collected = new_collected()
+    stop = threading.Event()
+    sender_errors = []
+    sender = None
+
+    # step 2: WebSocket
+    ws = connect(streaming_url, token)
+    try:
+        ws.settimeout(RECV_POLL_S)  # short recv() so we can check the end
+        sender = threading.Thread(
+            target=send_audio,
+            args=(ws, audio_path, timing, stop, sender_errors),
+            daemon=True,
+        )
+        sender.start()
+
+        while not is_finished(timing, collected, time.perf_counter()):
+            if sender_errors:
+                raise RuntimeError("Audio sending failed") from sender_errors[0]
+            try:
+                event = receive(ws)
+            except (ConnectionError, websocket.WebSocketConnectionClosedException):
+                if timing["input_end"] is None:
+                    raise
+                break  # server closed after the input ended
+            if event is not None:
+                handle_event(event, time.perf_counter(), timing, collected)
+    finally:
+        timing["session_end"] = time.perf_counter()
+        timing["timed_out"] = not collected["done"] and hit_max_wait(
+            timing, timing["session_end"])
+        stop.set()
+        ws.close()
+        if sender is not None:
+            sender.join(timeout=5)
+
+    if sender_errors:
+        raise RuntimeError("Audio sending failed") from sender_errors[0]
+    if not collected["audio"]:
+        raise RuntimeError("Session finished without translated audio")
+    if timing["first_speech_audio"] is None:
+        raise RuntimeError("DeepL returned only silence (no translated speech)")
+
+    write_output_wav(output_path, collected["audio"])
+    return (
+        joined_text(collected["source_segments"]),
+        joined_text(collected["target_segments"]),
+        build_latency(timing, input_duration_s),
+    )
