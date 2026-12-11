@@ -117,3 +117,43 @@ def test_build_session_request(voice, source, target):
     assert body["target_languages"] == [target]
     assert body["target_media_languages"] == [target]
     assert body["message_format"] == "json"
+
+class FakeResponse(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        self.close()
+
+
+def fake_session_ok(calls):
+    def urlopen(request, timeout):
+        calls.append({"url": request.full_url, "headers": dict(request.header_items()),
+                      "body": json.loads(request.data), "timeout": timeout})
+        return FakeResponse(json.dumps({
+            "streaming_url": "wss://api.deepl.com/v3/voice/realtime/connect",
+            "token": "one/time+token", "session_id": "abc"}).encode())
+    return urlopen
+
+
+def test_request_session_ok(voice, monkeypatch):
+    calls = []
+    monkeypatch.setattr(voice.urllib.request, "urlopen", fake_session_ok(calls))
+    url, token = voice.request_session("pro-key", {"a": 1})
+    assert url == "wss://api.deepl.com/v3/voice/realtime/connect"
+    assert token == "one/time+token"
+    call = calls[0]
+    assert call["url"] == voice.SESSION_URL
+    assert call["headers"]["Authorization"] == "DeepL-Auth-Key pro-key"
+    assert call["body"] == {"a": 1}
+    assert call["timeout"] == voice.SESSION_TIMEOUT_S
+
+
+def test_request_session_http_error(voice, monkeypatch):
+    def urlopen(request, timeout):
+        raise urllib.error.HTTPError(
+            request.full_url, 403, "Forbidden", {},
+            io.BytesIO(b'{"message": "Voice API not enabled"}'))
+    monkeypatch.setattr(voice.urllib.request, "urlopen", urlopen)
+    with pytest.raises(RuntimeError, match="HTTP 403.*Voice API not enabled"):
+        voice.request_session("pro-key", {})
