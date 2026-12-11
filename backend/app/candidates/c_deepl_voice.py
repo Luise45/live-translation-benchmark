@@ -80,3 +80,27 @@ def to_deepl_language(code: str) -> str:
     if language not in SUPPORTED_LANGUAGES:
         raise ValueError(f"Language not supported by DeepL Voice: {code!r}")
     return language
+
+def _read_wav_as_float(path: Path) -> tuple[np.ndarray, int, int]:
+    """Reads a 16-bit PCM WAV as float32 in [-1, 1], already mono.
+
+    Returns (samples, sample_rate, original_channels).
+    """
+    with wave.open(str(path), "rb") as audio:
+        channels = audio.getnchannels()
+        sampwidth = audio.getsampwidth()
+        rate = audio.getframerate()
+        comptype = audio.getcomptype()
+        raw = audio.readframes(audio.getnframes())
+
+    if comptype != "NONE":
+        raise ValueError(f"Compressed WAV ({comptype}) is not supported")
+    if sampwidth != 2:
+        raise ValueError("Only 16-bit PCM WAV is supported")
+    if not raw:
+        raise ValueError("Input recording is empty")
+
+    samples = np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768.0
+    if channels > 1:  # stereo -> mono (average of the channels)
+        samples = samples.reshape(-1, channels).mean(axis=1)
+    return samples, rate, channels
