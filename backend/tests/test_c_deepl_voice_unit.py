@@ -137,3 +137,14 @@ def test_both_directions(fake_voice, tmp_path, source, target):
     unit_price = result.metadata["costs"]["stages"]["s2s"]["unit_price"]
     assert result.cost_usd == pytest.approx(unit_price / 60)
     assert result.metadata["usage"] == {"s2s": {"audio_seconds": 1.0}}
+
+def test_missing_audio_file(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        c_deepl_voice.DeepLVoiceCandidate().translate(tmp_path / "nope.wav", "de", "en")
+
+
+def test_unsupported_language_stops_before_api(fake_voice, tmp_path):
+    audio = write_wav(tmp_path / "in.wav", 16000, 1)
+    with pytest.raises(ValueError, match="not supported"):
+        c_deepl_voice.DeepLVoiceCandidate().translate(audio, "de", "sw")
+    assert fake_voice == []  # integration was not called
