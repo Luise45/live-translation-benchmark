@@ -159,3 +159,77 @@ def _load_env() -> None:
         if (directory / ".env").is_file():
             load_dotenv(directory / ".env", override=False)
             return
+
+class DeepLVoiceCandidate(Candidate):
+    """DeepL Voice API as a Speech-to-Speech candidate."""
+
+    name = "deepl_voice_s2s"
+    provider = "deepl"
+    architecture = "s2s"
+
+    def __init__(self) -> None:
+        _load_env()
+        self.price_config = load_price_config(self.name)
+
+    def translate(
+        self,
+        audio_path: Path,
+        source_language: str,
+        target_language: str,
+    ) -> CandidateResult:
+        # import here, so the runner can list candidates without websocket-client
+        from app.integrations import i_deepl_voice
+
+        audio_path = Path(audio_path)
+        if not audio_path.is_file():
+            raise FileNotFoundError(f"Audio file not found: {audio_path}")
+
+        # 2. language codes (checked before any API call)
+        deepl_source = to_deepl_language(source_language)
+        deepl_target = to_deepl_language(target_language)
+
+        with tempfile.TemporaryDirectory(prefix="c_deepl_voice_") as tmp:
+            work_dir = Path(tmp)
+
+            # 1. Audio -> 16 kHz mono PCM16
+            prepared_path, conversion = prepare_audio(audio_path, work_dir)
+            input_duration_s = _wav_duration_s(prepared_path)
+            output_path = work_dir / "translated.wav"
+
+            # 3. Call the integration and measure the time
+            start = time.perf_counter()
+            source_transcript, translated_transcript, latency = i_deepl_voice.translate(
+                prepared_path, output_path, deepl_source, deepl_target,
+            )
+            total_ms = (time.perf_counter() - start) * 1000.0
+
+            translated_audio = output_path.read_bytes()
+            output_duration_s = _wav_duration_s(output_path)
+
+        # 4. cost from the price config and the shared result
+        costs = calculate_candidate_costs(input_duration_s, self.price_config)
+        return CandidateResult(
+            provider=self.provider,
+            architecture=self.architecture,
+            source_language=deepl_source,
+            target_language=deepl_target,
+            source_transcript=(source_transcript or "").strip() or None,
+            translated_transcript=(translated_transcript or "").strip() or None,
+            translated_audio=translated_audio,
+            time_to_first_audio_ms=latency.get("first_audio_latency_ms"),
+            total_processing_time_ms=round(total_ms, 1),
+            candidate=self.name,
+            model=MODEL,
+            input_audio_duration_s=round(input_duration_s, 3),
+            output_audio_duration_s=round(output_duration_s, 3),
+            output_sample_rate=i_deepl_voice.OUTPUT_SAMPLE_RATE,
+            cost_usd=total_usd(costs) if costs else None,
+            metadata={
+                "audio_conversion": conversion,
+                "latency": latency,
+                "requested_source_language": source_language,
+                "requested_target_language": target_language,
+                "usage": {"s2s": {"audio_seconds": round(input_duration_s, 3)}},
+                "costs": costs,
+            },
+        )
