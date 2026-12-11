@@ -219,3 +219,11 @@ def test_send_audio_streams_chunks(voice, tmp_path):
     assert ws.sent[-1] == {"end_of_source_media": {}}
     assert timing["input_end"] >= timing["input_start"]
     assert errors == []
+
+def loud_pcm(samples, value=2000):
+    return value.to_bytes(2, "little", signed=True) * samples
+
+
+def test_has_speech(voice):
+    assert voice.has_speech(b"\x00\x00" * 100) is False
+    assert voice.has_speech(b"\x00\x00" * 99 + (3000).to_bytes(2, "little", signed=True)) is True
