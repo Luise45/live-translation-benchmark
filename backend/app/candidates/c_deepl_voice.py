@@ -138,3 +138,11 @@ def prepare_audio(input_path: Path, work_dir: Path) -> tuple[Path, dict]:
 
     return converted_path, {"converted": True, "original_sample_rate": rate,
                             "original_channels": channels}
+
+
+def calculate_candidate_costs(input_duration_s: float, price_config: dict | None) -> dict | None:
+    """DeepL bills the minutes of source audio (one stage "s2s")."""
+    if not price_config:
+        return None
+    usage = {"s2s": {"audio_seconds": input_duration_s}}
+    return calculate_costs(usage, price_config)
