@@ -105,3 +105,22 @@ def build_session_request(source_language: str, target_language: str) -> dict:
         "target_media_content_type": TARGET_CONTENT_TYPE,
         "message_format": "json",
     }
+
+def request_session(api_key: str, body: dict) -> tuple[str, str]:
+    """POST /v3/voice/realtime. Returns (streaming_url, token)."""
+    request = urllib.request.Request(
+        SESSION_URL,
+        data=json.dumps(body).encode("utf-8"),
+        headers={
+            "Authorization": f"DeepL-Auth-Key {api_key}",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=SESSION_TIMEOUT_S) as response:
+            data = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"DeepL session request failed: HTTP {exc.code}: {detail}") from exc
+    return data["streaming_url"], data["token"]
