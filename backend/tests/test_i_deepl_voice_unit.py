@@ -286,3 +286,21 @@ def test_hit_max_wait(voice):
     assert voice.hit_max_wait({"input_end": 0.0}, max_wait + 1) is True
     assert voice.hit_max_wait({"input_end": 0.0}, 1.0) is False
     assert voice.hit_max_wait({}, 999.0) is False
+
+def test_write_output_wav(voice, tmp_path):
+    path = tmp_path / "out.wav"
+    voice.write_output_wav(path, [b"\x00\x00" * 12000, b"\x00\x00" * 12000])
+    with wave.open(str(path)) as w:
+        assert (w.getnchannels(), w.getframerate(), w.getnframes()) == (1, 24000, 24000)
+
+
+def test_build_latency(voice):
+    timing = {"input_start": 1.0, "input_end": 5.0, "first_output_audio": 1.6,
+              "first_speech_audio": 1.9, "last_speech_audio": 5.5}
+    latency = voice.build_latency(timing, 4.0)
+    assert latency["first_audio_latency_ms"] == pytest.approx(900.0)  # first speech
+    assert latency["first_any_audio_latency_ms"] == pytest.approx(600.0)
+    assert latency["completion_lag_ms"] == pytest.approx(500.0)
+    assert latency["input_duration_seconds"] == 4.0
+    assert latency["timed_out"] is False
+    assert voice.build_latency({"timed_out": True}, 1.0)["timed_out"] is True
