@@ -163,3 +163,41 @@ def test_connect_adds_token(voice):
     voice.websocket.create_connection = lambda url, **kw: calls.append(url) or "ws"
     assert voice.connect("wss://host/connect", "one/time+token") == "ws"
     assert calls == ["wss://host/connect?token=one%2Ftime%2Btoken"]
+
+class ScriptedWebSocket:
+    """Returns prepared messages one by one; an Exception class is raised."""
+
+    def __init__(self, messages):
+        self.messages = list(messages)
+        self.sent = []
+
+    def recv(self):
+        message = self.messages.pop(0)
+        if isinstance(message, type) and issubclass(message, Exception):
+            raise message()
+        return message
+
+    def send(self, message):
+        self.sent.append(json.loads(message))
+
+
+def test_receive_text_and_bytes(voice):
+    ws = ScriptedWebSocket(['{"a": 1}', b'{"b": 2}'])
+    assert voice.receive(ws) == {"a": 1}
+    assert voice.receive(ws) == {"b": 2}
+
+
+def test_receive_timeout_returns_none(voice):
+    assert voice.receive(ScriptedWebSocket([FakeTimeout])) is None
+
+
+def test_receive_deepl_error(voice):
+    error = {"error": {"request_type": "x", "error_code": 400, "reason_code": 1,
+                       "error_message": "Audio format not supported"}}
+    with pytest.raises(RuntimeError, match="Audio format not supported"):
+        voice.receive(ScriptedWebSocket([json.dumps(error)]))
+
+
+def test_receive_closed_connection(voice):
+    with pytest.raises(ConnectionError):
+        voice.receive(ScriptedWebSocket([""]))
