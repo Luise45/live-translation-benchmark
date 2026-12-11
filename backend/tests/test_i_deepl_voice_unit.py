@@ -227,3 +227,46 @@ def loud_pcm(samples, value=2000):
 def test_has_speech(voice):
     assert voice.has_speech(b"\x00\x00" * 100) is False
     assert voice.has_speech(b"\x00\x00" * 99 + (3000).to_bytes(2, "little", signed=True)) is True
+
+def media_event(*packets):
+    return {"target_media_chunk": {"language": "en", "duration": 100,
+                                   "data": [base64.b64encode(p).decode() for p in packets]}}
+
+
+def test_handle_event_collects_audio_and_speech_times(voice):
+    timing, collected = {}, voice.new_collected()
+    voice.handle_event(media_event(b"\x00\x00" * 10), 1.0, timing, collected)  # silence
+    voice.handle_event(media_event(loud_pcm(10), loud_pcm(10)), 2.0, timing, collected)
+    voice.handle_event(media_event(b"\x00\x00" * 10), 3.0, timing, collected)  # silence
+
+    assert len(collected["audio"]) == 4
+    assert timing["first_output_audio"] == 1.0
+    assert timing["first_speech_audio"] == 2.0  # silence does not count
+    assert timing["last_speech_audio"] == 2.0
+    assert timing["last_output_audio"] == 3.0
+
+
+def test_handle_event_collects_transcripts(voice):
+    timing, collected = {}, voice.new_collected()
+    second = {"text": "wie geht's?", "start_time": 900, "end_time": 1500}
+    first = {"text": "Hallo,", "start_time": 0, "end_time": 800}
+    voice.handle_event({"source_transcript_update": {
+        "concluded": [second], "tentative": [{"text": "x", "start_time": 2000}]}},
+        1.0, timing, collected)
+    voice.handle_event({"source_transcript_update": {
+        "concluded": [first, second], "tentative": []}}, 1.1, timing, collected)
+    voice.handle_event({"target_transcript_update": {
+        "language": "en", "concluded": [{"text": "Hello", "start_time": 0, "end_time": 800}],
+        "tentative": []}}, 1.2, timing, collected)
+
+    assert voice.joined_text(collected["source_segments"]) == "Hallo, wie geht's?"
+    assert voice.joined_text(collected["target_segments"]) == "Hello"
+    assert collected["done"] is False
+
+
+def test_handle_event_end_of_stream(voice):
+    timing, collected = {}, voice.new_collected()
+    voice.handle_event({"end_of_target_media": {"language": "en"}}, 1.0, timing, collected)
+    assert collected["done"] is False
+    voice.handle_event({"end_of_stream": {}}, 1.1, timing, collected)
+    assert collected["done"] is True
