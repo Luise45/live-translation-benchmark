@@ -146,3 +146,16 @@ def calculate_candidate_costs(input_duration_s: float, price_config: dict | None
         return None
     usage = {"s2s": {"audio_seconds": input_duration_s}}
     return calculate_costs(usage, price_config)
+
+def _wav_duration_s(path: Path) -> float:
+    with wave.open(str(path), "rb") as audio:
+        return audio.getnframes() / audio.getframerate()
+
+
+def _load_env() -> None:
+    """Loads the first .env found in this folder or a parent folder."""
+    here = Path(__file__).resolve()
+    for directory in (here.parent, *here.parents):
+        if (directory / ".env").is_file():
+            load_dotenv(directory / ".env", override=False)
+            return
