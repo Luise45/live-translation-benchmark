@@ -19,11 +19,16 @@ does not contain:
 from collections.abc import Callable
 from pathlib import Path
 
-from app.benchmark.performance_checks.transcription_quality import wer
 from app.benchmark.performance_checks.content import entities, negation, terminology
 from app.benchmark.performance_checks.latency import latency
 from app.benchmark.performance_checks.stability import stability
-from app.benchmark.performance_checks.translation_quality import chrf, comet, cometkiwi, xcomet
+from app.benchmark.performance_checks.transcription_quality import wer
+from app.benchmark.performance_checks.translation_quality import (
+    chrf,
+    comet,
+    cometkiwi,
+    xcomet,
+)
 
 # All checks share this signature: (records, references) -> results
 Check = Callable[[list[dict], dict[str, dict]], dict]

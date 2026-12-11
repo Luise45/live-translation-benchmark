@@ -12,6 +12,7 @@ does not contain:
 - degradations (see degradations.py)
 - permanent file output
 """
+
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path

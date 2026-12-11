@@ -18,15 +18,14 @@ https://ai.google.dev/gemini-api/docs/models/gemini-3.5-live-translate-preview
 
 import base64
 import json
-from array import array
 import os
 import threading
 import time
 import wave
+from array import array
 from pathlib import Path
 
 import websocket
-
 
 MODEL = "gemini-3.5-live-translate-preview"
 URL = (
@@ -34,10 +33,10 @@ URL = (
     "google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
 )
 
-INPUT_SAMPLE_RATE = 16000   # Gemini expects 16 kHz input
+INPUT_SAMPLE_RATE = 16000  # Gemini expects 16 kHz input
 OUTPUT_SAMPLE_RATE = 24000  # Gemini sends 24 kHz output
-SAMPLE_WIDTH = 2            # PCM16 = 2 bytes per sample
-CHUNK_MS = 100              # Docs: send audio in 100 ms chunks
+SAMPLE_WIDTH = 2  # PCM16 = 2 bytes per sample
+CHUNK_MS = 100  # Docs: send audio in 100 ms chunks
 CHUNK_FRAMES = INPUT_SAMPLE_RATE * CHUNK_MS // 1000
 
 # Gemini translates continuously and has no clear "finished" event.
@@ -66,8 +65,12 @@ def check_input_audio(audio_path: Path) -> float:
     Returns the duration in seconds.
     """
     with wave.open(str(audio_path), "rb") as audio:
-        params = (audio.getnchannels(), audio.getsampwidth(),
-                  audio.getframerate(), audio.getcomptype())
+        params = (
+            audio.getnchannels(),
+            audio.getsampwidth(),
+            audio.getframerate(),
+            audio.getcomptype(),
+        )
         if params != (1, SAMPLE_WIDTH, INPUT_SAMPLE_RATE, "NONE"):
             raise ValueError("Input must be a 16 kHz, mono, PCM16 WAV file")
         if audio.getnframes() == 0:
@@ -124,7 +127,8 @@ def connect(api_key: str):
     """Opens the WebSocket. The key goes in the x-goog-api-key header,
     so it is not part of the URL (and not in any logs)."""
     return websocket.create_connection(
-        URL, header=[f"x-goog-api-key: {api_key}"], timeout=30)
+        URL, header=[f"x-goog-api-key: {api_key}"], timeout=30
+    )
 
 
 def start_session(ws, target_language: str) -> None:
@@ -154,8 +158,9 @@ def audio_message(chunk: bytes) -> dict:
     }
 
 
-def send_audio(ws, audio_path: Path, timing: dict, stop: threading.Event,
-               errors: list) -> None:
+def send_audio(
+    ws, audio_path: Path, timing: dict, stop: threading.Event, errors: list
+) -> None:
     """Thread target: sends the WAV in real time, then audioStreamEnd.
 
     Writes timing["input_start"] and timing["input_end"].
@@ -190,11 +195,17 @@ def has_speech(chunk: bytes) -> bool:
 
 def new_collected() -> dict:
     """Empty container for everything we receive."""
-    return {"audio": [], "speech_chunks": 0,
-            "source_transcript": [], "translated_transcript": []}
+    return {
+        "audio": [],
+        "speech_chunks": 0,
+        "source_transcript": [],
+        "translated_transcript": [],
+    }
 
 
-def handle_event(event: dict, received_at: float, timing: dict, collected: dict) -> None:
+def handle_event(
+    event: dict, received_at: float, timing: dict, collected: dict
+) -> None:
     """Takes one server event and stores audio and transcripts."""
     content = event.get("serverContent") or {}
 
@@ -263,16 +274,17 @@ def build_latency(timing: dict, input_duration_s: float) -> dict:
     completion_lag_ms: end of sending -> last translated speech."""
     return {
         "first_audio_latency_ms": elapsed_ms(
-            timing.get("first_speech_audio"), timing.get("input_start")),
+            timing.get("first_speech_audio"), timing.get("input_start")
+        ),
         "first_any_audio_latency_ms": elapsed_ms(
-            timing.get("first_output_audio"), timing.get("input_start")),
-        "completion_lag_ms": elapsed_ms(
-            _last_speech(timing), timing.get("input_end")),
+            timing.get("first_output_audio"), timing.get("input_start")
+        ),
+        "completion_lag_ms": elapsed_ms(_last_speech(timing), timing.get("input_end")),
         "input_duration_seconds": round(input_duration_s, 3),
         # time we only waited for the idle timeout (no speech came anymore)
         "idle_wait_ms": elapsed_ms(
-            timing.get("session_end"),
-            _last_speech(timing) or timing.get("input_end")),
+            timing.get("session_end"), _last_speech(timing) or timing.get("input_end")
+        ),
         # True: stopped at MAX_WAIT_AFTER_INPUT_S, translation may be cut off
         "timed_out": bool(timing.get("timed_out")),
     }
@@ -290,9 +302,14 @@ def translate(audio_path: Path, output_path: Path, target_language: str = "en"):
     input_duration_s = check_input_audio(audio_path)
     api_key = get_api_key()
 
-    timing = {"input_start": None, "input_end": None, "first_output_audio": None,
-              "last_output_audio": None, "first_speech_audio": None,
-              "last_speech_audio": None}
+    timing = {
+        "input_start": None,
+        "input_end": None,
+        "first_output_audio": None,
+        "last_output_audio": None,
+        "first_speech_audio": None,
+        "last_speech_audio": None,
+    }
     collected = new_collected()
     stop = threading.Event()
     sender_errors = []
@@ -343,7 +360,8 @@ def translate(audio_path: Path, output_path: Path, target_language: str = "en"):
     latency = build_latency(timing, input_duration_s)
     received_bytes = sum(len(chunk) for chunk in collected["audio"])
     latency["received_output_seconds"] = round(
-        received_bytes / (OUTPUT_SAMPLE_RATE * SAMPLE_WIDTH), 3)
+        received_bytes / (OUTPUT_SAMPLE_RATE * SAMPLE_WIDTH), 3
+    )
     return (
         "".join(collected["source_transcript"]),
         "".join(collected["translated_transcript"]),

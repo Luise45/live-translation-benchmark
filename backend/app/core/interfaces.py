@@ -1,4 +1,3 @@
-
 """Shared interfaces for benchmark candidates and streaming providers."""
 
 from collections.abc import Callable
@@ -8,8 +7,8 @@ from typing import Protocol
 
 from app.core.models import CandidateResult, STTSegment
 
-
 # Interface for complete benchmark candidates
+
 
 class Candidate(Protocol):
     """Shared interface for S2S and cascade candidates."""
@@ -35,6 +34,7 @@ class Candidate(Protocol):
 
 
 # Cascade provider interfaces
+
 
 class STTProvider(Protocol):
     name: str
@@ -84,7 +84,9 @@ class TTSProvider(Protocol):
         """Release connections; safe to call more than once."""
         ...
 
-    def synthesize_stream(self, text: str, *, on_chunk: Callable[[bytes], None]) -> bytes:
+    def synthesize_stream(
+        self, text: str, *, on_chunk: Callable[[bytes], None]
+    ) -> bytes:
         """Call on_chunk for each received audio block, then return the complete audio file.
 
         Chunk encoding is provider-specific (ElevenLabs WAV mode: PCM16 mono,

@@ -31,7 +31,9 @@ if TYPE_CHECKING:
 Factor = Callable[[np.ndarray, int, dict[str, Any], int], np.ndarray]
 
 
-def apply_noise(audio: np.ndarray, sr: int, params: dict[str, Any], seed: int) -> np.ndarray:
+def apply_noise(
+    audio: np.ndarray, sr: int, params: dict[str, Any], seed: int
+) -> np.ndarray:
     """Mix background noise into the audio at a target SNR.
 
     params: snr_db, noise_path.
@@ -41,7 +43,9 @@ def apply_noise(audio: np.ndarray, sr: int, params: dict[str, Any], seed: int) -
     raise NotImplementedError
 
 
-def apply_packet_loss(audio: np.ndarray, sr: int, params: dict[str, Any], seed: int) -> np.ndarray:
+def apply_packet_loss(
+    audio: np.ndarray, sr: int, params: dict[str, Any], seed: int
+) -> np.ndarray:
     """Drop packets at random and fill them with silence (no concealment).
 
     params: loss_rate (e.g. 0.02), packet_ms (e.g. 20).
@@ -49,7 +53,9 @@ def apply_packet_loss(audio: np.ndarray, sr: int, params: dict[str, Any], seed: 
     raise NotImplementedError
 
 
-def apply_clipping(audio: np.ndarray, sr: int, params: dict[str, Any], seed: int) -> np.ndarray:
+def apply_clipping(
+    audio: np.ndarray, sr: int, params: dict[str, Any], seed: int
+) -> np.ndarray:
     """Overdrive the signal so that a target share of samples is clipped.
 
     params: clip_fraction (e.g. 0.01).
@@ -57,7 +63,9 @@ def apply_clipping(audio: np.ndarray, sr: int, params: dict[str, Any], seed: int
     raise NotImplementedError
 
 
-def apply_reverb(audio: np.ndarray, sr: int, params: dict[str, Any], seed: int) -> np.ndarray:
+def apply_reverb(
+    audio: np.ndarray, sr: int, params: dict[str, Any], seed: int
+) -> np.ndarray:
     """Add room reverberation with a synthetic room impulse response.
 
     params: rt60_s, drr_db. Output keeps the original length.
@@ -65,7 +73,9 @@ def apply_reverb(audio: np.ndarray, sr: int, params: dict[str, Any], seed: int) 
     raise NotImplementedError
 
 
-def apply_volume(audio: np.ndarray, sr: int, params: dict[str, Any], seed: int) -> np.ndarray:
+def apply_volume(
+    audio: np.ndarray, sr: int, params: dict[str, Any], seed: int
+) -> np.ndarray:
     """Make the signal quieter: peak-normalize, then apply a gain.
 
     params: gain_db (negative, e.g. -20).
@@ -73,7 +83,9 @@ def apply_volume(audio: np.ndarray, sr: int, params: dict[str, Any], seed: int) 
     raise NotImplementedError
 
 
-def apply_narrowband(audio: np.ndarray, sr: int, params: dict[str, Any], seed: int) -> np.ndarray:
+def apply_narrowband(
+    audio: np.ndarray, sr: int, params: dict[str, Any], seed: int
+) -> np.ndarray:
     """Simulate telephone quality: band-pass 300-3400 Hz and 8 kHz sampling.
 
     Returns audio at the original sample rate, so all factors share one signature.

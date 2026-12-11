@@ -3,7 +3,6 @@
 from collections.abc import Mapping
 from math import isclose, isfinite
 
-
 CORE_CRITERIA = (
     "translation_accuracy",
     "critical_information",
@@ -27,8 +26,7 @@ def calculate_overall_score(
     _validate_criterion_weights(criterion_weights)
 
     return sum(
-        normalized_criterion_scores[criterion_name]
-        * criterion_weights[criterion_name]
+        normalized_criterion_scores[criterion_name] * criterion_weights[criterion_name]
         for criterion_name in CORE_CRITERIA
     )
 
@@ -41,15 +39,11 @@ def _validate_criterion_scores(
 
     missing_criteria = required_criteria - provided_criteria
     if missing_criteria:
-        raise ValueError(
-            f"Missing core criterion scores: {sorted(missing_criteria)}"
-        )
+        raise ValueError(f"Missing core criterion scores: {sorted(missing_criteria)}")
 
     unexpected_criteria = provided_criteria - required_criteria
     if unexpected_criteria:
-        raise ValueError(
-            f"Unexpected criterion scores: {sorted(unexpected_criteria)}"
-        )
+        raise ValueError(f"Unexpected criterion scores: {sorted(unexpected_criteria)}")
 
     for criterion_name in CORE_CRITERIA:
         criterion_score = normalized_criterion_scores[criterion_name]
@@ -57,14 +51,10 @@ def _validate_criterion_scores(
         if not isinstance(criterion_score, (int, float)) or isinstance(
             criterion_score, bool
         ):
-            raise TypeError(
-                f"Criterion score '{criterion_name}' must be a number."
-            )
+            raise TypeError(f"Criterion score '{criterion_name}' must be a number.")
 
         if not isfinite(criterion_score):
-            raise ValueError(
-                f"Criterion score '{criterion_name}' must be finite."
-            )
+            raise ValueError(f"Criterion score '{criterion_name}' must be finite.")
 
         if not 0 <= criterion_score <= 100:
             raise ValueError(
@@ -80,15 +70,11 @@ def _validate_criterion_weights(
 
     missing_criteria = required_criteria - provided_criteria
     if missing_criteria:
-        raise ValueError(
-            f"Missing criterion weights: {sorted(missing_criteria)}"
-        )
+        raise ValueError(f"Missing criterion weights: {sorted(missing_criteria)}")
 
     unexpected_criteria = provided_criteria - required_criteria
     if unexpected_criteria:
-        raise ValueError(
-            f"Unexpected criterion weights: {sorted(unexpected_criteria)}"
-        )
+        raise ValueError(f"Unexpected criterion weights: {sorted(unexpected_criteria)}")
 
     for criterion_name in CORE_CRITERIA:
         criterion_weight = criterion_weights[criterion_name]
@@ -96,14 +82,10 @@ def _validate_criterion_weights(
         if not isinstance(criterion_weight, (int, float)) or isinstance(
             criterion_weight, bool
         ):
-            raise TypeError(
-                f"Criterion weight '{criterion_name}' must be a number."
-            )
+            raise TypeError(f"Criterion weight '{criterion_name}' must be a number.")
 
         if not isfinite(criterion_weight):
-            raise ValueError(
-                f"Criterion weight '{criterion_name}' must be finite."
-            )
+            raise ValueError(f"Criterion weight '{criterion_name}' must be finite.")
 
         if not 0 <= criterion_weight <= 1:
             raise ValueError(

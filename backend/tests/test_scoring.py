@@ -2,7 +2,6 @@ import pytest
 
 from app.benchmark.scoring import calculate_overall_score
 
-
 WORKING_CRITERION_WEIGHTS = {
     "translation_accuracy": 0.30,
     "critical_information": 0.20,
