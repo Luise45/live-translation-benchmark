@@ -32,7 +32,7 @@ from array import array
 # wss = WebSocket Secure connection.
 URL = "wss://api.openai.com/v1/realtime/translations?model=gpt-realtime-translate"
 SAMPLE_RATE = 24000 # The audio has 24,000 samples per second.
-CHUNK_FRAMES = 4800  # Frames sent per message. Mono: one frame = one sample. 4800 / 24000 = 0.2 s of audio per message
+CHUNK_FRAMES = 2400  # 2400 / 24000 = 0.1 s, same chunk duration as the cascade
 #BYTES_PER_SAMPLE = 2  # 16 Bit pro Messwert
 
 # Silence detection. The value 200 is an estimate (approx. -44 dBFS).
@@ -113,14 +113,17 @@ def translate(audio_path: Path, output_path: Path, target_language: str = "en"):
                    # Remember when input started (baseline for latency measurement)
 
                  timing["input_start"] = time.perf_counter()
-                   # Time at which the next chunk should be sent
-                 deadline = time.perf_counter()
+                 deadline = timing["input_start"]
                  while not stop.is_set():
+        
                     chunk = audio.readframes(CHUNK_FRAMES)
                        # Empty chunk = end of file
                     if not chunk:
                         break
-
+               # A chunk is only available once it has been fully "spoken"
+                    deadline += len(chunk) / (SAMPLE_RATE * 2)
+                    if stop.wait(max(0, deadline - time.perf_counter())):
+                        return
                     ws.send(json.dumps({
                        "type": "session.input_audio_buffer.append",
                        "audio": base64.b64encode(chunk).decode("ascii"),
@@ -166,7 +169,7 @@ def translate(audio_path: Path, output_path: Path, target_language: str = "en"):
                     raise RuntimeError("Received unexpected audio format")
                  # Decode Base64 back into audio bytes. Non-empty chunks are stored in the order received.
                 data = base64.b64decode(event["delta"], validate=True)
-                #print(f"{received_at - timing['input_start']:6.2f}s  {len(data):6d} bytes  peak={max(data) if data else 0}")
+                print(f"{received_at - timing['input_start']:6.2f}s  {len(data):6d} bytes  peak={max(data) if data else 0}")
                 if data:
                     audio_chunks.append(data)
                     if not _is_silent(data):
