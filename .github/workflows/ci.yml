@@ -27,3 +27,15 @@ jobs:
       # 4. Install dependencies
       - name: Install dependencies
         run: uv sync --dev
+
+      # 5. Run Linter (Ruff) — checks code for errors
+      - name: Run Ruff Linter
+        run: uvx ruff check .
+
+      # 6. Format checking (Ruff) - checks indentation etc.
+      - name: Check formatting with Ruff
+        run: uvx ruff format --check .
+
+      # 7. Run unit tests (Pytest)
+      - name: Run Unit Tests
+        run: uv run pytest
