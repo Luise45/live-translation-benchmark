@@ -146,3 +146,7 @@ def receive(ws):
         raise RuntimeError(
             f"DeepL: {error.get('error_message')} (code {error.get('error_code')})")
     return event
+
+def audio_message(chunk: bytes) -> dict:
+    """One audio chunk as source_media_chunk message (base64 PCM16, 16 kHz)."""
+    return {"source_media_chunk": {"data": base64.b64encode(chunk).decode("ascii")}}
