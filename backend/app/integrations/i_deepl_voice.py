@@ -54,3 +54,8 @@ MAX_WAIT_AFTER_INPUT_S = 30.0     # safety limit if end_of_stream never comes
 # A chunk counts as speech if its loudest sample is above this value.
 # Same threshold as SILENCE_PEAK in i_openai.py.
 SPEECH_PEAK = 200
+def elapsed_ms(end, start):
+    """Time between two perf_counter() values in ms, or None if one is missing."""
+    if end is None or start is None:
+        return None
+    return round((end - start) * 1000, 2)
