@@ -129,3 +129,20 @@ def connect(streaming_url: str, token: str):
     """Opens the WebSocket. The one-time token is a query parameter."""
     url = f"{streaming_url}?token={urllib.parse.quote(token, safe='')}"
     return websocket.create_connection(url, timeout=30)
+
+def receive(ws):
+    """Reads one message. Returns a dict, or None on a short timeout."""
+    try:
+        message = ws.recv()
+    except websocket.WebSocketTimeoutException:
+        return None
+    if not message:
+        raise ConnectionError("DeepL closed the connection")
+    if isinstance(message, bytes):
+        message = message.decode("utf-8")
+    event = json.loads(message)
+    if "error" in event:
+        error = event["error"] or {}
+        raise RuntimeError(
+            f"DeepL: {error.get('error_message')} (code {error.get('error_code')})")
+    return event
