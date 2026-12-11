@@ -106,3 +106,14 @@ def test_get_api_key_free_key_is_rejected(voice, monkeypatch):
     monkeypatch.setenv("DEEPL_API_KEY", "abc-123:fx")
     with pytest.raises(ValueError, match="Free key"):
         voice.get_api_key()
+
+@pytest.mark.parametrize("source, target", [("de", "en"), ("en", "de")])
+def test_build_session_request(voice, source, target):
+    body = voice.build_session_request(source, target)
+    assert body["source_media_content_type"] == "audio/pcm;encoding=s16le;rate=16000"
+    assert body["target_media_content_type"] == "audio/pcm;encoding=s16le;rate=24000"
+    assert body["source_language"] == source
+    assert body["source_language_mode"] == "auto"
+    assert body["target_languages"] == [target]
+    assert body["target_media_languages"] == [target]
+    assert body["message_format"] == "json"
