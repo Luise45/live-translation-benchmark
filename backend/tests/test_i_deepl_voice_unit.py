@@ -157,3 +157,9 @@ def test_request_session_http_error(voice, monkeypatch):
     monkeypatch.setattr(voice.urllib.request, "urlopen", urlopen)
     with pytest.raises(RuntimeError, match="HTTP 403.*Voice API not enabled"):
         voice.request_session("pro-key", {})
+
+def test_connect_adds_token(voice):
+    calls = []
+    voice.websocket.create_connection = lambda url, **kw: calls.append(url) or "ws"
+    assert voice.connect("wss://host/connect", "one/time+token") == "ws"
+    assert calls == ["wss://host/connect?token=one%2Ftime%2Btoken"]
