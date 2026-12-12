@@ -1,14 +1,35 @@
 # Provider-Integration: Google Cloud Text-to-Speech.
+# TTSProvider: close(), synthesize(text) -> bytes, audio_format
+# StreamingTTSProvider: synthesize_stream(text, on_chunk=...) -> bytes
 from google.cloud import texttospeech
 import os
 import wave
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from io import BytesIO
 from google.cloud import texttospeech
 from app.integrations.i_google_common import close_client, to_bcp47
 
 SAMPLE_RATE = 24000
-MODEL_ID = "google-cloud-tts"
+MODEL_ID = "google-cloud-tts-chirp3-hd"
+DEFAULT_VOICE_NAME = "Kore"
+
+def _strip_wav_header(chunk: bytes) -> bytes:
+   # if a streaming chunk starts with header. Remove header.
+    if chunk[:4] != b"RIFF":
+        return chunk
+    marker = chunk.find(b"data", 12, 200)
+    if marker == -1:
+        return chunk[44:]
+    return chunk[marker + 8:] 
+
+def _pcm_to_wav(pcm: bytes) -> bytes:
+    buffer = BytesIO()
+    with wave.open(buffer, "wb") as audio:
+        audio.setnchannels(1)
+        audio.setsampwidth(2)
+        audio.setframerate(SAMPLE_RATE)
+        audio.writeframes(pcm)
+    return buffer.getvalue()
 
 class GoogleTTSProvider:
     name = "google_tts"
@@ -26,8 +47,17 @@ class GoogleTTSProvider:
             raise ValueError(f"Unsupported TTS language: {target_language!r}")
         self.client = texttospeech.TextToSpeechClient()
         self.timeout_seconds = timeout_seconds
-        self.voice = voice or os.getenv("GOOGLE_TTS_VOICE") or None
         self.speaking_rate = speaking_rate
+
+        full_name = voice or os.getenv("GOOGLE_TTS_VOICE") or None
+        if full_name:
+            self.voice = full_name
+        else:
+            short = os.getenv("GOOGLE_TTS_VOICE_NAME", DEFAULT_VOICE_NAME)
+            self.voice = f"{self.language_code}-Chirp3-HD-{short}"
+        self.supports_streaming = "Chirp3-HD" in self.voice
+        self.client = texttospeech.TextToSpeechClient()
+
     @property
     def audio_format(self) -> str:
         return "wav"
@@ -35,7 +65,7 @@ class GoogleTTSProvider:
     def close(self) -> None:
         close_client(self.client)
 
-# text in - audio out
+# text in - audio out. Full Audio
     def synthesize(self, text: str) -> bytes:
         if not text.strip():
             raise ValueError("TTS: leerer Text")
@@ -62,5 +92,60 @@ class GoogleTTSProvider:
             raise RuntimeError("Google TTS returned no WAV data.")
         return audio
     
-    # no streaming support yet. 
-    # No custom voices. 
+# Streaming in chunks
+def synthesize_stream(self, text: str, *, on_chunk: Callable[[bytes], None]) -> bytes:
+        if not text.strip():
+            raise ValueError("TTS: empty text")
+        if not self.supports_streaming:
+            wav = self.synthesize(text)
+            with wave.open(BytesIO(wav), "rb") as audio:
+                on_chunk(audio.readframes(audio.getnframes()))
+            return wav
+
+        streaming_audio_config = {
+            "audio_encoding": texttospeech.AudioEncoding.PCM,
+            "sample_rate_hertz": SAMPLE_RATE,
+        }
+        if self.speaking_rate is not None:
+            streaming_audio_config["speaking_rate"] = self.speaking_rate
+
+        config_request = texttospeech.StreamingSynthesizeRequest(
+            streaming_config=texttospeech.StreamingSynthesizeConfig(
+                voice=texttospeech.VoiceSelectionParams(
+                    language_code=self.language_code, name=self.voice
+                ),
+                streaming_audio_config=texttospeech.StreamingAudioConfig(
+                    **streaming_audio_config
+                ),
+            )
+        )
+
+        def requests() -> Iterator[texttospeech.StreamingSynthesizeRequest]:
+            yield config_request  
+            # erste Anfrage: Konfiguration, danach nur Text
+            yield texttospeech.StreamingSynthesizeRequest(
+                input=texttospeech.StreamingSynthesisInput(text=text)
+            )
+        responses = self.client.streaming_synthesize(
+            requests(), timeout=self.timeout_seconds
+        )
+        pcm_parts: list[bytes] = []
+        try:
+            for response in responses:
+                pcm = _strip_wav_header(response.audio_content) if not pcm_parts else response.audio_content
+                if not pcm:
+                    continue
+                pcm_parts.append(pcm)
+                on_chunk(pcm) 
+        finally:
+            cancel = getattr(responses, "cancel", None)
+            if cancel:
+                try:
+                    cancel()
+                except Exception:
+                    pass
+
+        data = b"".join(pcm_parts)
+        if not data:
+            raise RuntimeError("Google TTS streaming returned no audio.")
+        return _pcm_to_wav(data[: len(data) - len(data) % 2])
