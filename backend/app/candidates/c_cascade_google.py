@@ -58,6 +58,8 @@ def is_audible(pcm: bytes) -> bool:
 def _ms(seconds: float | None) -> float | None:
     return None if seconds is None else seconds * 1000.0
 
+def _diff(a: float | None, b: float | None) -> float | None:
+    return None if a is None or b is None else a - b
 
 class CascadeCandidate(Candidate):
     # sequence of the google services used.
@@ -79,22 +81,27 @@ class CascadeCandidate(Candidate):
         source_language: str,
         target_language: str,
     ) -> CandidateResult:
+        # fail early when the input path is mussing. 
+        # So when there is no audio.
         audio_path = Path(audio_path)
         if not audio_path.is_file():
             raise FileNotFoundError(f"Audio file not found: {audio_path}")
-
         source_code = normalize_language(source_language)
         target_code = normalize_language(target_language)
-
+        
+    # Collect transcripts and timing data
         stt_segments: list[STTSegment] = []
         audio_segments: list[bytes] = []
         skipped_segments: list[dict[str, object]] = []
         first_chunk_at: float | None = None
         first_audible_chunk_at: float | None = None
         first_segment_at: float | None = None
+        last_audio_at: float | None = None
+        playback_end = 0.0
         started_at = 0.0
 
         def receive_chunk(segment: TranslatedSegment, chunk: bytes) -> None:
+            # Record when the first TTS chunk arrives and when audible output begins
             nonlocal first_chunk_at, first_audible_chunk_at
             received_at = time.perf_counter() - started_at
             if first_chunk_at is None:
@@ -103,15 +110,22 @@ class CascadeCandidate(Candidate):
                 first_audible_chunk_at = received_at
 
         def receive_audio(segment: SynthesizedSegment) -> None:
-            nonlocal first_segment_at
+            nonlocal first_segment_at, last_audio_at, playback_end
+            now = time.perf_counter() - started_at
             if first_segment_at is None:
-                first_segment_at = time.perf_counter() - started_at
+                first_segment_at = now
+            last_audio_at = now
+            with wave.open(BytesIO(segment.audio), "rb") as audio:
+                duration = audio.getnframes() / audio.getframerate()
+            playback_end = max(playback_end, now) + duration
             audio_segments.append(segment.audio)
 
+# Keep a record of source segments that the cascade could not process.
         def skip(segment: STTSegment, reason: str) -> None:
             skipped_segments.append({"segment_id": segment.segment_id, "reason": reason})
 
         preparation_started = time.perf_counter()
+         # ExitStack closes all providers even if setup or translation raises an error.
         with ExitStack() as resources:
             # Create TTS first so unsupported languages fail before any API call.
             tts_provider = GoogleTTSProvider(
@@ -124,6 +138,7 @@ class CascadeCandidate(Candidate):
             resources.callback(stt_provider.close)
             translation_provider = GoogleTranslationProvider()
             resources.callback(translation_provider.close)
+              # Optionally warm up the translation before measuring time starts.
             if self.warm_up:
                 translation_provider.warm_up()
             started_at = time.perf_counter()
@@ -141,17 +156,22 @@ class CascadeCandidate(Candidate):
                 started_at=started_at,
             )
         finished_at = time.perf_counter()
-
+# Retrieve session details needed for timing and results
         metadata = stt_provider.metadata
         if metadata is None:
             raise RuntimeError("Google STT did not provide session metadata.")
         input_start = metadata.audio_started_at_seconds
-
+        # timestamp relative to when audio input began
         def since_input(seconds: float | None) -> float | None:
             if seconds is None or input_start is None:
                 return None
             return seconds - input_start
-
+       
+        source_end = metadata.audio_finished_at_seconds
+        turn_gap = _diff(first_audible_chunk_at, source_end)
+        completion_lag = _diff(last_audio_at, source_end)
+        tail_latency = _diff(playback_end, source_end) if audio_segments else None
+       
         translated_audio = join_wav_segments(audio_segments) if audio_segments else None
         output_duration_s = None
         if translated_audio is not None:
@@ -163,5 +183,42 @@ class CascadeCandidate(Candidate):
         translated_transcript = " ".join(
             segment.text.strip() for segment in translated_segments if segment.text.strip()
         )
-
+      # return everything
+        return CandidateResult(
+            provider=self.provider,
+            architecture=self.architecture,
+            source_language=source_code,
+            target_language=target_code,
+            source_transcript=source_transcript or None,
+            translated_transcript=translated_transcript or None,
+            translated_audio=translated_audio,
+            time_to_first_audio_ms=_ms(since_input(first_audible_chunk_at)),
+            total_processing_time_ms=(finished_at - started_at) * 1000.0,
+            candidate=self.name,
+            model=f"google-stt-{stt_provider.model} + google-translate-v3 + {TTS_MODEL_ID}",
+            input_audio_duration_s=metadata.audio_duration_seconds,
+            output_audio_duration_s=output_duration_s,
+            output_sample_rate=SAMPLE_RATE if translated_audio is not None else None,
+            cost_usd=None,
+            metadata={
+                "ttfa_basis": "input_send_start_to_first_non_silent_tts_chunk",
+                "tts_streaming": False,
+                "silence_peak": SILENCE_PEAK,
+                "time_to_first_chunk_ms": _ms(since_input(first_chunk_at)),
+                "time_to_first_complete_segment_ms": _ms(since_input(first_segment_at)),
+                "setup_ms": (started_at - preparation_started) * 1000.0,
+                "total_including_setup_ms": (finished_at - preparation_started) * 1000.0,
+                "warm_up_enabled": self.warm_up,
+                "stt_model": stt_provider.model,
+                "stt_location": stt_provider.location,
+                "translate_location": translation_provider.location,
+                "tts_voice": tts_provider.voice,
+                "tts_speaking_rate": self.tts_speed,
+                "requested_source_language": source_language,
+                "requested_target_language": target_language,
+                "synthesized_segments": len(audio_segments),
+                "translated_segments": len(translated_segments),
+                "skipped_segments": skipped_segments,
+                "google_request_id": metadata.request_id,
+            },
         )
