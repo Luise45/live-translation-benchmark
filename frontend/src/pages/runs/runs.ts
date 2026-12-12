@@ -1,19 +1,11 @@
-import {
-  AfterViewInit,
-  Component,
-  DestroyRef,
-  ElementRef,
-  inject,
-  ViewChild,
-} from '@angular/core';
+import { AfterViewInit, Component, DestroyRef, ElementRef, inject, ViewChild } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RunHistory } from '../run-history/run-history';
 
-
 type CandidateView = 'carousel' | 'grid';
 
-// derzeit provider anstatt vollständige candidate pipeline 
+// derzeit provider anstatt vollständige candidate pipeline
 type BenchmarkCandidate = {
   id: string;
   providerName: string;
@@ -188,12 +180,7 @@ export class Runs implements AfterViewInit {
 
   candidateSearchText = '';
   selectedArchitecture = 'Alle';
-  readonly availableArchitectureTypes = [
-    'Alle',
-    'Direct S2S',
-    'Integrated',
-    'Cascaded'
-  ] as const;
+  readonly availableArchitectureTypes = ['Alle', 'Direct S2S', 'Integrated', 'Cascaded'] as const;
   selectedCandidateIds: string[] = ['openai', 'google', 'microsoft'];
 
   // links: karussell, rechts kachel
@@ -208,19 +195,18 @@ export class Runs implements AfterViewInit {
   selectedTestsetId = 'general';
 
   get selectedTestsetName(): string {
-  const selectedTestset = this.availableTestsets.find(
-    testset => testset.id === this.selectedTestsetId
-  );
+    const selectedTestset = this.availableTestsets.find(
+      (testset) => testset.id === this.selectedTestsetId,
+    );
 
-  return selectedTestset?.name ?? 'Testset auswählen';
-}
+    return selectedTestset?.name ?? 'Testset auswählen';
+  }
 
   get filteredCandidates(): BenchmarkCandidate[] {
     const searchText = this.candidateSearchText.trim().toLowerCase();
 
-    return this.availableCandidates.filter(candidate => {
-      const candidateName =
-        `${candidate.providerName} ${candidate.modelName}`.toLowerCase();
+    return this.availableCandidates.filter((candidate) => {
+      const candidateName = `${candidate.providerName} ${candidate.modelName}`.toLowerCase();
 
       const matchesSearch = candidateName.includes(searchText);
 
@@ -236,24 +222,20 @@ export class Runs implements AfterViewInit {
     if (this.candidateView === 'carousel') {
       return this.filteredCandidates.slice(
         this.carouselStartIndex,
-        this.carouselStartIndex + this.carouselVisibleCount
+        this.carouselStartIndex + this.carouselVisibleCount,
       );
     }
 
-    const firstCandidateIndex =
-      (this.currentGridPage - 1) * this.gridCandidatesPerPage;
+    const firstCandidateIndex = (this.currentGridPage - 1) * this.gridCandidatesPerPage;
 
     return this.filteredCandidates.slice(
       firstCandidateIndex,
-      firstCandidateIndex + this.gridCandidatesPerPage
+      firstCandidateIndex + this.gridCandidatesPerPage,
     );
   }
 
   get gridPageCount(): number {
-    return Math.max(
-      1,
-      Math.ceil(this.filteredCandidates.length / this.gridCandidatesPerPage)
-    );
+    return Math.max(1, Math.ceil(this.filteredCandidates.length / this.gridCandidatesPerPage));
   }
 
   get canMoveCarouselBack(): boolean {
@@ -261,15 +243,12 @@ export class Runs implements AfterViewInit {
   }
 
   get canMoveCarouselForward(): boolean {
-    return (
-      this.carouselStartIndex + this.carouselVisibleCount <
-      this.filteredCandidates.length
-    );
+    return this.carouselStartIndex + this.carouselVisibleCount < this.filteredCandidates.length;
   }
 
   get selectedLanguageDirections(): string[] {
     const selectedTestset = this.availableTestsets.find(
-      testset => testset.id === this.selectedTestsetId
+      (testset) => testset.id === this.selectedTestsetId,
     );
 
     return selectedTestset?.languageDirections ?? [];
@@ -298,24 +277,18 @@ export class Runs implements AfterViewInit {
   moveCarousel(direction: -1 | 1): void {
     const lastPossibleStartIndex = Math.max(
       0,
-      this.filteredCandidates.length - this.carouselVisibleCount
+      this.filteredCandidates.length - this.carouselVisibleCount,
     );
 
     const nextStartIndex = this.carouselStartIndex + direction;
 
-    this.carouselStartIndex = Math.max(
-      0,
-      Math.min(nextStartIndex, lastPossibleStartIndex)
-    );
+    this.carouselStartIndex = Math.max(0, Math.min(nextStartIndex, lastPossibleStartIndex));
   }
 
   changeGridPage(direction: -1 | 1): void {
     const nextPage = this.currentGridPage + direction;
 
-    this.currentGridPage = Math.max(
-      1,
-      Math.min(nextPage, this.gridPageCount)
-    );
+    this.currentGridPage = Math.max(1, Math.min(nextPage, this.gridPageCount));
   }
 
   isCandidateSelected(candidateId: string): boolean {
@@ -325,26 +298,18 @@ export class Runs implements AfterViewInit {
   toggleCandidateSelection(candidateId: string): void {
     if (this.isCandidateSelected(candidateId)) {
       this.selectedCandidateIds = this.selectedCandidateIds.filter(
-        selectedId => selectedId !== candidateId
+        (selectedId) => selectedId !== candidateId,
       );
     } else {
-      this.selectedCandidateIds = [
-        ...this.selectedCandidateIds,
-        candidateId,
-      ];
+      this.selectedCandidateIds = [...this.selectedCandidateIds, candidateId];
     }
   }
 
   selectAllFilteredCandidates(): void {
-    const filteredCandidateIds = this.filteredCandidates.map(
-      candidate => candidate.id
-    );
+    const filteredCandidateIds = this.filteredCandidates.map((candidate) => candidate.id);
 
     this.selectedCandidateIds = [
-      ...new Set([
-        ...this.selectedCandidateIds,
-        ...filteredCandidateIds,
-      ]),
+      ...new Set([...this.selectedCandidateIds, ...filteredCandidateIds]),
     ];
   }
 

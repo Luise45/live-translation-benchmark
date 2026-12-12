@@ -1,11 +1,7 @@
 <section class="candidates-page" aria-label="Verfügbare Candidates">
   <div class="candidate-toolbar">
     <label class="candidate-search">
-      <svg
-        class="candidate-search-icon"
-        viewBox="0 0 24 24"
-        aria-hidden="true"
-      >
+      <svg class="candidate-search-icon" viewBox="0 0 24 24" aria-hidden="true">
         <circle cx="11" cy="11" r="7"></circle>
         <path d="M20 20l-4-4"></path>
       </svg>
@@ -20,16 +16,11 @@
       />
     </label>
 
-    <details
-      #architectureDropdown
-      class="configuration-dropdown"
-    >
+    <details #architectureDropdown class="configuration-dropdown">
       <summary class="configuration-dropdown-toggle">
         <span>
           Architekturtyp:
-          {{ selectedArchitecture === 'all'
-            ? 'Alle'
-            : architectureLabels[selectedArchitecture] }}
+          {{ selectedArchitecture === 'all' ? 'Alle' : architectureLabels[selectedArchitecture] }}
         </span>
 
         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -37,11 +28,7 @@
         </svg>
       </summary>
 
-      <div
-        class="configuration-dropdown-options"
-        role="group"
-        aria-label="Architekturtypen"
-      >
+      <div class="configuration-dropdown-options" role="group" aria-label="Architekturtypen">
         <button
           type="button"
           class="configuration-dropdown-option"
@@ -78,11 +65,7 @@
       </div>
     </details>
 
-    <div
-      class="view-switch"
-      role="group"
-      aria-label="Kandidatenansicht auswählen"
-    >
+    <div class="view-switch" role="group" aria-label="Kandidatenansicht auswählen">
       <button
         type="button"
         class="view-switch-button"
@@ -118,10 +101,7 @@
     </div>
   </div>
 
-  <div
-    class="candidate-display"
-    [class.carousel-layout]="candidateView === 'carousel'"
-  >
+  <div class="candidate-display" [class.carousel-layout]="candidateView === 'carousel'">
     @if (candidateView === 'carousel') {
       <button
         type="button"
@@ -148,7 +128,9 @@
             class="candidate-card"
             [class.selected]="selectedCandidate?.id === candidate.id"
             [attr.aria-expanded]="selectedCandidate?.id === candidate.id"
-            [attr.aria-controls]="selectedCandidate?.id === candidate.id ? 'candidate-details' : null"
+            [attr.aria-controls]="
+              selectedCandidate?.id === candidate.id ? 'candidate-details' : null
+            "
             (click)="toggleCandidateDetails(candidate)"
           >
             <span class="candidate-name">
@@ -161,9 +143,7 @@
           </button>
         </li>
       } @empty {
-        <li class="candidate-empty">
-          Keine passenden Candidates gefunden.
-        </li>
+        <li class="candidate-empty">Keine passenden Candidates gefunden.</li>
       }
     </ul>
 
@@ -183,10 +163,7 @@
   </div>
 
   @if (candidateView === 'grid' && gridPageCount > 1) {
-    <nav
-      class="candidate-pagination"
-      aria-label="Kandidatenseiten"
-    >
+    <nav class="candidate-pagination" aria-label="Kandidatenseiten">
       <button
         type="button"
         class="pagination-button"
@@ -228,11 +205,7 @@
           {{ candidate.name }}
         </h2>
 
-        <button
-          type="button"
-          class="candidate-details-close"
-          (click)="selectedCandidate = null"
-        >
+        <button type="button" class="candidate-details-close" (click)="selectedCandidate = null">
           Schließen
         </button>
       </div>
@@ -251,16 +224,10 @@
         @for (component of candidate.components; track $index) {
           <li>
             <strong>{{ componentRoleLabels[component.role] }}</strong>
-            <span>
-              {{ component.providerName }} – {{ component.serviceName }}
-            </span>
+            <span> {{ component.providerName }} – {{ component.serviceName }} </span>
 
             @if (component.documentationUrl) {
-              <a
-                [href]="component.documentationUrl"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
+              <a [href]="component.documentationUrl" target="_blank" rel="noopener noreferrer">
                 Dokumentation
               </a>
             }
@@ -269,6 +236,6 @@
           <li>Keine Komponenten dokumentiert.</li>
         }
       </ol>
-      </section>
-    }
     </section>
+  }
+</section>
