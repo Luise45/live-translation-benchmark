@@ -32,6 +32,7 @@ markers = [
 ]
 # Canonical package: app; this directory is the backend import root.
 pythonpath = ["."]
+testpaths = ["tests"]  # <-- NEW: Tell pytest to only search the tests/ folder
 
 [tool.ruff]
 # Only check these rule categories
