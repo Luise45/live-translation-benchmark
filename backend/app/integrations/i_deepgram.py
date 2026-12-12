@@ -13,11 +13,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlencode
 
-import websocket
 import numpy as np
+import websocket
 
 from app.core.models import STTSegment
-
 
 DEEPGRAM_URL = "wss://api.deepgram.com/v1/listen"
 CHUNK_MS = 100
@@ -82,7 +81,7 @@ class DeepgramSTTProvider:
 
         api_key = (os.getenv("DEEPGRAM_API_KEY") or "").strip()
         if not api_key:
-            raise RuntimeError('Missing environment variable: DEEPGRAM_API_KEY')
+            raise RuntimeError("Missing environment variable: DEEPGRAM_API_KEY")
 
         path = Path(audio_path)
 
@@ -94,14 +93,10 @@ class DeepgramSTTProvider:
             duration = audio.getnframes() / sample_rate
 
         if compression != "NONE" or sample_width != 2:
-            raise ValueError(
-                'Only uncompressed PCM16 WAV is supported.'
-            )
+            raise ValueError("Only uncompressed PCM16 WAV is supported.")
 
         if channels not in (1, 2):
-            raise ValueError(
-                'The WAV file must be mono or stereo.'
-            )
+            raise ValueError("The WAV file must be mono or stereo.")
 
         metadata = DeepgramStreamMetadata(
             original_channels=channels,
@@ -110,17 +105,19 @@ class DeepgramSTTProvider:
         )
         self.metadata = metadata
 
-        parameters = urlencode({
-            "model": "nova-3",
-            "language": language,
-            "encoding": "linear16",
-            "sample_rate": sample_rate,
-            "channels": 1,
-            "interim_results": "true",
-            "endpointing": 300,
-            # Formatting affects WER/entity evaluation; keep references consistent.
-            "smart_format": str(self.smart_format).lower(),
-        })
+        parameters = urlencode(
+            {
+                "model": "nova-3",
+                "language": language,
+                "encoding": "linear16",
+                "sample_rate": sample_rate,
+                "channels": 1,
+                "interim_results": "true",
+                "endpointing": 300,
+                # Formatting affects WER/entity evaluation; keep references consistent.
+                "smart_format": str(self.smart_format).lower(),
+            }
+        )
 
         ws = websocket.create_connection(
             f"{DEEPGRAM_URL}?{parameters}",
@@ -152,12 +149,8 @@ class DeepgramSTTProvider:
                         if not raw_chunk:
                             break
 
-                        frames_sent += len(raw_chunk) // (
-                            channels * sample_width
-                        )
-                        deadline = (
-                            send_started + frames_sent / sample_rate
-                        )
+                        frames_sent += len(raw_chunk) // (channels * sample_width)
+                        deadline = send_started + frames_sent / sample_rate
                         delay = max(
                             0.0,
                             deadline - time.perf_counter(),
@@ -198,17 +191,16 @@ class DeepgramSTTProvider:
                 if cancel_event.is_set():
                     break
                 if sender_errors:
-                    raise RuntimeError(
-                        'Audio transmission failed.'
-                    ) from sender_errors[0]
+                    raise RuntimeError("Audio transmission failed.") from sender_errors[
+                        0
+                    ]
 
                 if (
                     sender_done.is_set()
-                    and time.monotonic() - sender_finished_at
-                    > RECEIVE_TIMEOUT
+                    and time.monotonic() - sender_finished_at > RECEIVE_TIMEOUT
                 ):
                     raise TimeoutError(
-                        'Deepgram did not finish the streaming session in time.'
+                        "Deepgram did not finish the streaming session in time."
                     )
 
                 try:
@@ -223,12 +215,12 @@ class DeepgramSTTProvider:
                     # before the sender signals completion.
                     if not sender_done.wait(timeout=1.0):
                         raise RuntimeError(
-                            'WebSocket closed during audio transmission.'
+                            "WebSocket closed during audio transmission."
                         )
 
                     if sender_errors:
                         raise RuntimeError(
-                            'Audio transmission failed.'
+                            "Audio transmission failed."
                         ) from sender_errors[0]
 
                     break
@@ -241,16 +233,14 @@ class DeepgramSTTProvider:
 
                 if event.get("type") == "Error":
                     raise RuntimeError(
-                        'Deepgram reported an error: '
-                        + str(event.get("description", 'Unknown'))
+                        "Deepgram reported an error: "
+                        + str(event.get("description", "Unknown"))
                     )
 
                 if event.get("type") != "Results":
                     continue
 
-                alternatives = event.get("channel", {}).get(
-                    "alternatives", []
-                )
+                alternatives = event.get("channel", {}).get("alternatives", [])
                 if not alternatives:
                     continue
 
@@ -266,12 +256,8 @@ class DeepgramSTTProvider:
                     is_final=is_final,
                     start_seconds=event.get("start"),
                     duration_seconds=event.get("duration"),
-                    received_at_seconds=(
-                        time.perf_counter() - started_at
-                    ),
-                    speech_final=bool(
-                        event.get("speech_final", False)
-                    ),
+                    received_at_seconds=(time.perf_counter() - started_at),
+                    speech_final=bool(event.get("speech_final", False)),
                 )
 
                 on_segment(segment)

@@ -3,7 +3,7 @@ Real OpenAI integration test.
 
 !!!!
 
-This test calls the OpenAI API 
+This test calls the OpenAI API
 
 AND
 

@@ -21,9 +21,7 @@
 
   <article class="dialog-content">
     <header class="dialog-heading">
-      <h1>
-        {{ selectedDialog.id }} · {{ selectedDialog.title }}
-      </h1>
+      <h1>{{ selectedDialog.id }} · {{ selectedDialog.title }}</h1>
 
       <p>{{ selectedDialog.description }}</p>
 
@@ -44,9 +42,7 @@
         <div>
           <h2 id="audio-heading">Audioaufnahmen</h2>
 
-          <p>
-            Agent: Deutsch · Kunde: {{ selectedCustomerLanguage }}
-          </p>
+          <p>Agent: Deutsch · Kunde: {{ selectedCustomerLanguage }}</p>
         </div>
 
         <div class="language-filter">
@@ -66,23 +62,14 @@
               </svg>
             </summary>
 
-            <div
-              class="language-dropdown-options"
-              role="group"
-              aria-label="Kundensprachen"
-            >
+            <div class="language-dropdown-options" role="group" aria-label="Kundensprachen">
               @for (language of customerLanguages; track language) {
                 <button
                   type="button"
                   class="language-dropdown-option"
                   [class.selected]="selectedCustomerLanguage === language"
-                  [attr.aria-pressed]="
-                    selectedCustomerLanguage === language
-                  "
-                  (click)="
-                    selectCustomerLanguage(language);
-                    languageDropdown.open = false
-                  "
+                  [attr.aria-pressed]="selectedCustomerLanguage === language"
+                  (click)="selectCustomerLanguage(language); languageDropdown.open = false"
                 >
                   {{ language }}
 
@@ -98,11 +85,7 @@
         </div>
       </div>
 
-
-      @for (
-        variation of selectedAudioVariations;
-        track variation.filePath
-      ) {
+      @for (variation of selectedAudioVariations; track variation.filePath) {
         <div class="audio-card">
           <div class="audio-card-heading">
             <strong>{{ variation.name }}</strong>
@@ -116,8 +99,8 @@
 
           @if (failedAudioPaths.has(variation.filePath)) {
             <p class="audio-message" role="alert">
-              Die Audioaufnahme konnte nicht geladen werden.
-              Bitte Dateipfad oder Dateiformat prüfen.
+              Die Audioaufnahme konnte nicht geladen werden. Bitte Dateipfad oder Dateiformat
+              prüfen.
             </p>
           } @else {
             <audio
@@ -125,9 +108,7 @@
               preload="metadata"
               [src]="variation.filePath"
               [attr.aria-label]="
-                selectedDialog.id + ' · ' +
-                selectedCustomerLanguage + ' · ' +
-                variation.name
+                selectedDialog.id + ' · ' + selectedCustomerLanguage + ' · ' + variation.name
               "
               (error)="markAudioAsFailed(variation.filePath)"
             >
@@ -141,7 +122,6 @@
           {{ selectedCustomerLanguage }} hinterlegt.
         </div>
       }
-
     </section>
   </article>
 </section>

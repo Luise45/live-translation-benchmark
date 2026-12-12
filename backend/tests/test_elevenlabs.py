@@ -1,8 +1,8 @@
 """ElevenLabs contract tests without provider requests."""
 
-from io import BytesIO
 import os
 import wave
+from io import BytesIO
 
 import pytest
 import requests
@@ -15,7 +15,9 @@ def sessions(monkeypatch):
     monkeypatch.setenv("ELEVEN_API_KEY", "test-key")
     monkeypatch.setenv("VOICE_ID", "legacy-voice")
     monkeypatch.delenv("ELEVENLABS_VOICE_ID", raising=False)
-    for name in [name for name in os.environ if name.startswith("ELEVENLABS_VOICE_ID_")]:
+    for name in [
+        name for name in os.environ if name.startswith("ELEVENLABS_VOICE_ID_")
+    ]:
         monkeypatch.delenv(name)
     created = []
 
@@ -45,7 +47,9 @@ def sessions(monkeypatch):
 
 
 def test_wav_language_timeout_and_session_reuse(sessions):
-    with i_elevenlabs.ElevenLabsTTSProvider(target_language="EN-US", timeout_seconds=7) as provider:
+    with i_elevenlabs.ElevenLabsTTSProvider(
+        target_language="EN-US", timeout_seconds=7
+    ) as provider:
         first = provider.synthesize("Hello")
         provider.synthesize("Again")
         assert provider.audio_format == "wav"
@@ -58,12 +62,21 @@ def test_wav_language_timeout_and_session_reuse(sessions):
     assert url.endswith("/text-to-speech/legacy-voice")
     assert options == {
         "params": {"output_format": "pcm_24000"},
-        "json": {"text": "Hello", "model_id": "eleven_flash_v2_5", "language_code": "en"},
+        "json": {
+            "text": "Hello",
+            "model_id": "eleven_flash_v2_5",
+            "language_code": "en",
+        },
         "headers": {"Accept": "application/octet-stream"},
-        "timeout": 7, "allow_redirects": False,
+        "timeout": 7,
+        "allow_redirects": False,
     }
     with wave.open(BytesIO(first), "rb") as audio:
-        assert (audio.getnchannels(), audio.getsampwidth(), audio.getframerate()) == (1, 2, 24000)
+        assert (audio.getnchannels(), audio.getsampwidth(), audio.getframerate()) == (
+            1,
+            2,
+            24000,
+        )
         assert audio.getnframes() == 2
         assert audio.readframes(2) == session.body
     provider.close()  # Idempotent.
@@ -90,12 +103,16 @@ def test_target_language_voice_takes_precedence(monkeypatch, sessions):
     with i_elevenlabs.ElevenLabsTTSProvider(target_language="fr") as provider:
         provider.synthesize("Bonjour")
     assert [s.calls[0][0].rsplit("/", 1)[-1] for s in sessions] == [
-        "german-voice", "english-voice", "default-voice",
+        "german-voice",
+        "english-voice",
+        "default-voice",
     ]
 
 
 def test_speed_is_sent_only_when_changed(sessions):
-    with i_elevenlabs.ElevenLabsTTSProvider(target_language="de", speed=0.9) as provider:
+    with i_elevenlabs.ElevenLabsTTSProvider(
+        target_language="de", speed=0.9
+    ) as provider:
         provider.synthesize("Hallo")
     assert sessions[0].calls[0][1]["json"]["voice_settings"] == {"speed": 0.9}
     with pytest.raises(ValueError, match="speed"):
@@ -122,7 +139,11 @@ def test_http_error_is_safe_and_session_closed(sessions):
     with pytest.raises(RuntimeError, match="HTTP 429.*quota_exceeded") as caught:
         with i_elevenlabs.ElevenLabsTTSProvider() as provider:
             sessions[0].status = 429
-            sessions[0].body = b'{"detail":{"status":"quota_exceeded","message":"private secret"}}'
+            sessions[
+                0
+            ].body = (
+                b'{"detail":{"status":"quota_exceeded","message":"private secret"}}'
+            )
             provider.synthesize("Hello")
     assert "private" not in str(caught.value)
     assert sessions[0].closed
@@ -145,8 +166,10 @@ def test_missing_voice_fails_before_session(monkeypatch, sessions):
 def test_connection_failure_closes_session(monkeypatch, sessions):
     with pytest.raises(requests.Timeout):
         with i_elevenlabs.ElevenLabsTTSProvider() as provider:
+
             def fail(*args, **kwargs):
                 raise requests.Timeout("simulated timeout")
+
             monkeypatch.setattr(sessions[0], "post", fail)
             provider.synthesize("Hello")
     assert sessions[0].closed
@@ -192,11 +215,13 @@ def test_http_stream_emits_before_eof_and_closes_response(sessions, monkeypatch,
             raise RuntimeError("consumer failed")
 
     with i_elevenlabs.ElevenLabsTTSProvider(target_language="de") as provider:
+
         def post(url, **options):
             assert url.endswith("/stream")
             assert options["stream"] is True
             assert options["json"]["language_code"] == "de"
             return Response()
+
         monkeypatch.setattr(sessions[0], "post", post)
         if mode == "ok":
             result = provider.synthesize_stream("Hallo", on_chunk=receive)
@@ -209,14 +234,14 @@ def test_http_stream_emits_before_eof_and_closes_response(sessions, monkeypatch,
     assert sessions[0].closed
 
 
-@pytest.mark.parametrize('language', ['bn', 'et', 'BN-BD', 'et-EE'])
+@pytest.mark.parametrize("language", ["bn", "et", "BN-BD", "et-EE"])
 def test_unsupported_flash_languages_fail_before_http(sessions, language):
-    with pytest.raises(ValueError, match='not supported'):
+    with pytest.raises(ValueError, match="not supported"):
         i_elevenlabs.ElevenLabsTTSProvider(target_language=language)
     assert sessions == []
 
 
-@pytest.mark.parametrize('language', ['ar', 'en', 'ru', 'tr', 'es', 'fr', 'de'])
+@pytest.mark.parametrize("language", ["ar", "en", "ru", "tr", "es", "fr", "de"])
 def test_benchmark_flash_languages_are_accepted(sessions, language):
     with i_elevenlabs.ElevenLabsTTSProvider(target_language=language):
         pass

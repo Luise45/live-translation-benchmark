@@ -21,7 +21,6 @@ import pytest
 
 from app.candidates.c_openai import OpenAICandidate
 
-
 SAMPLE_RATE = 24000
 
 
@@ -37,17 +36,20 @@ def _silent_wav_bytes(duration_s: float = 1.0) -> bytes:
 
     return buffer.getvalue()
 
+
 def _make_translate_mock(translated_audio: bytes):
     """Ersetzt i_openai.translate() im Test.
 
     Die echte Funktion würde eine WAV-Datei erzeugen. Der Mock tut dasselbe,
     schreibt aber eine lokale Testdatei und ruft OpenAI nicht auf.
     """
+
     def fake_translate(prepared_path, output_path, target_language):
         output_path.write_bytes(translated_audio)
         return "Guten Tag", "Hello there"
 
     return fake_translate
+
 
 @pytest.fixture
 def input_audio(tmp_path: Path) -> Path:

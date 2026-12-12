@@ -23,10 +23,13 @@ AUDIO_DIR = Path(__file__).resolve().parents[1] / "app" / "integrations" / "audi
 
 
 @pytest.mark.skipif(not os.getenv("GEMINI_API_KEY"), reason="GEMINI_API_KEY is not set")
-@pytest.mark.parametrize("audio_file, source, target", [
-    ("de_kunde_t1_24k.wav", "de", "en"),
-    ("eng_sup_turn1_24k.wav", "en", "de"),
-])
+@pytest.mark.parametrize(
+    "audio_file, source, target",
+    [
+        ("de_kunde_t1_24k.wav", "de", "en"),
+        ("eng_sup_turn1_24k.wav", "en", "de"),
+    ],
+)
 def test_gemini_real_translation(tmp_path, audio_file, source, target):
     audio_path = AUDIO_DIR / audio_file
     if not audio_path.is_file():
@@ -38,7 +41,9 @@ def test_gemini_real_translation(tmp_path, audio_file, source, target):
     out = tmp_path / f"gemini_{source}_{target}.wav"
     out.write_bytes(result.translated_audio)
     print(f"\n{source}->{target}: {result.translated_transcript}")
-    print(f"TTFA: {result.time_to_first_audio_ms} ms, cost: {result.cost_usd} USD, audio: {out}")
+    print(
+        f"TTFA: {result.time_to_first_audio_ms} ms, cost: {result.cost_usd} USD, audio: {out}"
+    )
 
     assert result.candidate == "gemini_s2s"
     assert result.target_language == target

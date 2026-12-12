@@ -29,6 +29,7 @@ sys.path.insert(0, str(BACKEND))
 # Fake OpenAI-Server: antwortet wie die echte Realtime-Translate-API
 # ---------------------------------------------------------------------------
 
+
 class FakeOpenAIWebSocket:
     def __init__(self, log):
         self.log = log
@@ -44,10 +45,28 @@ class FakeOpenAIWebSocket:
         elif event["type"] == "session.input_audio_buffer.append":
             if self.first_chunk:
                 self.first_chunk = False
-                self.q.put(json.dumps({"type": "session.input_transcript.delta", "delta": " Guten Tag"}))
-                self.q.put(json.dumps({"type": "session.output_transcript.delta", "delta": "Good afternoon"}))
+                self.q.put(
+                    json.dumps(
+                        {
+                            "type": "session.input_transcript.delta",
+                            "delta": " Guten Tag",
+                        }
+                    )
+                )
+                self.q.put(
+                    json.dumps(
+                        {
+                            "type": "session.output_transcript.delta",
+                            "delta": "Good afternoon",
+                        }
+                    )
+                )
             # "übersetztes" Audio = einfach das Eingangs-Audio zurück
-            self.q.put(json.dumps({"type": "session.output_audio.delta", "delta": event["audio"]}))
+            self.q.put(
+                json.dumps(
+                    {"type": "session.output_audio.delta", "delta": event["audio"]}
+                )
+            )
         elif event["type"] == "session.close":
             self.q.put(json.dumps({"type": "session.closed"}))
 
@@ -68,7 +87,8 @@ def install_fake_websocket(monkeypatch, create_connection):
     fake.create_connection = create_connection
     monkeypatch.setitem(sys.modules, "websocket", fake)  # falls websocket-client fehlt
     from app.integrations import i_openai
-    monkeypatch.setattr(i_openai, "websocket", fake)     # falls i_openai schon geladen ist
+
+    monkeypatch.setattr(i_openai, "websocket", fake)  # falls i_openai schon geladen ist
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
     return i_openai
 
@@ -77,11 +97,15 @@ def install_fake_websocket(monkeypatch, create_connection):
 def fake_openai(monkeypatch):
     """Ersetzt das websocket-Modul + API-Key und gibt das Log der gesendeten Events zurück."""
     log = []
-    i_openai = install_fake_websocket(monkeypatch, lambda *a, **k: FakeOpenAIWebSocket(log))
+    i_openai = install_fake_websocket(
+        monkeypatch, lambda *a, **k: FakeOpenAIWebSocket(log)
+    )
     monkeypatch.setattr(i_openai, "CHUNK_FRAMES", 24000)  # 1-s-Chunks
     # kein Echtzeit-Warten: eine "Uhr", die bei jedem Aufruf 1000 s weiterspringt
     fast_clock = itertools.count(step=1000.0)
-    monkeypatch.setattr(i_openai, "time", types.SimpleNamespace(perf_counter=lambda: next(fast_clock)))
+    monkeypatch.setattr(
+        i_openai, "time", types.SimpleNamespace(perf_counter=lambda: next(fast_clock))
+    )
     return log
 
 
@@ -108,9 +132,16 @@ def write_wav(path, rate, channels, sampwidth, seconds=1.0, freq=440):
 # Aufgabe 1: Audio ins OpenAI-Format
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("rate,channels,sampwidth", [
-    (48000, 1, 2), (44100, 2, 2), (16000, 1, 2), (44100, 2, 3),
-])
+
+@pytest.mark.parametrize(
+    "rate,channels,sampwidth",
+    [
+        (48000, 1, 2),
+        (44100, 2, 2),
+        (16000, 1, 2),
+        (44100, 2, 3),
+    ],
+)
 def test_audio_is_converted_to_24k_mono_pcm16(tmp_path, rate, channels, sampwidth):
     from app.candidates.c_openai import prepare_audio
 
@@ -148,24 +179,37 @@ def test_empty_audio_raises_error(tmp_path):
 # Aufgabe 2: Sprachcodes übersetzen
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("code,expected", [
-    ("de", "de"), ("de-DE", "de"), ("en_US", "en"), ("DEU", "de"),
-    ("German", "de"), ("Deutsch", "de"), ("zh-Hans-CN", "zh"), ("pt-BR", "pt"),
-])
+
+@pytest.mark.parametrize(
+    "code,expected",
+    [
+        ("de", "de"),
+        ("de-DE", "de"),
+        ("en_US", "en"),
+        ("DEU", "de"),
+        ("German", "de"),
+        ("Deutsch", "de"),
+        ("zh-Hans-CN", "zh"),
+        ("pt-BR", "pt"),
+    ],
+)
 def test_language_codes(code, expected):
     from app.candidates.c_openai import to_openai_language
+
     assert to_openai_language(code) == expected
 
 
 @pytest.mark.parametrize("bad", ["", "   ", "klingonisch", "1"])
 def test_invalid_language_codes(bad):
     from app.candidates.c_openai import to_openai_language
+
     with pytest.raises(ValueError):
         to_openai_language(bad)
 
 
 def test_unsupported_target_language():
     from app.candidates.c_openai import to_openai_target_language
+
     with pytest.raises(ValueError, match="not supported"):
         to_openai_target_language("tr")
 
@@ -173,6 +217,7 @@ def test_unsupported_target_language():
 # ---------------------------------------------------------------------------
 # Aufgaben 3 + 4 und AK: Zusammenspiel mit i_openai.py und dem Runner
 # ---------------------------------------------------------------------------
+
 
 def test_candidate_implements_interface():
     from app.candidates.c_openai import OpenAICandidate
@@ -227,14 +272,18 @@ def test_runner_with_real_test_file(fake_openai, tmp_path):
 
 def test_api_error_is_propagated(monkeypatch, tmp_path):
     """Wenn OpenAI einen Fehler schickt, soll der Candidate ihn nicht verschlucken."""
+
     class ErrorWS(FakeOpenAIWebSocket):
         def __init__(self):
             self.q = queue.Queue()
-            self.q.put(json.dumps({"type": "error", "error": {"message": "invalid api key"}}))
+            self.q.put(
+                json.dumps({"type": "error", "error": {"message": "invalid api key"}})
+            )
 
     install_fake_websocket(monkeypatch, lambda *a, **k: ErrorWS())
 
     from app.candidates.c_openai import OpenAICandidate
+
     src = write_wav(tmp_path / "in.wav", 24000, 1, 2)
     with pytest.raises(RuntimeError, match="invalid api key"):
         OpenAICandidate().translate(src, "de", "en")

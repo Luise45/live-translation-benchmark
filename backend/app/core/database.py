@@ -1,7 +1,6 @@
-
 import os
-from pathlib import Path
 from contextlib import contextmanager
+from pathlib import Path
 
 import psycopg
 from dotenv import load_dotenv
@@ -18,13 +17,9 @@ def get_db_connection():
     database_url = os.getenv("DATABASE_URL")
 
     if not database_url:
-        raise RuntimeError(
-            "DATABASE_URL fehlt in der .env-Datei."
-        )
+        raise RuntimeError("DATABASE_URL fehlt in der .env-Datei.")
 
     with psycopg.connect(
-        database_url,
-        sslmode="require",
-        connect_timeout=10
+        database_url, sslmode="require", connect_timeout=10
     ) as connection:
         yield connection

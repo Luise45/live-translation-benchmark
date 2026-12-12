@@ -1,4 +1,6 @@
+# Live Translation Benchmark
 
+[![CI](https://github.com/Luise45/live-translation-benchmark/actions/workflows/ci.yml/badge.svg)](https://github.com/Luise45/live-translation-benchmark/actions/workflows/ci.yml)
 
 
 
@@ -37,6 +39,26 @@ See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for documented third-party 
 Third-party libraries, SDKs, APIs, models, and datasets may be subject
 to their own licenses and terms.
 
+## CI Pipeline
+
+This project uses GitHub Actions for Continuous Integration. On every Pull Request targeting main, the pipeline automatically runs checks for both the backend and frontend in parallel:
+
+### Backend (`backend-ci`)
+- **Ruff** for linting and formatting checks
+- **Import/Compile Smoke Test** (`python -m compileall`) to catch syntax errors early
+- **Pytest** for unit tests (located in `backend/tests/`)
+
+### Frontend (`frontend-ci`)
+- **Prettier** for formatting checks
+- **Angular Build** as a compile smoke test
+- **Vitest** for unit tests
+
+### Security
+- **Secret Scanning** and **Push Protection** are enabled in the repository settings to prevent credential leaks.
+
+The pipeline configuration is located in `.github/workflows/ci.yml`. To extend it with additional checks (e.g., benchmark checks), add new steps to the respective job.
+
+> **Note:** Some pre-existing test failures in `backend/tests/test_c_openai.py` and `backend/tests/test_c_openai_unit.py` are currently ignored in CI. These are bugs in the OpenAI module and should be fixed in a separate ticket.
 
 ## Backend development
 

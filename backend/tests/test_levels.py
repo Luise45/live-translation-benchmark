@@ -6,6 +6,7 @@ Run (in folder backend/):
 """
 
 import pytest
+
 from app.benchmark.levels import DEFAULT_CONFIG, load_level
 
 
@@ -66,6 +67,7 @@ def test_invalid_repetitions(tmp_path):
     config = VALID.replace("repetitions: 1", "repetitions: 0")
     with pytest.raises(ValueError, match="repetitions"):
         load_level("single_factor", write_config(tmp_path, config))
+
 
 @pytest.mark.parametrize("speakers", ["", "client", "[]"])
 def test_invalid_speakers_raise_value_error(tmp_path, speakers):

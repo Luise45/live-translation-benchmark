@@ -15,7 +15,7 @@ describe('RunHistory', () => {
 
   // anfangszustand
   it('zeigt die Runs standardmäßig absteigend sortiert an', () => {
-    const runIds = component.filteredRuns.map(run => run.id);
+    const runIds = component.filteredRuns.map((run) => run.id);
 
     expect(runIds).toEqual([10, 9, 8, 7, 6]);
   });
@@ -35,7 +35,7 @@ describe('RunHistory', () => {
   it('filtert sofort nach der Run-ID', () => {
     component.updateSearch('#0009');
 
-    const runIds = component.filteredRuns.map(run => run.id);
+    const runIds = component.filteredRuns.map((run) => run.id);
 
     expect(runIds).toEqual([9]);
   });
@@ -43,7 +43,7 @@ describe('RunHistory', () => {
   it('sucht unabhängig von Groß- und Kleinschreibung', () => {
     component.updateSearch('BILLING');
 
-    const runIds = component.filteredRuns.map(run => run.id);
+    const runIds = component.filteredRuns.map((run) => run.id);
 
     expect(runIds).toEqual([10, 9]);
   });
@@ -65,9 +65,7 @@ describe('RunHistory', () => {
 
     component.applyFilters();
 
-    const runStatuses = component.filteredRuns.map(
-      run => run.status
-    );
+    const runStatuses = component.filteredRuns.map((run) => run.status);
 
     expect(runStatuses).toEqual(['failed']);
     expect(component.isFilterPanelOpen).toBe(false);
@@ -90,16 +88,11 @@ describe('RunHistory', () => {
     component.toggleDraftStatus('completed');
     component.toggleDraftStatus('failed');
 
-    expect(component.draftFilters.statuses).toEqual([
-      'completed',
-      'failed',
-    ]);
+    expect(component.draftFilters.statuses).toEqual(['completed', 'failed']);
 
     component.toggleDraftStatus('completed');
 
-    expect(component.draftFilters.statuses).toEqual([
-      'failed',
-    ]);
+    expect(component.draftFilters.statuses).toEqual(['failed']);
   });
 
   it('sortiert Run-Nummern aufsteigend', () => {
@@ -107,7 +100,7 @@ describe('RunHistory', () => {
     component.selectDraftSortOrder('ascending');
     component.applyFilters();
 
-    const runIds = component.filteredRuns.map(run => run.id);
+    const runIds = component.filteredRuns.map((run) => run.id);
 
     expect(runIds).toEqual([6, 7, 8, 9, 10]);
   });
@@ -121,7 +114,7 @@ describe('RunHistory', () => {
 
     component.applyFilters();
 
-    const runIds = component.filteredRuns.map(run => run.id);
+    const runIds = component.filteredRuns.map((run) => run.id);
 
     expect(runIds).toEqual([9, 8, 7]);
   });
@@ -145,11 +138,7 @@ describe('RunHistory', () => {
 
   // Paginator
   it('unterstützt fünf, zehn und zwanzig Einträge pro Seite', () => {
-    expect(component.entriesPerPageOptions).toEqual([
-      5,
-      10,
-      20,
-    ]);
+    expect(component.entriesPerPageOptions).toEqual([5, 10, 20]);
   });
 
   it('ändert die Anzahl der Einträge pro Seite', () => {
@@ -206,14 +195,12 @@ describe('RunHistory', () => {
     expect(component.selectedCandidateId).toBeNull();
   });
 
-  // Candidate auswahl 
+  // Candidate auswahl
   it('wechselt zwischen den Candidates eines Runs', () => {
     component.toggleRunDetails(10);
     component.selectCandidate('run-10-google');
 
-    expect(component.selectedDetailsCandidate?.id).toBe(
-      'run-10-google'
-    );
+    expect(component.selectedDetailsCandidate?.id).toBe('run-10-google');
 
     expect(component.isCandidateSelected('run-10-google')).toBe(true);
     expect(component.isCandidateSelected('run-10-openai')).toBe(false);
@@ -226,9 +213,7 @@ describe('RunHistory', () => {
     component.selectDetailsTab('testcases');
 
     expect(component.activeDetailsTab).toBe('testcases');
-    expect(component.selectedDetailsCandidate?.id).toBe(
-      'run-10-google'
-    );
+    expect(component.selectedDetailsCandidate?.id).toBe('run-10-google');
   });
 
   // coverage + scores
@@ -256,18 +241,12 @@ describe('RunHistory', () => {
 
   // Status
   it('kennt nur Abgeschlossen und Fehlgeschlagen', () => {
-    expect(component.getStatusLabel('completed')).toBe(
-      'Abgeschlossen'
-    );
+    expect(component.getStatusLabel('completed')).toBe('Abgeschlossen');
 
-    expect(component.getStatusLabel('failed')).toBe(
-      'Fehlgeschlagen'
-    );
+    expect(component.getStatusLabel('failed')).toBe('Fehlgeschlagen');
 
     expect(
-      component.runs.every(
-        run => run.status === 'completed' || run.status === 'failed'
-      )
+      component.runs.every((run) => run.status === 'completed' || run.status === 'failed'),
     ).toBe(true);
   });
 });

@@ -1,34 +1,38 @@
-
 """gemeinsame Fehlerarten"""
 
 import logging
 
 
 class BenchmarkError(Exception):
-
     user_message = "Bei der Benchmark-Ausführung ist ein Fehler aufgetreten."
     """retry_allowed = False/True"""
 
     def __init__(self) -> None:
         super().__init__(self.user_message)
 
+
 class ProviderAccessError(BenchmarkError):
     user_message = "Der Zugriff auf den Provider wurde abgelehnt.."
+
 
 class RateLimitError(BenchmarkError):
     user_message = "Die Anfrage wurde wegen eines Limits des Providers abgelehnt."
     """retry_allowed = False/True"""
 
+
 class ProviderTimeoutError(BenchmarkError):
     user_message = "Die Anfrage an den Provider konnte nicht innerhalb des Zeitlimits abgeschlossen werden."
     """retry_allowed = False/True"""
+
 
 class ProviderConnectionError(BenchmarkError):
     user_message = "Die Verbindung zum Provider konnte nicht hergestellt werden oder wurde unterbrochen."
     """retry_allowed = True/False"""
 
+
 class InvalidProviderRequestError(BenchmarkError):
     user_message = "Die Anfrage an den Provider  ist ungültig."
+
 
 class UnsupportedCapabilityError(BenchmarkError):
     user_message = "Die ausgewählte Pipeline unterstützt die angeforderte Sprachrichtung oder Funktion nicht."
@@ -41,10 +45,16 @@ class ProviderServiceError(BenchmarkError):
 class InvalidProviderOutputError(BenchmarkError):
     user_message = "Der Provider hat keine gültige Audioausgabe geliefert."
 
+
 class UnexpectedProviderError(BenchmarkError):
     user_message = "Die Anfrage an den Provider ist fehlgeschlagen"
+
+
 class BenchmarkInfrastructureError(BenchmarkError):
-    user_message = "Die Benchmark-Ausführung wurde durch einen technischen Fehler unterbrochen."
+    user_message = (
+        "Die Benchmark-Ausführung wurde durch einen technischen Fehler unterbrochen."
+    )
+
 
 class EvaluationError(BenchmarkError):
     user_message = "Die automatische Auswertung konnte nicht abgeschlossen werden."
