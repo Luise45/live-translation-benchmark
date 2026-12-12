@@ -1,4 +1,6 @@
+# Live Translation Benchmark
 
+[![CI](https://github.com/Luise45/live-translation-benchmark/actions/workflows/ci.yml/badge.svg)](https://github.com/Luise45/live-translation-benchmark/actions/workflows/ci.yml)
 
 
 
@@ -37,6 +39,17 @@ See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for documented third-party 
 Third-party libraries, SDKs, APIs, models, and datasets may be subject
 to their own licenses and terms.
 
+## CI Pipeline
+
+This project uses GitHub Actions for Continuous Integration. On every Pull Request, the pipeline automatically runs:
+
+- **Ruff** for linting and formatting checks
+- **Pytest** for unit tests (located in `backend/tests/`)
+- **Secret Scanning** and **Push Protection** to prevent credential leaks
+
+The pipeline configuration is located in `.github/workflows/ci.yml`. To extend it with additional checks (e.g., benchmark checks), add new steps to the `ci-checks` job.
+
+> **Note:** Some pre-existing test failures in `test_c_openai.py` and `test_c_openai_unit.py` are currently ignored in CI. These are bugs in the OpenAI module and should be fixed in a separate ticket.
 
 ## Backend development
 
