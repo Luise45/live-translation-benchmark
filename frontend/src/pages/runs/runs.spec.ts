@@ -12,11 +12,12 @@ describe('Runs', () => {
       imports: [Runs],
       providers: [
         {
-          provide: ActivatedRoute, 
+          provide: ActivatedRoute,
           useValue: {
             queryParamMap: of(new Map()),
-            snapshot: { queryParamMap: new Map() }
-          } }
+            snapshot: { queryParamMap: new Map() },
+          },
+        },
       ],
     }).compileComponents();
 
