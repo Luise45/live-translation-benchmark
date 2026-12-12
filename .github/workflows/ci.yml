@@ -39,7 +39,12 @@ jobs:
         run: uvx ruff format --check .
         working-directory: backend
 
-      # 7. Run unit tests (Pytest)
+      # 7. Import/Compile Smoke Test (checks the syntax of all .py files)
+      - name: Run Import/Compile Smoke Test
+        run: python -m compileall -q .
+        working-directory: backend
+
+      # 8. Run unit tests (Pytest)
       - name: Run Unit Tests
         run: |
           uv run pytest --ignore=tests/test_c_openai.py --ignore=tests/test_c_openai_unit.py
