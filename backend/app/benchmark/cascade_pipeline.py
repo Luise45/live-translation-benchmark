@@ -183,17 +183,13 @@ def run_cascade(
             try:
                 synthesis_started = time.perf_counter()
 
-                stream_synthesize = getattr(tts_provider, "synthesize_stream", None)
-                if callable(stream_synthesize):
-                    def receive_chunk(chunk: bytes) -> None:
-                        if failed.is_set():
-                            raise RuntimeError("TTS stream cancelled.")
-                        if on_audio_chunk is not None:
-                            on_audio_chunk(segment, chunk)
-                    audio = stream_synthesize(segment.text, on_chunk=receive_chunk)
-                else:
-                    audio = tts_provider.synthesize(segment.text)
+                def receive_chunk(chunk: bytes) -> None:
+                    if failed.is_set():
+                        raise RuntimeError("TTS stream cancelled.")
+                    if on_audio_chunk is not None:
+                        on_audio_chunk(segment, chunk)
 
+                audio = tts_provider.synthesize_stream(segment.text, on_chunk=receive_chunk)
 
                 synthesis_finished = time.perf_counter()
 

@@ -1,0 +1,97 @@
+"""
+Audio degradations for robustness and single factor tests.
+
+purpose: change the unmodified turn recording in memory according to one
+condition (noise, packet loss, clipping, reverb, volume, narrowband). Same seed
+gives the same result, so runs are reproducible.
+
+used by:
+- benchmark/runner.py (via degrade)
+
+uses:
+- data_prep/audio_io.py
+- core/models.py (Condition)
+
+does not contain:
+- file output: degraded audio is never stored permanently
+- scoring
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any
+
+import numpy as np
+
+if TYPE_CHECKING:
+    from app.core.models import Condition
+
+# All factor functions share this signature: (audio, sample_rate, params, seed) -> audio
+Factor = Callable[[np.ndarray, int, dict[str, Any], int], np.ndarray]
+
+
+def apply_noise(audio: np.ndarray, sr: int, params: dict[str, Any], seed: int) -> np.ndarray:
+    """Mix background noise into the audio at a target SNR.
+
+    params: snr_db, noise_path.
+    The noise is resampled to the speech sample rate and starts at a random
+    offset derived from the seed. The mix is scaled down if its peak would clip.
+    """
+    raise NotImplementedError
+
+
+def apply_packet_loss(audio: np.ndarray, sr: int, params: dict[str, Any], seed: int) -> np.ndarray:
+    """Drop packets at random and fill them with silence (no concealment).
+
+    params: loss_rate (e.g. 0.02), packet_ms (e.g. 20).
+    """
+    raise NotImplementedError
+
+
+def apply_clipping(audio: np.ndarray, sr: int, params: dict[str, Any], seed: int) -> np.ndarray:
+    """Overdrive the signal so that a target share of samples is clipped.
+
+    params: clip_fraction (e.g. 0.01).
+    """
+    raise NotImplementedError
+
+
+def apply_reverb(audio: np.ndarray, sr: int, params: dict[str, Any], seed: int) -> np.ndarray:
+    """Add room reverberation with a synthetic room impulse response.
+
+    params: rt60_s, drr_db. Output keeps the original length.
+    """
+    raise NotImplementedError
+
+
+def apply_volume(audio: np.ndarray, sr: int, params: dict[str, Any], seed: int) -> np.ndarray:
+    """Make the signal quieter: peak-normalize, then apply a gain.
+
+    params: gain_db (negative, e.g. -20).
+    """
+    raise NotImplementedError
+
+
+def apply_narrowband(audio: np.ndarray, sr: int, params: dict[str, Any], seed: int) -> np.ndarray:
+    """Simulate telephone quality: band-pass 300-3400 Hz and 8 kHz sampling.
+
+    Returns audio at the original sample rate, so all factors share one signature.
+    """
+    raise NotImplementedError
+
+
+# Lookup table: factor name in levels.yaml -> function
+FACTORS: dict[str, Factor] = {
+    "noise": apply_noise,
+    "packet_loss": apply_packet_loss,
+    "clipping": apply_clipping,
+    "reverb": apply_reverb,
+    "volume": apply_volume,
+    "narrowband": apply_narrowband,
+}
+
+
+def degrade(audio: np.ndarray, sr: int, condition: Condition, seed: int) -> np.ndarray:
+    """Look up the condition's factor in FACTORS and apply it with its params."""
+    raise NotImplementedError

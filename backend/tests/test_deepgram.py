@@ -288,7 +288,7 @@ def test_worker_failure_cancels_audio_upload(monkeypatch, tmp_path, failure_stag
         name = "tts"
         audio_format = "wav"
 
-        def synthesize(self, text):
+        def synthesize_stream(self, text, *, on_chunk):
             raise failure
 
     provider = i_deepgram.DeepgramSTTProvider()

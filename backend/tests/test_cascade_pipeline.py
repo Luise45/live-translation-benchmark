@@ -342,7 +342,7 @@ def test_tts_provider_is_interchangeable(
             self.audio_format = audio_format
             self.calls = []
 
-        def synthesize(self, text):
+        def synthesize_stream(self, text, *, on_chunk):
             self.calls.append(text)
             return audio_data
 
@@ -391,7 +391,7 @@ def test_tts_error_is_propagated():
         name = "failing-tts"
         audio_format = "mp3"
 
-        def synthesize(self, text):
+        def synthesize_stream(self, text, *, on_chunk):
             raise original_error
 
     with pytest.raises(RuntimeError) as caught:
@@ -446,7 +446,7 @@ def test_tts_does_not_block_and_audio_arrives_before_stream_end():
         name = "waiting-tts"
         audio_format = "mp3"
 
-        def synthesize(self, text):
+        def synthesize_stream(self, text, *, on_chunk):
             if text == "EN: Hallo":
                 if not second_translation_finished.wait(timeout=5):
                     raise AssertionError(
@@ -520,7 +520,7 @@ def test_stt_failure_skips_queued_translation_and_followup_tts(monkeypatch):
         name = "tts"
         audio_format = "wav"
 
-        def synthesize(self, text):
+        def synthesize_stream(self, text, *, on_chunk):
             pytest.fail("Do not start synthesis after an STT failure")
 
     with pytest.raises(RuntimeError) as caught:
@@ -587,7 +587,7 @@ def test_tts_queue_wait_is_separate_from_synthesis_time(monkeypatch):
         name = "tts"
         audio_format = "mp3"
 
-        def synthesize(self, text):
+        def synthesize_stream(self, text, *, on_chunk):
             if text == "first":
                 assert third_translation_started.wait(2)
                 now[0] = 112.0
@@ -649,7 +649,7 @@ def test_concurrent_stt_and_worker_errors_are_logged(caplog, worker_stage):
         name = "tts"
         audio_format = "mp3"
 
-        def synthesize(self, text):
+        def synthesize_stream(self, text, *, on_chunk):
             fail_in_flight()
 
     with caplog.at_level("ERROR", logger="app.benchmark.cascade_pipeline"):
@@ -682,8 +682,6 @@ def test_streamed_chunk_reaches_consumer_before_tts_completion():
             assert not complete
             on_chunk(b"second")
             return b"complete-wav"
-        def synthesize(self, text):
-            raise AssertionError("Must use streaming capability")
     run_cascade(
         "unused.wav", stt_provider=FakeSTTProvider([STTSegment(17, "Hallo", True)]),
         translation_provider=FakeTranslationProvider(), tts_provider=TTS(),

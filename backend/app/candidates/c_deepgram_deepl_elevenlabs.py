@@ -86,7 +86,7 @@ def env_float(name: str, default: float) -> float:
         raise ValueError(f"{name} must be a number, got {raw!r}.") from None
 
 
-class CascadeCandidate(Candidate):
+class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
     name = "cascade_deepgram_deepl_elevenlabs"
     provider = "deepgram+deepl+elevenlabs"
     architecture = "cascade"

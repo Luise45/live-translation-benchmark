@@ -1,8 +1,8 @@
-
 """Shared data models for the benchmark."""
 
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 
 @dataclass
@@ -58,6 +58,27 @@ class BenchmarkConfig:
 
 
 @dataclass
+class Condition:
+    """One audio change applied to an unmodified turn, e.g. noise at 10 dB SNR."""
+
+    factor: str                     # key in data_prep.degradations.FACTORS
+    level: str                      # level name, e.g. "moderate" or "02"
+    params: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class Level:
+    """One test level from configs/levels.yaml."""
+
+    name: str
+    cases: list[str]                # metadata files of the dialogues to run
+    speakers: list[str] = field(default_factory=lambda: ["client"])
+    repetitions: int = 1
+    conditions: list[Condition] = field(default_factory=list)  # unmodified baseline always runs too
+    checks: list[str] = field(default_factory=list)            # keys in performance_checks.score.CHECKS
+
+
+@dataclass
 class RunRecord:
     """Result or error from one candidate execution."""
 
@@ -69,6 +90,8 @@ class RunRecord:
     result: CandidateResult | None
     error: str | None
     audio_file: str | None
+    condition: Condition | None = None   # None = unmodified input
+    seed: int | None = None
 
 
 # Models for the provider-independent streaming cascade
