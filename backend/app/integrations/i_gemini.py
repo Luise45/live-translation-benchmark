@@ -1,5 +1,5 @@
 """
-Integration for Google Gemini 3.5 Live Translate (Gemini Live API).
+Integration for Google Gemini Live Translate (Gemini Live API).
 
 purpose:
 Streams a WAV file in real-time chunks over a WebSocket to Gemini
@@ -99,11 +99,11 @@ def receive(ws):
     return event
 
 
-def build_setup_message(target_language: str) -> dict:
+def build_setup_message(target_language: str, *, model: str = MODEL) -> dict:
     """Setup message: model, audio output, transcripts, target language."""
     return {
         "setup": {
-            "model": f"models/{MODEL}",
+            "model": f"models/{model}",
             "generationConfig": {
                 "responseModalities": ["AUDIO"],
                 "translationConfig": {
@@ -127,12 +127,12 @@ def connect(api_key: str):
         URL, header=[f"x-goog-api-key: {api_key}"], timeout=30)
 
 
-def start_session(ws, target_language: str) -> None:
+def start_session(ws, target_language: str, *, model: str = MODEL) -> None:
     """Sends the setup and waits until Gemini answers with setupComplete.
 
     Raises TimeoutError if setupComplete does not come within SETUP_TIMEOUT_S.
     """
-    ws.send(json.dumps(build_setup_message(target_language)))
+    ws.send(json.dumps(build_setup_message(target_language, model=model)))
     ws.settimeout(RECV_POLL_S)  # short recv() so we can check the deadline
     deadline = time.perf_counter() + SETUP_TIMEOUT_S
     while time.perf_counter() < deadline:
@@ -262,6 +262,12 @@ def build_latency(timing: dict, input_duration_s: float) -> dict:
     first_any_audio_latency_ms: start of sending -> first audio chunk (also silence).
     completion_lag_ms: end of sending -> last translated speech."""
     return {
+        "timestamps_monotonic_s": {
+            "input_start": timing.get("input_start"),
+            "input_end": timing.get("input_end"),
+            "first_output_audio": timing.get("first_output_audio"),
+            "last_output_audio": timing.get("last_output_audio"),
+        },
         "first_audio_latency_ms": elapsed_ms(
             timing.get("first_speech_audio"), timing.get("input_start")),
         "first_any_audio_latency_ms": elapsed_ms(
@@ -278,7 +284,9 @@ def build_latency(timing: dict, input_duration_s: float) -> dict:
     }
 
 
-def translate(audio_path: Path, output_path: Path, target_language: str = "en"):
+def translate(
+    audio_path: Path, output_path: Path, target_language: str = "en", *, model: str = MODEL
+):
     """Translates one WAV file (16 kHz mono PCM16) with Gemini Live Translate.
 
     Returns (source_transcript, translated_transcript, latency_dict).
@@ -300,7 +308,7 @@ def translate(audio_path: Path, output_path: Path, target_language: str = "en"):
 
     ws = connect(api_key)
     try:
-        start_session(ws, target_language)
+        start_session(ws, target_language, model=model)
 
         # from now on recv() waits only a short time, so we can check the end
         ws.settimeout(RECV_POLL_S)
