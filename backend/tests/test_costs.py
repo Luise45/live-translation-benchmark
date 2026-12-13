@@ -81,7 +81,15 @@ def test_missing_config_returns_none(tmp_path):
 
 
 def test_audio_hours_are_billed_per_second():
-    config = {"stages": {"input_audio": {"billing": "audio_hours", "unit_price": 1.0, "currency": "USD"}}}
+    config = {
+        "stages": {
+            "input_audio": {
+                "billing": "audio_hours",
+                "unit_price": 1.0,
+                "currency": "USD",
+            }
+        }
+    }
     result = costs.calculate_costs({"input_audio": {"audio_seconds": 90.0}}, config)
     assert result["stages"]["input_audio"]["cost"] == pytest.approx(90 / 3600)
 

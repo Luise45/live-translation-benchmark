@@ -30,8 +30,10 @@ class FakeSTT:
         self, audio_path, on_segment, *, started_at, source_language, cancel_event
     ):
         self.metadata = SimpleNamespace(
-            audio_started_at_seconds=0.0, audio_finished_at_seconds=0.0,
-            audio_duration_seconds=2.0, request_id="req-1",
+            audio_started_at_seconds=0.0,
+            audio_finished_at_seconds=0.0,
+            audio_duration_seconds=2.0,
+            request_id="req-1",
         )
         on_segment(STTSegment(1, "Hal", False))
         on_segment(STTSegment(1, "Hallo", True))
@@ -138,21 +140,31 @@ def test_candidate_joins_segments_and_reports_chunk_based_ttfa(
         result.metadata["audio_segments"][0]
     )
     assert result.metadata["input_started_at_ms"] == 0.0
-    last_segment_ms = max(s["completed_at_ms"] for s in result.metadata["audio_segments"])
+    last_segment_ms = max(
+        s["completed_at_ms"] for s in result.metadata["audio_segments"]
+    )
     assert result.metadata["completion_lag_ms"] == pytest.approx(last_segment_ms)
 
 
-def test_completion_lag_is_none_without_input_end(tmp_path, fake_providers, monkeypatch):
+def test_completion_lag_is_none_without_input_end(
+    tmp_path, fake_providers, monkeypatch
+):
     class UnfinishedSTT(FakeSTT):
         def stream(self, *args, **kwargs):
             super().stream(*args, **kwargs)
             self.metadata.audio_finished_at_seconds = None
 
-    monkeypatch.setattr(c_deepgram_deepl_elevenlabs, "DeepgramSTTProvider", UnfinishedSTT)
+    monkeypatch.setattr(
+        c_deepgram_deepl_elevenlabs, "DeepgramSTTProvider", UnfinishedSTT
+    )
     audio_path = tmp_path / "input.wav"
     audio_path.write_bytes(make_wav(10, rate=16000))
 
-    result = c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate().translate(audio_path, "de", "en")
+    result = (
+        c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate().translate(
+            audio_path, "de", "en"
+        )
+    )
 
     assert result.metadata["completion_lag_ms"] is None
 
@@ -161,8 +173,11 @@ def test_result_keeps_requested_target_language(tmp_path, fake_providers):
     audio_path = tmp_path / "input.wav"
     audio_path.write_bytes(make_wav(10, rate=16000))
 
-    result = c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate().translate(
-        audio_path, "de-DE", "en-US")
+    result = (
+        c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate().translate(
+            audio_path, "de-DE", "en-US"
+        )
+    )
 
     assert result.target_language == "en-US"
     assert result.metadata["service_target_language"] == "en-us"

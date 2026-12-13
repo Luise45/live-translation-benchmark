@@ -97,7 +97,9 @@ class ElevenLabsTTSProvider:
         self._language = language
         self._timeout = timeout_seconds
         # Data residency accounts use their own host, e.g. https://api.eu.residency.elevenlabs.io.
-        api_url = (os.getenv("ELEVENLABS_API_URL") or "").strip().rstrip("/") or DEFAULT_API_URL
+        api_url = (os.getenv("ELEVENLABS_API_URL") or "").strip().rstrip(
+            "/"
+        ) or DEFAULT_API_URL
         if not api_url.startswith("https://"):
             raise ValueError("ELEVENLABS_API_URL must start with https://.")
         self._url = f"{api_url}/v1/text-to-speech/{quote(voice_id, safe='')}"

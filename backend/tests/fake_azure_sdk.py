@@ -1,8 +1,8 @@
 """Minimal stand-in for the Azure Speech SDK, shared by the Azure Live Interpreter tests."""
 
+import wave
 from io import BytesIO
 from types import SimpleNamespace
-import wave
 
 
 class Signal:
@@ -37,14 +37,21 @@ def fake_sdk(scenario):
     sdk = SimpleNamespace(
         ResultReason=SimpleNamespace(TranslatedSpeech="translated"),
         CancellationReason=SimpleNamespace(Error="error", EndOfStream="eos"),
-        PropertyId=SimpleNamespace(SpeechServiceConnection_AutoDetectSourceLanguageResult="lang"),
+        PropertyId=SimpleNamespace(
+            SpeechServiceConnection_AutoDetectSourceLanguageResult="lang"
+        ),
         created={},
     )
 
     class Config:
         def __init__(self, subscription, endpoint):
             sdk.created["config"] = self
-            self.subscription, self.endpoint, self.targets, self.voice_name = subscription, endpoint, [], None
+            self.subscription, self.endpoint, self.targets, self.voice_name = (
+                subscription,
+                endpoint,
+                [],
+                None,
+            )
 
         def add_target_language(self, language):
             self.targets.append(language)
@@ -62,7 +69,9 @@ def fake_sdk(scenario):
             scenario(sdk.created["recognizer"])
 
     class Recognizer:
-        def __init__(self, translation_config, audio_config, auto_detect_source_language_config):
+        def __init__(
+            self, translation_config, audio_config, auto_detect_source_language_config
+        ):
             sdk.created["recognizer"] = self
             self.recognized, self.synthesizing = Signal(), Signal()
             self.canceled, self.session_stopped = Signal(), Signal()
@@ -75,7 +84,9 @@ def fake_sdk(scenario):
             self.stopped = True
             return Done()
 
-    sdk.translation = SimpleNamespace(SpeechTranslationConfig=Config, TranslationRecognizer=Recognizer)
+    sdk.translation = SimpleNamespace(
+        SpeechTranslationConfig=Config, TranslationRecognizer=Recognizer
+    )
     sdk.languageconfig = SimpleNamespace(AutoDetectSourceLanguageConfig=lambda: "auto")
     sdk.audio = SimpleNamespace(
         AudioStreamFormat=lambda **kwargs: kwargs,
@@ -86,8 +97,14 @@ def fake_sdk(scenario):
 
 
 def recognized(text, translation, target="de"):
-    return SimpleNamespace(result=SimpleNamespace(
-        reason="translated", text=text, translations={target: translation}, properties={"lang": "en-US"}))
+    return SimpleNamespace(
+        result=SimpleNamespace(
+            reason="translated",
+            text=text,
+            translations={target: translation},
+            properties={"lang": "en-US"},
+        )
+    )
 
 
 def synthesized(audio):

@@ -169,7 +169,11 @@ class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
                 first_audible_chunk_at = received_at
 
         def receive_audio(segment: SynthesizedSegment) -> None:
-            nonlocal first_segment_at, last_segment_at, tts_characters, tts_audio_seconds
+            nonlocal \
+                first_segment_at, \
+                last_segment_at, \
+                tts_characters, \
+                tts_audio_seconds
             if first_segment_at is None:
                 first_segment_at = time.perf_counter() - started_at
             # Same clock as Deepgram's audio_finished_at_seconds (relative to started_at).
@@ -235,10 +239,15 @@ class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
         input_end = metadata.audio_finished_at_seconds
         completion_lag_ms = (
             _ms(last_segment_at - input_end)
-            if last_segment_at is not None and input_end is not None else None
+            if last_segment_at is not None and input_end is not None
+            else None
         )
 
-        translated_audio = join_wav_segments(audio_segments, self.segment_pause_ms) if audio_segments else None
+        translated_audio = (
+            join_wav_segments(audio_segments, self.segment_pause_ms)
+            if audio_segments
+            else None
+        )
         output_duration_s = None
         if translated_audio is not None:
             with wave.open(BytesIO(translated_audio), "rb") as audio:
