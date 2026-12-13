@@ -40,19 +40,13 @@ lint.select = ["E", "F", "W", "I"]
 
 # Ignore overly strict rules for existing code
 lint.ignore = [
-    "D419",    # Empty docstring in __init__.py
-    "BLE001",  # Blind except Exception
-    "SIM117",  # Nested with statements
-    "UP017",   # datetime.UTC alias
-    "PYI034",  # __enter__ return type
-    "RUF012",  # Mutable class attribute
-    "RUF059",  # Unused unpacked variable
-    "TRY004",  # Prefer TypeError
-    "B023",    # Loop variable binding
-    "SIM905",  # str.split vs list literal
-    "SIM102",  # Nested if statements
     "E501",    # Line too long
-    "E741",    # Ignore ambiguous variable name 'l' in tests/test_i_openai_integration.py:113
+]
+
+# Ignore specific rules for specific files
+[tool.ruff.lint.per-file-ignores]
+"tests/test_i_openai_integration.py" = [
+    "E741",    # Ambiguous variable name 'l'
 ]
 
 [tool.ruff.lint.isort]
