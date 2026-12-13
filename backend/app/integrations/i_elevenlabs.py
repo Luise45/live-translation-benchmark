@@ -11,6 +11,7 @@ import wave
 import requests
 
 MODEL_ID = "eleven_flash_v2_5"
+DEFAULT_API_URL = "https://api.elevenlabs.io"
 SAMPLE_RATE = 24000
 # Flash v2.5 model-specific output languages; checked 2026-12-07.
 # https://elevenlabs.io/docs/overview/models
@@ -78,7 +79,11 @@ class ElevenLabsTTSProvider:
         self._audio_format = audio_format
         self._language = language
         self._timeout = timeout_seconds
-        self._url = f"https://api.elevenlabs.io/v1/text-to-speech/{quote(voice_id, safe='')}"
+        # Data residency accounts use their own host, e.g. https://api.eu.residency.elevenlabs.io.
+        api_url = (os.getenv("ELEVENLABS_API_URL") or "").strip().rstrip("/") or DEFAULT_API_URL
+        if not api_url.startswith("https://"):
+            raise ValueError("ELEVENLABS_API_URL must start with https://.")
+        self._url = f"{api_url}/v1/text-to-speech/{quote(voice_id, safe='')}"
         # Keep paid POST retries disabled (Requests default).
         self._session = requests.Session()
         self._session.headers.update({"xi-api-key": api_key})

@@ -168,6 +168,8 @@ Set `ELEVEN_API_KEY` and `ELEVENLABS_VOICE_ID` in `.env` or the terminal. `VOICE
 a fallback for existing setups; a nonempty `ELEVENLABS_VOICE_ID` takes precedence.
 A voice per target language can be set with `ELEVENLABS_VOICE_ID_<LANG>`, for example
 `ELEVENLABS_VOICE_ID_DE` and `ELEVENLABS_VOICE_ID_EN`; it takes precedence over the default voice.
+Accounts with data residency use their own API host; set it with `ELEVENLABS_API_URL`
+(for example `https://api.eu.residency.elevenlabs.io`). Without it, `https://api.elevenlabs.io` is used.
 Provider keys are checked
 when clients are created. The TTS timeout defaults to 10 seconds and controls
 connection/read inactivity; it is not an absolute end-to-end deadline.
