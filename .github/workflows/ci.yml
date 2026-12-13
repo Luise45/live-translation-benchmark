@@ -50,13 +50,16 @@ jobs:
 
       # 5. Lint: runs Ruff to catch real code issues (unused imports, bugs, etc.).
       #    Rule configuration lives in backend/pyproject.toml under [tool.ruff].
+      #    Note: using `uv run ruff` instead of `uvx ruff` ensures we use the
+      #    locked version from pyproject.toml, preventing surprise failures
+      #    from new Ruff releases.
       - name: Run Ruff Linter
-        run: uvx ruff check .
+        run: uv run ruff check .
 
       # 6. Format check: verifies code formatting without modifying files.
       #    Developers run `uv run ruff format .` locally to fix issues.
       - name: Check formatting with Ruff
-        run: uvx ruff format --check .
+        run: uv run ruff format --check .
 
       # 7. Smoke test: compiles all .py files to catch syntax errors early,
       #    before running the heavier test suite.
