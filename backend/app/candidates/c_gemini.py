@@ -1,5 +1,5 @@
 """
-Google Gemini 3.5 Live Translate as a Speech-to-Speech benchmark candidate.
+Google Gemini Live Translate as Speech-to-Speech benchmark candidates.
 
 purpose:
 connects the benchmark (core/interfaces.py) with the Gemini integration
@@ -43,8 +43,8 @@ TARGET_CHANNELS = 1
 TARGET_SAMPWIDTH = 2  # PCM16 = 2 bytes per sample
 
 # ---------------------------------------------------------------------------
-# Price configuration (status Dec 2026, please check before reporting:
-# https://ai.google.dev/gemini-api/docs/pricing)
+# Gemini 3.5 and 4 Live Translate use the same paid-tier audio rates:
+# https://aistudio.google.com/docs/models/gemini-4-live-translate#pricing
 # Billing is per audio token: 25 tokens per second of audio,
 # input and output are billed separately.
 # ---------------------------------------------------------------------------
@@ -169,6 +169,7 @@ class GeminiCandidate(Candidate):
     """Google Gemini 3.5 Live Translate as a Speech-to-Speech candidate."""
 
     name = "gemini_s2s"
+    model = MODEL
     provider = "google"
     architecture = "s2s"
 
@@ -203,7 +204,7 @@ class GeminiCandidate(Candidate):
             # 3. Call the integration and measure the time
             start = time.perf_counter()
             source_transcript, translated_transcript, latency = i_gemini.translate(
-                prepared_path, output_path, gemini_target,
+                prepared_path, output_path, gemini_target, model=self.model,
             )
             total_ms = (time.perf_counter() - start) * 1000.0
             # fair comparison: do not count the idle wait at the end
@@ -227,7 +228,7 @@ class GeminiCandidate(Candidate):
             time_to_first_audio_ms=latency.get("first_audio_latency_ms"),
             total_processing_time_ms=round(total_ms, 1),
             candidate=self.name,
-            model=MODEL,
+            model=self.model,
             input_audio_duration_s=round(input_duration_s, 3),
             output_audio_duration_s=round(output_duration_s, 3),
             output_sample_rate=i_gemini.OUTPUT_SAMPLE_RATE,
@@ -240,3 +241,10 @@ class GeminiCandidate(Candidate):
                 "pricing": PRICING,
             },
         )
+
+
+class Gemini4LiveTranslateCandidate(GeminiCandidate):
+    """Gemini 4 Live Translate uses the same streaming protocol and audio rates."""
+
+    name = "gemini_4_live_translate"
+    model = "gemini-4-live-translate"

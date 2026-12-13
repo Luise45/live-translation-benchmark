@@ -82,10 +82,10 @@ def fake_i_gemini(monkeypatch):
     i_gemini = importlib.import_module("app.integrations.i_gemini")
     calls = []
 
-    def fake_translate(audio_path, output_path, target_language):
+    def fake_translate(audio_path, output_path, target_language, *, model):
         with wave.open(str(audio_path)) as w:
             calls.append({"rate": w.getframerate(), "channels": w.getnchannels(),
-                          "target": target_language})
+                          "target": target_language, "model": model})
         # 0.5 s translated "audio" at 24 kHz
         with wave.open(str(output_path), "wb") as w:
             w.setnchannels(1)
@@ -101,19 +101,25 @@ def fake_i_gemini(monkeypatch):
 
 
 @pytest.mark.parametrize("source, target", [("de", "en"), ("en", "de")])
-def test_both_directions(fake_i_gemini, tmp_path, source, target):
+@pytest.mark.parametrize("name, model", [
+    ("gemini_s2s", "gemini-3.5-live-translate-preview"),
+    ("gemini_4_live_translate", "gemini-4-live-translate"),
+])
+def test_both_directions(fake_i_gemini, tmp_path, source, target, name, model):
+    from app.benchmark.runner import load_candidate
+
     audio = write_wav(tmp_path / "in.wav", 24000, 1, seconds=1.0)
 
-    result = c_gemini.GeminiCandidate().translate(audio, source, target)
+    result = load_candidate(name).translate(audio, source, target)
 
     # the integration got 16 kHz mono and the right target language
-    assert fake_i_gemini == [{"rate": 16000, "channels": 1, "target": target}]
+    assert fake_i_gemini == [{"rate": 16000, "channels": 1, "target": target, "model": model}]
 
     # shared result format
-    assert result.candidate == "gemini_s2s"
+    assert result.candidate == name
     assert result.provider == "google"
     assert result.architecture == "s2s"
-    assert result.model == "gemini-3.5-live-translate-preview"
+    assert result.model == model
     assert (result.source_language, result.target_language) == (source, target)
     assert result.source_transcript == "Guten Tag"
     assert result.translated_transcript == "Good afternoon"

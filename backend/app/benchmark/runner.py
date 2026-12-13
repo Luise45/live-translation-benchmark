@@ -18,6 +18,7 @@ CANDIDATES: dict[str, tuple[str, str]] = {
     "openai_s2s": ("app.candidates.c_openai", "OpenAICandidate"),
     "cascade_deepgram_deepl_elevenlabs": ("app.candidates.c_deepgram_deepl_elevenlabs", "DeepgramDeepLElevenLabsCascadeCandidate"),
     "gemini_s2s": ("app.candidates.c_gemini", "GeminiCandidate"),
+    "gemini_4_live_translate": ("app.candidates.c_gemini", "Gemini4LiveTranslateCandidate"),
     #"soniox": ("app.candidates.c_soniox", "<KLASSENNAME>"),
 }
 
