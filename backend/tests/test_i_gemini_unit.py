@@ -360,6 +360,55 @@ def test_translate_full_session(fast, tmp_path):
     assert server.closed
 
 
+def test_gemini_4_runner_saves_both_directions(fast, tmp_path, monkeypatch):
+    from app.benchmark.runner import run_benchmark
+    from app.core.models import BenchmarkCase, BenchmarkConfig
+
+    servers = [FakeGeminiServer(), FakeGeminiServer()]
+    connections = iter(servers)
+    monkeypatch.setattr(fast.websocket, "create_connection", lambda *a, **kw: next(connections))
+    cases = [
+        BenchmarkCase(
+            id=f"{source}-{target}",
+            audio_path=write_wav(tmp_path / f"{source}.wav", rate=24000, seconds=0.15),
+            source_language=source,
+            target_language=target,
+        )
+        for source, target in [("de", "en"), ("en", "de")]
+    ]
+    output_dir = tmp_path / "results"
+
+    records = run_benchmark(BenchmarkConfig(
+        candidates=["gemini_4_live_translate"], cases=cases, output_dir=output_dir,
+    ))
+
+    run_dir, = output_dir.iterdir()
+    rows = (run_dir / "results.jsonl").read_text(encoding="utf-8").splitlines()
+    assert len(records) == len(rows) == len(cases)
+    for row, server, case in zip(rows, servers, cases, strict=True):
+        stored = json.loads(row)
+        assert stored["error"] is None
+        assert stored["case_id"] == case.id
+        result = stored["result"]
+        assert result["model"] == "gemini-4-live-translate"
+        assert result["target_language"] == case.target_language
+        setup = server.sent[0]["setup"]
+        assert setup["model"] == "models/gemini-4-live-translate"
+        assert setup["generationConfig"]["translationConfig"]["targetLanguageCode"] == case.target_language
+        input_chunks = [event["realtimeInput"]["audio"] for event in server.sent[1:-1]]
+        assert [len(base64.b64decode(chunk["data"])) for chunk in input_chunks] == [3200, 1600]
+        assert all(chunk["mimeType"] == "audio/pcm;rate=16000" for chunk in input_chunks)
+        assert server.sent[-1] == {"realtimeInput": {"audioStreamEnd": True}}
+        assert server.closed
+
+        timing = result["metadata"]["latency"]["timestamps_monotonic_s"]
+        assert timing["input_end"] >= timing["input_start"]
+        assert timing["last_output_audio"] >= timing["first_output_audio"] >= timing["input_start"]
+        with wave.open(str(run_dir / stored["audio_file"]), "rb") as audio:
+            assert audio.getframerate() == 24000
+            assert audio.getnframes() == 3600
+
+
 def test_translate_same_input_and_output(fast, tmp_path):
     path = write_wav(tmp_path / "in.wav")
     with pytest.raises(ValueError, match="different"):
