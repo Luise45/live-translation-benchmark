@@ -227,7 +227,10 @@ chunk that is not silent, using the OpenAI candidate's threshold
 non-silent chunk received; neither measures actual playback. Use this value
 when comparing candidates. The first chunk of any content and the first complete
 segment are kept in `metadata.time_to_first_chunk_ms` and
-`metadata.time_to_first_complete_segment_ms`. `total_processing_time_ms` starts
+`metadata.time_to_first_complete_segment_ms`. `metadata.completion_lag_ms` is the
+time from the end of input sending to the end of the last TTS segment, as for the
+Azure and OpenAI candidates. `target_language` is the requested language; the
+normalized code is in `metadata.service_target_language`. `total_processing_time_ms` starts
 after client setup and optional warm-up, like OpenAI's timing around
 `i_openai.translate()`; `metadata.total_including_setup_ms` includes setup.
 Costs are recorded per pipeline stage (see "Cascade costs per stage").
