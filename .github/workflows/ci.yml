@@ -18,6 +18,10 @@ jobs:
   # ==========================================
   backend-ci:
     runs-on: ubuntu-latest
+    # Timeout: prevents hanging processes (e.g. stuck tests, infinite loops)
+    # from blocking the runner for hours. 15 min is a safe upper bound for
+    # our current test suite (~25s local).
+    timeout-minutes: 15
     defaults:
         run:
             working-directory: backend
@@ -69,6 +73,7 @@ jobs:
   # ==========================================
   frontend-ci:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: frontend
