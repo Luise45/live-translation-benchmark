@@ -76,7 +76,7 @@ jobs:
       # in a separate ticket (see PR description / README).
       - name: Run Unit Tests
         run: |
-          uv run pytest \
+          uv run pytest -m "not integration" \
             --deselect tests/test_c_openai.py::test_candidate_implements_interface \
             --deselect tests/test_c_openai.py::test_runner_with_real_test_file \
             --deselect tests/test_c_openai_unit.py::test_translate_returns_candidate_result \
