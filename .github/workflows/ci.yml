@@ -71,16 +71,12 @@ jobs:
         run: python -m compileall -q .
 
       # 8. Unit tests: runs pytest on the tests/ folder only.
-      # Note: 4 pre-existing failures in the OpenAI module are deselected
-      # to keep the rest of the test suite running. These should be fixed
-      # in a separate ticket (see PR description / README).
+      #    Note: `-m "not integration"` skips tests marked with @pytest.mark.integration.
+      #    Pre-existing OpenAI bugs are marked with @pytest.mark.xfail(strict=True)
+      #    in the test files themselves, so CI notices when they are fixed.
       - name: Run Unit Tests
-        run: |
-          uv run pytest -m "not integration" \
-            --deselect tests/test_c_openai.py::test_candidate_implements_interface \
-            --deselect tests/test_c_openai.py::test_runner_with_real_test_file \
-            --deselect tests/test_c_openai_unit.py::test_translate_returns_candidate_result \
-            --deselect tests/test_c_openai_unit.py::test_translate_normalizes_language_codes
+        run: uv run pytest -m "not integration"
+          
   
   # ==========================================
   # FRONTEND CI (Angular / Node)
