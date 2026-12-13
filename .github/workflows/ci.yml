@@ -5,6 +5,13 @@ on:
   pull_request:
     branches: [ "main" ]
 
+# Concurrency: if multiple pushes happen on the same PR, only the latest
+# run continues. Older queued/in-progress runs are cancelled automatically.
+# This saves runner minutes and avoids redundant checks during review fixes.    
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   # ==========================================
   # BACKEND CI (Python)
