@@ -1,8 +1,12 @@
 name: CI Pipeline
 
-# Trigger: Pipeline runs on every pull request targeting the main branch
+# Trigger: runs on every pull request targeting main, and on direct pushes
+# to main (required for the CI badge to show main's status, and for branch
+# protection status checks to become available).
 on:
   pull_request:
+    branches: [ "main" ]
+  push:
     branches: [ "main" ]
 
 # Concurrency: if multiple pushes happen on the same PR, only the latest
