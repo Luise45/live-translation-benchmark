@@ -218,7 +218,10 @@ def test_unsupported_target_language():
 # Aufgaben 3 + 4 und AK: Zusammenspiel mit i_openai.py und dem Runner
 # ---------------------------------------------------------------------------
 
-@pytest.mark.xfail(reason="Pre-existing bug in OpenAI module, fix in separate ticket", strict=True)
+
+@pytest.mark.xfail(
+    reason="Pre-existing bug in OpenAI module, fix in separate ticket", strict=True
+)
 def test_candidate_implements_interface():
     from app.candidates.c_openai import OpenAICandidate
     from app.core.interfaces import Candidate
@@ -253,7 +256,10 @@ def test_candidate_calls_i_openai_and_returns_candidate_result(fake_openai, tmp_
     # Kosten: 3 s = 0.05 min * (0.034 + 0.017) USD
     assert result.cost_usd == pytest.approx(0.05 * 0.051, rel=1e-3)
 
-@pytest.mark.xfail(reason="Pre-existing bug in OpenAI module, fix in separate ticket", strict=True)
+
+@pytest.mark.xfail(
+    reason="Pre-existing bug in OpenAI module, fix in separate ticket", strict=True
+)
 def test_runner_with_real_test_file(fake_openai, tmp_path):
     from app.benchmark.s2s_runner import get_candidates, run_candidate
 
