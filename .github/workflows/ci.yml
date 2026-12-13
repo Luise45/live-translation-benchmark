@@ -42,8 +42,11 @@ jobs:
 
       # 4. Dependencies: syncs backend dependencies from pyproject.toml + uv.lock.
       #    Also acts as a config check – fails if the lockfile is out of sync.
+      #    --locked ensures uv.lock is in sync with pyproject.toml.
+      #    Without it, CI would silently accept an out-of-date lockfile,
+      #    breaking reproducibility across runs.
       - name: Install dependencies
-        run: uv sync --dev
+        run: uv sync --locked --dev
 
       # 5. Lint: runs Ruff to catch real code issues (unused imports, bugs, etc.).
       #    Rule configuration lives in backend/pyproject.toml under [tool.ruff].
