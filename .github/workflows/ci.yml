@@ -26,37 +26,41 @@ jobs:
         run:
             working-directory: backend
     steps:
-      # 1. Check out the repository
+      # 1. Checkout: clones the repository into the runner.
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # 2. Set up the Python version
+      # 2. Python setup: installs Python 3.11 to match the project's target.
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      # 3. Install uv (because we are using uv.lock)
+      # 3. uv: installs the fast Python package manager used by this project.
       - name: Install uv
         uses: astral-sh/setup-uv@v3
 
-      # 4. Install dependencies
+      # 4. Dependencies: syncs backend dependencies from pyproject.toml + uv.lock.
+      #    Also acts as a config check – fails if the lockfile is out of sync.
       - name: Install dependencies
         run: uv sync --dev
 
-      # 5. Run Linter (Ruff) — checks code for errors
+      # 5. Lint: runs Ruff to catch real code issues (unused imports, bugs, etc.).
+      #    Rule configuration lives in backend/pyproject.toml under [tool.ruff].
       - name: Run Ruff Linter
         run: uvx ruff check .
 
-      # 6. Format checking (Ruff) - checks indentation etc.
+      # 6. Format check: verifies code formatting without modifying files.
+      #    Developers run `uv run ruff format .` locally to fix issues.
       - name: Check formatting with Ruff
         run: uvx ruff format --check .
 
-      # 7. Import/Compile Smoke Test (checks the syntax of all .py files)
+      # 7. Smoke test: compiles all .py files to catch syntax errors early,
+      #    before running the heavier test suite.
       - name: Run Import/Compile Smoke Test
         run: python -m compileall -q .
 
-      # 8. Run unit tests (Pytest)
+      # 8. Unit tests: runs pytest on the tests/ folder only.
       # Note: 4 pre-existing failures in the OpenAI module are deselected
       # to keep the rest of the test suite running. These should be fixed
       # in a separate ticket (see PR description / README).
@@ -78,23 +82,36 @@ jobs:
       run:
         working-directory: frontend
     steps:
+      # 1. Checkout: clones the repository into the runner.
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # 2. Node setup: installs Node 22 (required by Angular 22).
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22' # Angular 22 requires Node 22
-
+          node-version: '22' 
+      
+      # 3. Dependencies: installs exact versions from package-lock.json.
+      #    `npm ci` is stricter than `npm install` – it fails if the lockfile
+      #    and package.json are out of sync, acting as a config check.
       - name: Install dependencies
         run: npm ci # 'npm ci' is better for CIs than 'npm install'
-
+      
+      # 4. Format check: verifies code formatting without modifying files.
+      #    Developers run `npx prettier --write .` locally to fix issues.
       - name: Check formatting with Prettier
         run: npx prettier --check .
 
+      # 5. Build: compiles the Angular app. Acts as both a TypeScript type
+      #    check and a smoke test – any build error fails the pipeline.
       - name: Build (Compile-Smoke-Test)
         run: npm run build
 
+      # 6. Unit tests: runs Vitest once and exits.
+      #    `--watch=false` is required because Angular CLI does not support
+      #    Vitest's `--run` flag directly. Without it, Vitest would hang in
+      #    watch mode and block the CI runner.
       - name: Run Unit Tests
         run: npm run test -- --watch=false
     
