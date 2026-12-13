@@ -255,17 +255,19 @@ minute is part of the central cost calculation.
 
 `azure_live_interpreter` (`app/candidates/c_azure_live_interpreter.py`) runs Azure AI
 Speech Live Interpreter as a speech-to-speech candidate. The source language is
-detected automatically; the target language comes from the case. Input is converted
+detected automatically (Live Interpreter has no option to set it); the target language
+comes from the case. `metadata.source_language_mismatch` is `true` when a detected
+language differs from the case's source language, so these runs can be filtered. Input is converted
 to 16 kHz mono PCM16 and pushed in real time in 100 ms chunks. `time_to_first_audio_ms`
 ends at the first non-silent synthesized chunk, using the OpenAI threshold.
 
 Set `AZURE_SPEECH_KEY` and `AZURE_SPEECH_ENDPOINT`
 (`wss://<resource>.cognitiveservices.azure.com/stt/speech/universal/v2`) in `.env`.
 The voice is chosen per target language: `AZURE_SPEECH_VOICE_<LANG>` (for example
-`AZURE_SPEECH_VOICE_DE=de-DE-KatjaNeural`), then `AZURE_SPEECH_VOICE`, then `personal-voice`.
-`personal-voice` keeps the speaker's voice but requires approved Personal Voice access;
-without it, Azure rejects the request ("Personal voice is not enabled"). A standard voice
-works without that approval. The candidate needs the `azure-cognitiveservices-speech` package.
+`AZURE_SPEECH_VOICE_DE=de-DE-KatjaNeural`), then `AZURE_SPEECH_VOICE`. Without a voice the
+candidate stops with an error. Only standard voices are used, because the price config uses
+the standard voice output price; `personal-voice` is rejected. The candidate needs the
+`azure-cognitiveservices-speech` package.
 Costs are calculated from the audio sent and received (`metadata.usage`, `metadata.costs`,
 `cost_usd`) with the prices in `app/benchmark/configs/prices/azure_live_interpreter.yaml`.
 
