@@ -54,12 +54,27 @@ def pcm_to_wav(pcm: bytes, sample_rate: int) -> bytes:
     return buffer.getvalue()
 
 
+def _primary_language(language: str) -> str:
+    return language.strip().replace("_", "-").split("-")[0].lower()
+
+
 def voice_for(target_language: str) -> str:
-    """Voice for the target language: AZURE_SPEECH_VOICE_<LANG>, then AZURE_SPEECH_VOICE, then personal-voice."""
-    language = target_language.strip().replace("_", "-").split("-")[0].upper()
-    return ((os.getenv(f"AZURE_SPEECH_VOICE_{language}") or "").strip()
-            or (os.getenv("AZURE_SPEECH_VOICE") or "").strip()
-            or "personal-voice")
+    """Standard voice for the target language: AZURE_SPEECH_VOICE_<LANG>, then AZURE_SPEECH_VOICE."""
+    variable = f"AZURE_SPEECH_VOICE_{_primary_language(target_language).upper()}"
+    voice = (os.getenv(variable) or "").strip() or (os.getenv("AZURE_SPEECH_VOICE") or "").strip()
+    if not voice:
+        raise RuntimeError(f"Missing environment variable: {variable} or AZURE_SPEECH_VOICE")
+    if voice == "personal-voice":
+        # The price config uses the standard voice output price; personal voice is billed higher.
+        raise RuntimeError("personal-voice is not supported; set a standard voice such as de-DE-KatjaNeural.")
+    return voice
+
+
+def source_language_mismatch(requested: str, detected: list[str]) -> bool | None:
+    """True if any detected language differs from the requested one; None if nothing was detected."""
+    if not detected:
+        return None
+    return any(_primary_language(language) != _primary_language(requested) for language in detected)
 
 
 class AzureLiveInterpreterCandidate(Candidate):
@@ -119,7 +134,7 @@ class AzureLiveInterpreterCandidate(Candidate):
             provider=self.provider,
             architecture=self.architecture,
             source_language=source_language,
-            target_language=raw["target_language"],
+            target_language=target_language,
             source_transcript=raw["source_transcript"].strip() or None,
             translated_transcript=raw["translated_transcript"].strip() or None,
             translated_audio=translated_audio,
@@ -140,9 +155,14 @@ class AzureLiveInterpreterCandidate(Candidate):
                 ),
                 "detected_source_languages": raw["detected_source_languages"],
                 "requested_source_language": source_language,
+                "source_language_mismatch": source_language_mismatch(
+                    source_language, raw["detected_source_languages"]),
                 "requested_target_language": target_language,
+                "service_target_language": raw["target_language"],
                 "voice": voice,
                 "audio_chunks": raw["audio_chunks"],
+                "audio_chunks_after_stop": raw["audio_chunks_after_stop"],
+                "output_chunk_formats": raw["output_chunk_formats"],
                 "usage": usage,
                 "costs": costs,
             },

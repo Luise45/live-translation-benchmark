@@ -53,7 +53,7 @@ def translate(
     *,
     key: str,
     endpoint: str,
-    voice_name: str = "personal-voice",
+    voice_name: str,
     timeout_seconds: float = 30.0,
     sleep: Callable[[float], None] = time.sleep,
 ) -> dict:
@@ -81,6 +81,8 @@ def translate(
     detected_languages: list[str] = []
     audio_parts: list[bytes] = []
     output_rates: set[int] = set()
+    chunk_formats: set[str] = set()
+    chunks_after_stop = 0
     timing = {"input_start": None, "input_end": None, "first_audio": None,
               "first_audible_audio": None, "last_audio": None}
     errors: list[str] = []
@@ -101,6 +103,7 @@ def translate(
             detected_languages.append(detected)
 
     def on_synthesizing(event) -> None:
+        nonlocal chunks_after_stop
         chunk = event.result.audio
         if not chunk:
             return
@@ -108,6 +111,10 @@ def translate(
         pcm, rate = _pcm_from_chunk(chunk)
         if not pcm:
             return
+        # Audio that arrives after the session end signal shows whether the output may be cut off.
+        if stopped.is_set():
+            chunks_after_stop += 1
+        chunk_formats.add("wav" if chunk[:4] == b"RIFF" else "raw")
         output_rates.add(rate)
         audio_parts.append(pcm)
         if timing["first_audio"] is None:
@@ -160,5 +167,7 @@ def translate(
         "audio_pcm16": b"".join(audio_parts),
         "output_sample_rate": output_rates.pop() if output_rates else None,
         "audio_chunks": len(audio_parts),
+        "audio_chunks_after_stop": chunks_after_stop,
+        "output_chunk_formats": sorted(chunk_formats),
         "timing": timing,
     }

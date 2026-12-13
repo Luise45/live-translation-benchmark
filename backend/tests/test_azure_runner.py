@@ -1,4 +1,4 @@
-"""Integration of the Azure Live Interpreter candidate with the central runner; fake Speech SDK, no API calls."""
+"""Azure Live Interpreter candidate in the central runner; fake Speech SDK, no API calls."""
 
 import json
 import os
@@ -12,7 +12,7 @@ from app.benchmark.summarize_run import summarize
 from app.candidates import c_azure_live_interpreter
 from app.core.models import BenchmarkCase, BenchmarkConfig
 from app.integrations import i_azure_live_interpreter as azure
-from tests.test_azure_live_interpreter import fake_sdk, recognized, synthesized, wav_chunk
+from tests.fake_azure_sdk import fake_sdk, recognized, synthesized, wav_chunk
 
 
 def translating(recognizer):
@@ -29,6 +29,7 @@ def azure_with_fake_sdk(monkeypatch):
     monkeypatch.setenv("AZURE_SPEECH_ENDPOINT", "wss://example")
     for name in [n for n in os.environ if n.startswith("AZURE_SPEECH_VOICE")]:
         monkeypatch.delenv(name)
+    monkeypatch.setenv("AZURE_SPEECH_VOICE", "en-US-JennyNeural")
 
     def use(scenario):
         monkeypatch.setattr(azure, "_sdk", lambda: fake_sdk(scenario))
