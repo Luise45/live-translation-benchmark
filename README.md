@@ -190,6 +190,8 @@ Set `ELEVEN_API_KEY` and `ELEVENLABS_VOICE_ID` in `.env` or the terminal. `VOICE
 a fallback for existing setups; a nonempty `ELEVENLABS_VOICE_ID` takes precedence.
 A voice per target language can be set with `ELEVENLABS_VOICE_ID_<LANG>`, for example
 `ELEVENLABS_VOICE_ID_DE` and `ELEVENLABS_VOICE_ID_EN`; it takes precedence over the default voice.
+Accounts with data residency use their own API host; set it with `ELEVENLABS_API_URL`
+(for example `https://api.eu.residency.elevenlabs.io`). Without it, `https://api.elevenlabs.io` is used.
 Provider keys are checked
 when clients are created. The TTS timeout defaults to 10 seconds and controls
 connection/read inactivity; it is not an absolute end-to-end deadline.
@@ -247,7 +249,10 @@ chunk that is not silent, using the OpenAI candidate's threshold
 non-silent chunk received; neither measures actual playback. Use this value
 when comparing candidates. The first chunk of any content and the first complete
 segment are kept in `metadata.time_to_first_chunk_ms` and
-`metadata.time_to_first_complete_segment_ms`. `total_processing_time_ms` starts
+`metadata.time_to_first_complete_segment_ms`. `metadata.completion_lag_ms` is the
+time from the end of input sending to the end of the last TTS segment, as for the
+Azure and OpenAI candidates. `target_language` is the requested language; the
+normalized code is in `metadata.service_target_language`. `total_processing_time_ms` starts
 after client setup and optional warm-up, like OpenAI's timing around
 `i_openai.translate()`; `metadata.total_including_setup_ms` includes setup.
 Costs are recorded per pipeline stage (see "Cascade costs per stage").
@@ -272,6 +277,32 @@ converted; `cost_usd` is set only when every stage has a price in USD. A stage
 without a configured price has cost `null` and the result is marked incomplete.
 Subscription and base fees are not included. Normalising to cost per conversation
 minute is part of the central cost calculation.
+
+### Azure Live Interpreter candidate
+
+`azure_live_interpreter` (`app/candidates/c_azure_live_interpreter.py`) runs Azure AI
+Speech Live Interpreter as a speech-to-speech candidate. The source language is
+detected automatically (Live Interpreter has no option to set it); the target language
+comes from the case. `metadata.source_language_mismatch` is `true` when a detected
+language differs from the case's source language, so these runs can be filtered. Input is converted
+to 16 kHz mono PCM16 and pushed in real time in 100 ms chunks. `time_to_first_audio_ms`
+ends at the first non-silent synthesized chunk, using the OpenAI threshold.
+
+Set `AZURE_SPEECH_KEY` and `AZURE_SPEECH_ENDPOINT`
+(`wss://<resource>.cognitiveservices.azure.com/stt/speech/universal/v2`) in `.env`.
+The voice is chosen per target language: `AZURE_SPEECH_VOICE_<LANG>` (for example
+`AZURE_SPEECH_VOICE_DE=de-DE-KatjaNeural`), then `AZURE_SPEECH_VOICE`. Without a voice the
+candidate stops with an error. Only standard voices are used, because the price config uses
+the standard voice output price; `personal-voice` is rejected. The candidate needs the
+`azure-cognitiveservices-speech` package.
+Costs are calculated from the audio sent and received (`metadata.usage`, `metadata.costs`,
+`cost_usd`) with the prices in `app/benchmark/configs/prices/azure_live_interpreter.yaml`.
+
+```sh
+cd backend
+uv run --locked python -m app.benchmark.runner --candidates azure_live_interpreter \
+  --metadata ../testdata/d1_metadata.json
+```
 
 ### Language support
 

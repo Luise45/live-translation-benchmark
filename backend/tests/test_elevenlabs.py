@@ -15,9 +15,8 @@ def sessions(monkeypatch):
     monkeypatch.setenv("ELEVEN_API_KEY", "test-key")
     monkeypatch.setenv("VOICE_ID", "legacy-voice")
     monkeypatch.delenv("ELEVENLABS_VOICE_ID", raising=False)
-    for name in [
-        name for name in os.environ if name.startswith("ELEVENLABS_VOICE_ID_")
-    ]:
+    monkeypatch.delenv("ELEVENLABS_API_URL", raising=False)
+    for name in [name for name in os.environ if name.startswith("ELEVENLABS_VOICE_ID_")]:
         monkeypatch.delenv(name)
     created = []
 
@@ -82,6 +81,27 @@ def test_wav_language_timeout_and_session_reuse(sessions):
     provider.close()  # Idempotent.
     with pytest.raises(RuntimeError, match="closed"):
         provider.synthesize("Hello")
+
+
+def test_default_api_url_is_the_global_host(sessions):
+    with i_elevenlabs.ElevenLabsTTSProvider() as provider:
+        provider.synthesize("Hello")
+    assert sessions[0].calls[0][0] == "https://api.elevenlabs.io/v1/text-to-speech/legacy-voice"
+
+
+def test_api_url_comes_from_env(monkeypatch, sessions):
+    monkeypatch.setenv("ELEVENLABS_API_URL", "https://api.eu.residency.elevenlabs.io/")
+    with i_elevenlabs.ElevenLabsTTSProvider() as provider:
+        provider.synthesize_stream("Hello", on_chunk=lambda chunk: None)
+    assert sessions[0].calls[0][0] == (
+        "https://api.eu.residency.elevenlabs.io/v1/text-to-speech/legacy-voice/stream")
+
+
+def test_api_url_without_https_is_rejected_before_session(monkeypatch, sessions):
+    monkeypatch.setenv("ELEVENLABS_API_URL", "http://api.elevenlabs.io")
+    with pytest.raises(ValueError, match="ELEVENLABS_API_URL"):
+        i_elevenlabs.ElevenLabsTTSProvider()
+    assert sessions == []
 
 
 def test_new_voice_variable_takes_precedence(monkeypatch, sessions):

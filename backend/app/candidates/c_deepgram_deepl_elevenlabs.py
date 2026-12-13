@@ -5,6 +5,7 @@ and the segment texts into transcripts.
 
 time_to_first_audio_ms: input send start to the first non-silent ElevenLabs
 chunk (threshold i_openai.SILENCE_PEAK, as in the OpenAI candidate).
+completion_lag_ms: end of input sending to the end of the last TTS segment.
 total_processing_time_ms: starts after client setup and optional warm-up.
 metadata also holds the first chunk of any content, the first complete
 segment and the total including setup.
@@ -154,6 +155,7 @@ class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
         first_chunk_at: float | None = None
         first_audible_chunk_at: float | None = None
         first_segment_at: float | None = None
+        last_segment_at: float | None = None
         tts_characters = 0
         tts_audio_seconds = 0.0
         started_at = 0.0
@@ -167,9 +169,11 @@ class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
                 first_audible_chunk_at = received_at
 
         def receive_audio(segment: SynthesizedSegment) -> None:
-            nonlocal first_segment_at, tts_characters, tts_audio_seconds
+            nonlocal first_segment_at, last_segment_at, tts_characters, tts_audio_seconds
             if first_segment_at is None:
                 first_segment_at = time.perf_counter() - started_at
+            # Same clock as Deepgram's audio_finished_at_seconds (relative to started_at).
+            last_segment_at = max(last_segment_at or 0.0, segment.completed_at_seconds)
             audio_segments.append(segment.audio)
             tts_characters += len(segment.source.text)
             with wave.open(BytesIO(segment.audio), "rb") as audio:
@@ -228,11 +232,13 @@ class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
                 return None
             return seconds - input_start
 
-        translated_audio = (
-            join_wav_segments(audio_segments, self.segment_pause_ms)
-            if audio_segments
-            else None
+        input_end = metadata.audio_finished_at_seconds
+        completion_lag_ms = (
+            _ms(last_segment_at - input_end)
+            if last_segment_at is not None and input_end is not None else None
         )
+
+        translated_audio = join_wav_segments(audio_segments, self.segment_pause_ms) if audio_segments else None
         output_duration_s = None
         if translated_audio is not None:
             with wave.open(BytesIO(translated_audio), "rb") as audio:
@@ -268,7 +274,7 @@ class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
             provider=self.provider,
             architecture=self.architecture,
             source_language=source_code,
-            target_language=target_code,
+            target_language=target_language,
             source_transcript=source_transcript or None,
             translated_transcript=translated_transcript or None,
             translated_audio=translated_audio,
@@ -285,6 +291,7 @@ class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
                 "silence_peak": SILENCE_PEAK,
                 "time_to_first_chunk_ms": _ms(since_input(first_chunk_at)),
                 "time_to_first_complete_segment_ms": _ms(since_input(first_segment_at)),
+                "completion_lag_ms": completion_lag_ms,
                 "setup_ms": (started_at - preparation_started) * 1000.0,
                 "total_including_setup_ms": (finished_at - preparation_started)
                 * 1000.0,
@@ -294,6 +301,7 @@ class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
                 "deepl_target_language": deepl_target,
                 "requested_source_language": source_language,
                 "requested_target_language": target_language,
+                "service_target_language": target_code,
                 "synthesized_segments": len(audio_segments),
                 "translated_segments": len(translated_segments),
                 "skipped_segments": skipped_segments,

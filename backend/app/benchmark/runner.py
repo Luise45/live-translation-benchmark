@@ -19,10 +19,8 @@ CANDIDATES: dict[str, tuple[str, str]] = {
         "MockCandidate",
     ),  # Offline candidate without API tokens.
     "openai_s2s": ("app.candidates.c_openai", "OpenAICandidate"),
-    "cascade_deepgram_deepl_elevenlabs": (
-        "app.candidates.c_deepgram_deepl_elevenlabs",
-        "DeepgramDeepLElevenLabsCascadeCandidate",
-    ),
+    "cascade_deepgram_deepl_elevenlabs": ("app.candidates.c_deepgram_deepl_elevenlabs", "DeepgramDeepLElevenLabsCascadeCandidate"),
+    "azure_live_interpreter": ("app.candidates.c_azure_live_interpreter", "AzureLiveInterpreterCandidate"),
     "gemini_s2s": ("app.candidates.c_gemini", "GeminiCandidate"),
     # "soniox": ("app.candidates.c_soniox", "<KLASSENNAME>"),
 }
