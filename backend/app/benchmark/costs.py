@@ -10,6 +10,7 @@ PRICE_DIR = Path(__file__).parent / "configs" / "prices"
 # Billing model -> (usage field, factor that converts the usage into the price unit).
 BILLING_MODELS = {
     "audio_minutes": ("audio_seconds", 1 / 60),
+    "audio_hours": ("audio_seconds", 1 / 3600),
     "characters_per_thousand": ("characters", 1 / 1_000),
     "characters_per_million": ("characters", 1 / 1_000_000),
     "tokens_per_million": ("tokens", 1 / 1_000_000),

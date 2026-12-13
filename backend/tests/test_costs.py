@@ -53,6 +53,18 @@ def test_missing_config_returns_none(tmp_path):
     assert costs.load_price_config("unknown", tmp_path) is None
 
 
+def test_audio_hours_are_billed_per_second():
+    config = {"stages": {"input_audio": {"billing": "audio_hours", "unit_price": 1.0, "currency": "USD"}}}
+    result = costs.calculate_costs({"input_audio": {"audio_seconds": 90.0}}, config)
+    assert result["stages"]["input_audio"]["cost"] == pytest.approx(90 / 3600)
+
+
+def test_azure_price_config_bills_input_and_output_audio():
+    config = costs.load_price_config("azure_live_interpreter")
+    assert set(config["stages"]) == {"input_audio", "output_audio"}
+    assert all(stage["billing"] == "audio_hours" for stage in config["stages"].values())
+
+
 def test_cascade_price_config_has_all_stages():
     config = costs.load_price_config("cascade_deepgram_deepl_elevenlabs")
     assert set(config["stages"]) == {"stt", "mt", "tts"}
