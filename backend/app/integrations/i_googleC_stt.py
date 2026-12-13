@@ -1,6 +1,7 @@
-# streaming STT (gRPC)
+# streaming STT (gRPC) not Websocket. Sends WAV audio at real-time pace (100 ms chunks)
 # speech to text v2 
-# https://docs.cloud.google.com/speech-to-text/docs/overview?hl=de 
+# Source of stt Information: https://docs.cloud.google.com/speech-to-text/docs/overview?hl=de 
+# Documentation: https://aylinbuekuelmez.github.io/vier-live-translation-docs/phase-1-modellrecherche/google-cloud/ 
 import os
 import threading
 import time
@@ -78,7 +79,7 @@ class GoogleStreamingSTTProvider:
         self.model = model or os.getenv("GOOGLE_STT_MODEL", "chirp_3")
         self.interim_results = interim_results
         self.metadata: GoogleStreamMetadata | None = None
-
+       # Non-global locations need the matching regional endpoint.
         endpoint = (
             "speech.googleapis.com"
             if self.location == "global"
@@ -170,7 +171,9 @@ class GoogleStreamingSTTProvider:
                     metadata.chunks_sent += 1
 
             if not stop.is_set() and not cancel_event.is_set():
+                     # source_end for the latency metrics (turn gap, completion lag).
                 metadata.audio_finished_at_seconds = time.perf_counter() - started_at
+                # Returning from the generator closes the sending side of the stream.
         responses = self.client.streaming_recognize(
             requests=requests(), timeout=duration + RECEIVE_TIMEOUT
         )
@@ -191,7 +194,7 @@ class GoogleStreamingSTTProvider:
                     text = result.alternatives[0].transcript.strip()
                     if not text:
                         continue
-
+                    # An unset offset arrives as 0, so only a later end counts.
                     end = _seconds(result.result_end_offset)
                     has_end = end is not None and end > previous_end
                     segment = STTSegment(
@@ -211,6 +214,7 @@ class GoogleStreamingSTTProvider:
                         if has_end:
                             previous_end = end
         finally:
+            # Stop the sender and end the gRPC call, also after errors or cancel.
             stop.set()
             cancel = getattr(responses, "cancel", None)
             if cancel:

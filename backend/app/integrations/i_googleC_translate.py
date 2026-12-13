@@ -1,4 +1,7 @@
-# Google Cloud Translation Advanced (NMT) integration
+# Google Cloud Translation Advanced (NMT) integration, Advanced (v3), translate_text.
+# Documentation: https://aylinbuekuelmez.github.io/vier-live-translation-docs/phase-1-modellrecherche/google-cloud/ 
+
+# language codes are done without region (de-DE → de). Defined in google_common. 
 
 import os
 from google.api_core.client_options import ClientOptions

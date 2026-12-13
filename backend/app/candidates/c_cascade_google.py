@@ -1,4 +1,7 @@
 # Google STT (chirp_3) -> Google Translate -> Google TTS.
+# Documentation: https://aylinbuekuelmez.github.io/vier-live-translation-docs/phase-1-modellrecherche/google-cloud/ 
+
+# Cost use is still None! Cost is not calculated yet
 
 from array import array
 from contextlib import ExitStack
@@ -9,6 +12,7 @@ import wave
 
 from dotenv import load_dotenv
 
+# Uses the Function run streaming cascade provided in the repo
 from app.benchmark.streaming_cascade import run_streaming_cascade
 from app.core.interfaces import Candidate
 from app.core.models import CandidateResult, STTSegment, SynthesizedSegment, TranslatedSegment
@@ -19,6 +23,7 @@ from app.integrations.i_googleC_tts import MODEL_ID as TTS_MODEL_ID
 from app.integrations.i_googleC_tts import SAMPLE_RATE, GoogleTTSProvider
 from app.integrations.i_openai import SILENCE_PEAK
 
+# This helper function is copied from Deepgram. 
 def join_wav_segments(segments: list[bytes]) -> bytes:
       # At least one WAV segment is needed to build an output file.
     if not segments:
@@ -38,7 +43,7 @@ def join_wav_segments(segments: list[bytes]) -> bytes:
         audio.setframerate(SAMPLE_RATE)
         audio.writeframes(b"".join(frames))
     return buffer.getvalue()
-
+# This helper function is copied from Deepgram. 
 def _load_env() -> None:
     #Load the .env file. Authentication through shell is also okay
     here = Path(__file__).resolve()
@@ -47,7 +52,7 @@ def _load_env() -> None:
             load_dotenv(directory / ".env", override=False)
             return
 
-
+# This helper function is copied from Deepgram. 
 def is_audible(pcm: bytes) -> bool:
     #Return True if a PCM16 chunk peaks at or above SILENCE_PEAK. ( defined in openAI)
     samples = array("h")
@@ -140,6 +145,7 @@ class CascadeCandidate(Candidate):
             resources.callback(translation_provider.close)
               # Optionally warm up the translation before measuring time starts.
             if self.warm_up:
+                # warm up for fair Latency measurement since it includes gRPC session start
                 translation_provider.warm_up()
             started_at = time.perf_counter()
             translated_segments = run_streaming_cascade(
@@ -156,7 +162,7 @@ class CascadeCandidate(Candidate):
                 started_at=started_at,
             )
         finished_at = time.perf_counter()
-# Retrieve session details needed for timing and results
+       # Retrieve session details needed for timing and results
         metadata = stt_provider.metadata
         if metadata is None:
             raise RuntimeError("Google STT did not provide session metadata.")
@@ -166,7 +172,7 @@ class CascadeCandidate(Candidate):
             if seconds is None or input_start is None:
                 return None
             return seconds - input_start
-       
+        # Latencies, all relative to started_at (same clock as the STT segments).
         source_end = metadata.audio_finished_at_seconds
         turn_gap = _diff(first_audible_chunk_at, source_end)
         completion_lag = _diff(last_audio_at, source_end)
@@ -203,10 +209,13 @@ class CascadeCandidate(Candidate):
             metadata={
                 "ttfa_basis": "input_send_start_to_first_non_silent_tts_chunk",
                 "tts_streaming": tts_provider.supports_streaming,
+                # as defined in openAI
                 "silence_peak": SILENCE_PEAK,
+               
                 "time_to_first_chunk_ms": _ms(since_input(first_chunk_at)),
                 "time_to_first_complete_segment_ms": _ms(since_input(first_segment_at)),
                 "turn_gap_ms": _ms(turn_gap),
+                # last collected audio - source_end
                 "completion_lag_ms": _ms(completion_lag),
                 "tail_latency_ms": _ms(tail_latency),
                 "setup_ms": (started_at - preparation_started) * 1000.0,

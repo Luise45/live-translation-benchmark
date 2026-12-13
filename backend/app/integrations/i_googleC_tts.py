@@ -1,6 +1,12 @@
 # Provider-Integration: Google Cloud Text-to-Speech.
+
 # TTSProvider: close(), synthesize(text) -> bytes, audio_format
-# StreamingTTSProvider: synthesize_stream(text, on_chunk=...) -> bytes
+# Source: https://docs.cloud.google.com/text-to-speech/docs/create-audio-text-streaming?hl=de
+# Documentation: https://aylinbuekuelmez.github.io/vier-live-translation-docs/phase-1-modellrecherche/google-cloud/ 
+
+"""! Voice: Chirp 3 HD Only these voices can stream. The voice name (e.g. "Kore") exists in all
+project languages, so the same voice is used across all langSuage directions."""
+
 from google.cloud import texttospeech
 import os
 import wave
@@ -21,7 +27,7 @@ def _strip_wav_header(chunk: bytes) -> bytes:
     if marker == -1:
         return chunk[44:]
     return chunk[marker + 8:] 
-
+# Wrap raw mono PCM16 at SAMPLE_RATE in a WAV container.
 def _pcm_to_wav(pcm: bytes) -> bytes:
     buffer = BytesIO()
     with wave.open(buffer, "wb") as audio:
@@ -48,7 +54,7 @@ class GoogleTTSProvider:
         self.client = texttospeech.TextToSpeechClient()
         self.timeout_seconds = timeout_seconds
         self.speaking_rate = speaking_rate
-
+        # Pin the voice
         full_name = voice or os.getenv("GOOGLE_TTS_VOICE") or None
         if full_name:
             self.voice = full_name
@@ -96,6 +102,7 @@ class GoogleTTSProvider:
 def synthesize_stream(self, text: str, *, on_chunk: Callable[[bytes], None]) -> bytes:
         if not text.strip():
             raise ValueError("TTS: empty text")
+          # No streaming for this voice: synthesize everything, report one chunk.
         if not self.supports_streaming:
             wav = self.synthesize(text)
             with wave.open(BytesIO(wav), "rb") as audio:
@@ -121,8 +128,8 @@ def synthesize_stream(self, text: str, *, on_chunk: Callable[[bytes], None]) -> 
         )
 
         def requests() -> Iterator[texttospeech.StreamingSynthesizeRequest]:
+             # The first request carries only the config; every later one carries text.
             yield config_request  
-            # erste Anfrage: Konfiguration, danach nur Text
             yield texttospeech.StreamingSynthesizeRequest(
                 input=texttospeech.StreamingSynthesisInput(text=text)
             )
@@ -138,6 +145,7 @@ def synthesize_stream(self, text: str, *, on_chunk: Callable[[bytes], None]) -> 
                 pcm_parts.append(pcm)
                 on_chunk(pcm) 
         finally:
+            # End the gRPC call, also when on_chunk raised.
             cancel = getattr(responses, "cancel", None)
             if cancel:
                 try:
