@@ -112,6 +112,7 @@ def translate(
         if not pcm:
             return
         # Audio that arrives after the session end signal shows whether the output may be cut off.
+        # Chunks after stop_continuous_recognition are not received, so this is a lower bound.
         if stopped.is_set():
             chunks_after_stop += 1
         chunk_formats.add("wav" if chunk[:4] == b"RIFF" else "raw")
