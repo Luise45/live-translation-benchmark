@@ -2,7 +2,7 @@
 
 # TTSProvider: close(), synthesize(text) -> bytes, audio_format
 # Source: https://docs.cloud.google.com/text-to-speech/docs/create-audio-text-streaming?hl=de
-# Documentation: https://aylinbuekuelmez.github.io/vier-live-translation-docs/phase-1-modellrecherche/google-cloud/ 
+# Documentation: https://aylinbuekuelmez.github.io/vier-live-translation-docs/phase-1-modellrecherche/google-cloud/
 
 """! Voice: Chirp 3 HD Only these voices can stream. The voice name (e.g. "Kore") exists in all
 project languages, so the same voice is used across all langSuage directions."""
@@ -19,6 +19,7 @@ SAMPLE_RATE = 24000
 MODEL_ID = "google-cloud-tts-chirp3-hd"
 DEFAULT_VOICE_NAME = "Kore"
 
+
 # removes a WAV header from a streamed chunk, because the streaming API may put one on the first chunk.
 def _strip_wav_header(chunk: bytes) -> bytes:
     if chunk[:4] != b"RIFF":
@@ -26,7 +27,9 @@ def _strip_wav_header(chunk: bytes) -> bytes:
     marker = chunk.find(b"data", 12, 200)
     if marker == -1:
         return chunk[44:]
-    return chunk[marker + 8:] 
+    return chunk[marker + 8 :]
+
+
 # Wrap raw mono PCM16 at SAMPLE_RATE in a WAV container.
 def _pcm_to_wav(pcm: bytes) -> bytes:
     buffer = BytesIO()
@@ -36,9 +39,12 @@ def _pcm_to_wav(pcm: bytes) -> bytes:
         audio.setframerate(SAMPLE_RATE)
         audio.writeframes(pcm)
     return buffer.getvalue()
-# 
+
+
+#
 class GoogleTTSProvider:
     name = "google_tts"
+
     # It stores the timeout and speaking rate
     def __init__(
         self,
@@ -69,15 +75,16 @@ class GoogleTTSProvider:
     @property
     def audio_format(self) -> str:
         return "wav"
-# imported helper to close the client
+
+    # imported helper to close the client
     def close(self) -> None:
         close_client(self.client)
 
-# text in - audio out. Non-streaming path and returns a complete WAV file.
+    # text in - audio out. Non-streaming path and returns a complete WAV file.
     def synthesize(self, text: str) -> bytes:
         if not text.strip():
             raise ValueError("TTS: empty tSext")
-       
+
         audio_config = {
             "audio_encoding": texttospeech.AudioEncoding.LINEAR16,
             "sample_rate_hertz": SAMPLE_RATE,
@@ -87,7 +94,7 @@ class GoogleTTSProvider:
 
         response = self.client.synthesize_speech(
             input=texttospeech.SynthesisInput(text=text),
-            voice = texttospeech.VoiceSelectionParams(
+            voice=texttospeech.VoiceSelectionParams(
                 language_code=self.language_code,
                 name=self.voice,
             ),
@@ -95,16 +102,18 @@ class GoogleTTSProvider:
             timeout=self.timeout_seconds,
         )
 
-        audio = response.audio_content 
+        audio = response.audio_content
         if audio[:4] != b"RIFF":
             raise RuntimeError("Google TTS returned no WAV data.")
         return audio
-    
-# Streaming in chunks
-    def synthesize_stream(self, text: str, *, on_chunk: Callable[[bytes], None]) -> bytes:
+
+    # Streaming in chunks
+    def synthesize_stream(
+        self, text: str, *, on_chunk: Callable[[bytes], None]
+    ) -> bytes:
         if not text.strip():
             raise ValueError("TTS: empty text")
-          # No streaming for this voice: synthesize everything, report one chunk.
+        # No streaming for this voice: synthesize everything, report one chunk.
         if not self.supports_streaming:
             wav = self.synthesize(text)
             with wave.open(BytesIO(wav), "rb") as audio:
@@ -128,23 +137,29 @@ class GoogleTTSProvider:
                 ),
             )
         )
+
         def requests() -> Iterator[texttospeech.StreamingSynthesizeRequest]:
-             # The first request carries only the config. Every later one carries text.
-            yield config_request  
+            # The first request carries only the config. Every later one carries text.
+            yield config_request
             yield texttospeech.StreamingSynthesizeRequest(
                 input=texttospeech.StreamingSynthesisInput(text=text)
             )
+
         responses = self.client.streaming_synthesize(
             requests(), timeout=self.timeout_seconds
         )
         pcm_parts: list[bytes] = []
         try:
             for response in responses:
-                pcm = _strip_wav_header(response.audio_content) if not pcm_parts else response.audio_content
+                pcm = (
+                    _strip_wav_header(response.audio_content)
+                    if not pcm_parts
+                    else response.audio_content
+                )
                 if not pcm:
                     continue
                 pcm_parts.append(pcm)
-                on_chunk(pcm) 
+                on_chunk(pcm)
         finally:
             # End the gRPC call, also when on_chunk raised.
             cancel = getattr(responses, "cancel", None)

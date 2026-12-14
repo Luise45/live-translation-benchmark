@@ -1,15 +1,17 @@
 # Google Cloud Translation Advanced (NMT) integration, Advanced (v3), translate_text.
-# Documentation: https://aylinbuekuelmez.github.io/vier-live-translation-docs/phase-1-modellrecherche/google-cloud/ 
+# Documentation: https://aylinbuekuelmez.github.io/vier-live-translation-docs/phase-1-modellrecherche/google-cloud/
 
-# language codes are done without region (de-DE → de). Defined in google_common. 
+# language codes are done without region (de-DE → de). Defined in google_common.
 
 import os
 from google.api_core.client_options import ClientOptions
 from google.cloud import translate_v3 as translate
 from app.integrations.i_google_common import close_client, default_project, short_code
 
+
 class GoogleTranslationProvider:
     name = "google_translate"
+
     # Sets up the provider: europe-west location, edpoint..
     def __init__(
         self,
@@ -21,10 +23,12 @@ class GoogleTranslationProvider:
         glossary_id: str | None = None,
         timeout_seconds: float = 30.0,
     ) -> None:
-    
+
         # Initialize the GoogleTranslate class with project, location, endpoint, glossary_id, and timeout.
         self.project = project or default_project()
-        self.location = location or os.getenv("GOOGLE_TRANSLATE_LOCATION", "europe-west1")
+        self.location = location or os.getenv(
+            "GOOGLE_TRANSLATE_LOCATION", "europe-west1"
+        )
         default_endpoint = (
             "translate.googleapis.com"
             if self.location == "global"
@@ -41,9 +45,11 @@ class GoogleTranslationProvider:
             f"{self.parent}/glossaries/{glossary_id}" if glossary_id else None
         )
         # closes client with help of google common
+
     def close(self) -> None:
         close_client(self.client)
-# warm up call with just Hello, since in that first call we have connection setup and authentication which would affect the lateny measurement.
+
+    # warm up call with just Hello, since in that first call we have connection setup and authentication which would affect the lateny measurement.
     def warm_up(self) -> None:
         self.translate("Hello", source_language="en", target_language="de")
 
@@ -51,7 +57,7 @@ class GoogleTranslationProvider:
     def translate(self, text: str, source_language: str, target_language: str) -> str:
         # if the text is empty return without call
         if not text.strip():
-            return ""  
+            return ""
 
         request = {
             "parent": self.parent,

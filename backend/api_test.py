@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 
 from google.cloud import speech_v1, texttospeech, translate_v3
+
 # API TEST for Google Cloud Speech-to-Text, Text-to-Speech und Translation Advanced (NMT)
 project_id = os.environ["GOOGLE_CLOUD_PROJECT"]
 tts = texttospeech.TextToSpeechClient()

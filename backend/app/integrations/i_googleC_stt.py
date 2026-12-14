@@ -1,7 +1,7 @@
 # streaming STT (gRPC) not Websocket. Sends WAV audio at real-time pace (100 ms chunks)
-# speech to text v2 
-# Source of stt Information: https://docs.cloud.google.com/speech-to-text/docs/overview?hl=de 
-# Documentation: https://aylinbuekuelmez.github.io/vier-live-translation-docs/phase-1-modellrecherche/google-cloud/ 
+# speech to text v2
+# Source of stt Information: https://docs.cloud.google.com/speech-to-text/docs/overview?hl=de
+# Documentation: https://aylinbuekuelmez.github.io/vier-live-translation-docs/phase-1-modellrecherche/google-cloud/
 import os
 import threading
 import time
@@ -24,10 +24,11 @@ from app.integrations.i_google_common import (
     to_bcp47,
 )
 
-# time of the single audio chunk. 
+# time of the single audio chunk.
 CHUNK_MS = 100
 # additional time at the end of sending audio.
 RECEIVE_TIMEOUT = 20
+
 
 # helper to convert to mono if needed.
 def to_mono(pcm_data: bytes, channels: int) -> bytes:
@@ -39,10 +40,12 @@ def to_mono(pcm_data: bytes, channels: int) -> bytes:
     mono = (samples[:, 0] + samples[:, 1]) // 2
     return mono.astype("<i2").tobytes()
 
+
 # turns the offset time delta in a float number of seconds.
 def _seconds(offset) -> float | None:
     total = getattr(offset, "total_seconds", None)
     return float(total()) if total else None
+
 
 # Data class for the run measurements including the metrics for latency.
 @dataclass
@@ -55,7 +58,8 @@ class GoogleStreamMetadata:
     request_id: str | None = None
     audio_started_at_seconds: float | None = None
 
-# It defines the GCloud project, Eu location, chrip 3 Model. Uses the global Endpoint or other region. Opens a gRPC stream. 
+
+# It defines the GCloud project, Eu location, chrip 3 Model. Uses the global Endpoint or other region. Opens a gRPC stream.
 class GoogleStreamingSTTProvider:
     def __init__(
         self,
@@ -65,13 +69,13 @@ class GoogleStreamingSTTProvider:
         model: str | None = None,
         interim_results: bool = True,
     ) -> None:
-        
+
         self.project = project or default_project()
         self.location = location or os.getenv("GOOGLE_STT_LOCATION", "eu")
         self.model = model or os.getenv("GOOGLE_STT_MODEL", "chirp_3")
         self.interim_results = interim_results
         self.metadata: GoogleStreamMetadata | None = None
-       # Non-global locations need the matching regional endpoint.
+        # Non-global locations need the matching regional endpoint.
         endpoint = (
             "speech.googleapis.com"
             if self.location == "global"
@@ -81,10 +85,12 @@ class GoogleStreamingSTTProvider:
         self.recognizer = (
             f"projects/{self.project}/locations/{self.location}/recognizers/_"
         )
-     # closes client with help of google common
+
+    # closes client with help of google common
     def close(self) -> None:
         close_client(self.client)
-# streaming STT gRPC: send audio in chunks, receive segments in real-time.
+
+    # streaming STT gRPC: send audio in chunks, receive segments in real-time.
     def stream(
         self,
         audio_path: Path,
@@ -137,19 +143,20 @@ class GoogleStreamingSTTProvider:
         )
 
         stop = threading.Event()
-       # The sending side
+
+        # The sending side
         def requests() -> Iterator[cloud_speech.StreamingRecognizeRequest]:
             # give over config first then the Audio in real-time chunks
             yield cloud_speech.StreamingRecognizeRequest(
                 recognizer=self.recognizer, streaming_config=streaming_config
             )
             with wave.open(str(path), "rb") as audio:
-                #paces the chunks in real time
+                # paces the chunks in real time
                 frames_per_chunk = max(1, round(sample_rate * CHUNK_MS / 1000))
                 frames_sent = 0
                 send_started = time.perf_counter()
                 metadata.audio_started_at_seconds = send_started - started_at
-           # send audio in chunks, wait for the right time to send each chunk
+                # send audio in chunks, wait for the right time to send each chunk
                 while not stop.is_set() and not cancel_event.is_set():
                     raw_chunk = audio.readframes(frames_per_chunk)
                     if not raw_chunk:
@@ -165,9 +172,10 @@ class GoogleStreamingSTTProvider:
                     metadata.chunks_sent += 1
 
             if not stop.is_set() and not cancel_event.is_set():
-                     # source_end for the latency metrics (turn gap, completion lag).
+                # source_end for the latency metrics (turn gap, completion lag).
                 metadata.audio_finished_at_seconds = time.perf_counter() - started_at
                 # Start the call with the plus 20s
+
         responses = self.client.streaming_recognize(
             requests=requests(), timeout=duration + RECEIVE_TIMEOUT
         )
