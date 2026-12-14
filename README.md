@@ -63,6 +63,16 @@ The pipeline configuration is located in `.github/workflows/ci.yml`. To extend i
 > - **Integration tests:** Tests marked with `@pytest.mark.integration` are excluded from CI to avoid real API calls and credit usage.
 > - **OpenAI bugs:** 4 pre-existing test failures in `backend/tests/test_c_openai.py` and `backend/tests/test_c_openai_unit.py` are marked with `@pytest.mark.xfail(strict=True)`. They still run in CI and are expected to fail. Once the bugs are fixed, the CI will flag that the `xfail` marker needs to be removed.
 
+### Local Git Setup (Optional but recommended)
+
+To keep `git blame` readable and ignore the mass-formatting commits from this CI setup, run the following command once after cloning the repository:
+
+```bash
+git config blame.ignoreRevsFile .git-blame-ignore-revs
+```
+
+(Note: This works automatically in the GitHub web UI, but needs to be configured locally for your terminal/VS Code.)
+
 ## Backend development
 
 Use `app.*` imports consistently. Start modules from `backend`, matching the
