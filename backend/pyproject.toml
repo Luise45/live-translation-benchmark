@@ -17,13 +17,38 @@ dependencies = [
     "scipy>=1.17.1",
     "websocket-client>=1.9.2",
     "websockets>=17.3",
+    "azure-cognitiveservices-speech>=1.53.1",
+    "pyyaml>=6.0",
 ]
 
 [dependency-groups]
 dev = [
     "pytest>=9.0,<10.0",
+    "ruff>=0.4.0",
 ]
 
 [tool.pytest.ini_options]
+markers = [
+    "integration: calls real provider APIs and can use credits",
+]
 # Canonical package: app; this directory is the backend import root.
 pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+# Only check these rule categories
+lint.select = ["E", "F", "W", "I"]
+
+# Ignore overly strict rules for existing code
+lint.ignore = [
+    "E501",    # Line too long
+]
+
+# Ignore specific rules for specific files
+[tool.ruff.lint.per-file-ignores]
+"tests/test_i_openai_integration.py" = [
+    "E741",    # Ambiguous variable name 'l'
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app"]

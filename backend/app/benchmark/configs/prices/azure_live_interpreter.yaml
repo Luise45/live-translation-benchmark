@@ -1,0 +1,25 @@
+# Unit prices for Azure Live Interpreter (speech-to-speech); input and output audio are billed separately.
+# unit_price is used for the calculation; null means the price is not configured yet.
+candidate: azure_live_interpreter
+retrieved: 2026-12-09
+stages:
+  input_audio:
+    provider: azure
+    model: Realtime Speech Translation (Live Interpreter)
+    plan: pay-as-you-go (Standard S0), region West Europe
+    billing: audio_hours
+    unit_price: 1.00
+    currency: USD
+    vat_included: false
+    note: Audio sent to the service, billed per second.
+    source: https://azure.microsoft.com/en-us/pricing/details/speech/
+  output_audio:
+    provider: azure
+    model: Realtime Speech Translation (Live Interpreter)
+    plan: pay-as-you-go (Standard S0), region West Europe
+    billing: audio_hours
+    unit_price: 1.50
+    currency: USD
+    vat_included: false
+    note: Synthesized audio with a standard voice, text output included; custom voice costs 2.00 USD per audio hour.
+    source: https://azure.microsoft.com/en-us/pricing/details/speech/

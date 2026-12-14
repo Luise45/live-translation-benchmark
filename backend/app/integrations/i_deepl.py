@@ -5,7 +5,7 @@ import os
 import deepl
 
 
-class DeepLTranslator:
+class DeepLTranslationProvider:
     """DeepL client for sequential calls from one translation worker.
 
     The client is created before segment timing starts. Without warm_up(), the
@@ -23,12 +23,17 @@ class DeepLTranslator:
         self._client = deepl.DeepLClient(api_key, timeout_s=10, max_retries=0)
 
     def translate(
-        self, text: str, *, target_language: str, source_language: str,
+        self,
+        text: str,
+        *,
+        target_language: str,
+        source_language: str,
     ) -> str:
         if self._client is None:
             raise RuntimeError("DeepL translator is closed.")
         result = self._client.translate_text(
-            text, source_lang=source_language.replace("_", "-").split("-")[0].upper(),
+            text,
+            source_lang=source_language.replace("_", "-").split("-")[0].upper(),
             target_lang=target_language,
         )
         return result.text
@@ -39,7 +44,7 @@ class DeepLTranslator:
             raise RuntimeError("DeepL translator is closed.")
         self._client.get_usage()
 
-    def __enter__(self) -> "DeepLTranslator":
+    def __enter__(self) -> "DeepLTranslationProvider":
         return self
 
     def __exit__(self, exc_type, exc_value, traceback) -> None:
@@ -50,15 +55,3 @@ class DeepLTranslator:
         if self._client is not None:
             self._client.close()
             self._client = None
-
-
-def translate_text(
-    text: str, target_lang: str = "EN-US", source_lang: str = "DE"
-) -> str:
-    """Translate a standalone text; streaming reuses DeepLTranslator instead."""
-    with DeepLTranslator() as translator:
-        return translator.translate(text, target_language=target_lang, source_language=source_lang)
-
-
-# Backward-compatible name; a separate empty subclass is unnecessary.
-DeepLTranslationProvider = DeepLTranslator

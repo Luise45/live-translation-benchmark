@@ -19,7 +19,6 @@ from pathlib import Path
 
 from app.core.interfaces import Candidate, CandidateResult
 
-
 SAMPLE_RATE = 24000
 DURATION_S = 1.0
 

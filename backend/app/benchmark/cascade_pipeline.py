@@ -8,7 +8,7 @@ from queue import Queue
 from threading import Event, Thread
 
 from app.core.interfaces import (
-    StreamingSTTProvider,
+    STTProvider,
     TranslationProvider,
     TTSProvider,
 )
@@ -18,13 +18,26 @@ from app.core.models import (
     TranslatedSegment,
 )
 
-
 logger = logging.getLogger(__name__)
 
-def run_streaming_cascade(
+
+class CascadeProcessingError(RuntimeError):
+    """Processing failure with the failing stage and segment; the original error is the cause."""
+
+    def __init__(self, stage: str, segment_id: int | None, error_type: str) -> None:
+        super().__init__(
+            f"Streaming cascade processing failed: stage={stage} "
+            f"segment_id={segment_id} error_type={error_type}."
+        )
+        self.stage = stage
+        self.segment_id = segment_id
+        self.error_type = error_type
+
+
+def run_cascade(
     audio_path: Path,
     *,
-    stt_provider: StreamingSTTProvider,
+    stt_provider: STTProvider,
     translation_provider: TranslationProvider,
     source_language: str,
     target_language: str,
@@ -45,37 +58,38 @@ def run_streaming_cascade(
     """
 
     if tts_provider is not None and on_audio is None:
-        raise ValueError(
-            "TTS requires an on_audio callback."
-        )
+        raise ValueError("TTS requires an on_audio callback.")
 
     if tts_provider is None and on_audio is not None:
-        raise ValueError(
-            "An on_audio callback requires a TTS provider."
-        )
+        raise ValueError("An on_audio callback requires a TTS provider.")
 
-    cascade_started_at = (
-        time.perf_counter() if started_at is None else started_at
-    )
+    cascade_started_at = time.perf_counter() if started_at is None else started_at
 
     stt_segments: Queue[tuple[STTSegment, float] | None] = Queue()
     translated_segments: Queue[tuple[TranslatedSegment, float] | None] = Queue()
-    processing_errors: Queue[Exception] = Queue()
+    processing_errors: Queue[tuple[str, int, Exception]] = Queue()
     failed = Event()
 
     results: list[TranslatedSegment] = []
 
-    def log_failure(stage: str, error: Exception, segment_id: int | None = None) -> None:
+    def log_failure(
+        stage: str, error: Exception, segment_id: int | None = None
+    ) -> None:
         # Log only stage, segment ID and error type; messages may contain keys or text.
         logger.error(
             "Streaming cascade failure: stage=%s segment_id=%s error_type=%s",
-            stage, segment_id, type(error).__name__,
-            extra={"cascade_stage": stage, "segment_id": segment_id,
-                   "error_type": type(error).__name__},
+            stage,
+            segment_id,
+            type(error).__name__,
+            extra={
+                "cascade_stage": stage,
+                "segment_id": segment_id,
+                "error_type": type(error).__name__,
+            },
         )
 
     def record_error(stage: str, error: Exception, segment_id: int) -> None:
-        processing_errors.put(error)
+        processing_errors.put((stage, segment_id, error))
         failed.set()
         log_failure(stage, error, segment_id)
 
@@ -88,11 +102,7 @@ def run_streaming_cascade(
                 return
 
         # Translate each final segment immediately, without waiting for speech_final.
-        if (
-            segment.is_final
-            and segment.text.strip()
-            and not failed.is_set()
-        ):
+        if segment.is_final and segment.text.strip() and not failed.is_set():
             stt_segments.put((segment, time.perf_counter()))
 
     def translate_segments() -> None:
@@ -120,7 +130,10 @@ def run_streaming_cascade(
                     translation_finished = time.perf_counter()
 
                     if not text.strip():
-                        logger.warning("Skipping empty translation: segment_id=%s", segment.segment_id)
+                        logger.warning(
+                            "Skipping empty translation: segment_id=%s",
+                            segment.segment_id,
+                        )
                         if on_skipped_segment is not None:
                             on_skipped_segment(segment, "empty_translation")
                         continue
@@ -169,24 +182,21 @@ def run_streaming_cascade(
             try:
                 synthesis_started = time.perf_counter()
 
-                stream_synthesize = getattr(tts_provider, "synthesize_stream", None)
-                if callable(stream_synthesize):
-                    def receive_chunk(chunk: bytes) -> None:
-                        if failed.is_set():
-                            raise RuntimeError("TTS stream cancelled.")
-                        if on_audio_chunk is not None:
-                            on_audio_chunk(segment, chunk)
-                    audio = stream_synthesize(segment.text, on_chunk=receive_chunk)
-                else:
-                    audio = tts_provider.synthesize(segment.text)
+                def receive_chunk(chunk: bytes) -> None:
+                    if failed.is_set():
+                        raise RuntimeError("TTS stream cancelled.")
+                    if on_audio_chunk is not None:
+                        on_audio_chunk(segment, chunk)
 
+                audio = tts_provider.synthesize_stream(
+                    segment.text, on_chunk=receive_chunk
+                )
 
                 synthesis_finished = time.perf_counter()
 
                 if not audio:
                     raise ValueError(
-                        "Empty TTS output for segment "
-                        f"{segment.source.segment_id}."
+                        f"Empty TTS output for segment {segment.source.segment_id}."
                     )
 
                 on_audio(
@@ -196,12 +206,8 @@ def run_streaming_cascade(
                         audio=audio,
                         audio_format=tts_provider.audio_format,
                         provider=tts_provider.name,
-                        synthesis_seconds=(
-                            synthesis_finished - synthesis_started
-                        ),
-                        completed_at_seconds=(
-                            synthesis_finished - cascade_started_at
-                        ),
+                        synthesis_seconds=(synthesis_finished - synthesis_started),
+                        completed_at_seconds=(synthesis_finished - cascade_started_at),
                     )
                 )
 
@@ -254,8 +260,7 @@ def run_streaming_cascade(
             tts_worker.join()
 
     if not processing_errors.empty():
-        raise RuntimeError(
-            "Streaming cascade processing failed."
-        ) from processing_errors.get()
+        stage, segment_id, error = processing_errors.get()
+        raise CascadeProcessingError(stage, segment_id, type(error).__name__) from error
 
     return results

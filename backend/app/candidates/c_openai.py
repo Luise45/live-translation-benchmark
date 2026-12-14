@@ -34,7 +34,6 @@ from scipy.signal import resample_poly
 
 from app.core.interfaces import Candidate, CandidateResult
 
-
 # ---------------------------------------------------------------------------
 # Konstanten
 # ---------------------------------------------------------------------------
@@ -56,39 +55,86 @@ PRICE_TRANSCRIPTION_PER_MIN_USD = 0.017
 # Zielsprachen, die gpt-realtime-translate ausgeben kann (Eingangssprache wird
 # von OpenAI automatisch erkannt, 70+ Sprachen).
 SUPPORTED_TARGET_LANGUAGES = {
-    "de", "en", "es", "fr", "it", "pt", "ru",
-    "zh", "ja", "ko", "hi", "id", "vi",
+    "de",
+    "en",
+    "es",
+    "fr",
+    "it",
+    "pt",
+    "ru",
+    "zh",
+    "ja",
+    "ko",
+    "hi",
+    "id",
+    "vi",
 }
 
 # Benchmark-Code / Name -> OpenAI-Code (ISO 639-1, zweistellig)
 _LANGUAGE_ALIASES = {
     # ISO 639-2/3
-    "deu": "de", "ger": "de", "eng": "en", "spa": "es", "fra": "fr", "fre": "fr",
-    "ita": "it", "por": "pt", "rus": "ru", "zho": "zh", "chi": "zh", "cmn": "zh",
-    "jpn": "ja", "kor": "ko", "hin": "hi", "ind": "id", "vie": "vi",
-    "tur": "tr", "ara": "ar", "pol": "pl", "nld": "nl", "dut": "nl",
+    "deu": "de",
+    "ger": "de",
+    "eng": "en",
+    "spa": "es",
+    "fra": "fr",
+    "fre": "fr",
+    "ita": "it",
+    "por": "pt",
+    "rus": "ru",
+    "zho": "zh",
+    "chi": "zh",
+    "cmn": "zh",
+    "jpn": "ja",
+    "kor": "ko",
+    "hin": "hi",
+    "ind": "id",
+    "vie": "vi",
+    "tur": "tr",
+    "ara": "ar",
+    "pol": "pl",
+    "nld": "nl",
+    "dut": "nl",
     # ausgeschriebene Namen (EN / DE)
-    "german": "de", "deutsch": "de",
-    "english": "en", "englisch": "en",
-    "spanish": "es", "spanisch": "es",
-    "french": "fr", "französisch": "fr", "franzoesisch": "fr",
-    "italian": "it", "italienisch": "it",
-    "portuguese": "pt", "portugiesisch": "pt",
-    "russian": "ru", "russisch": "ru",
-    "chinese": "zh", "chinesisch": "zh", "mandarin": "zh",
-    "japanese": "ja", "japanisch": "ja",
-    "korean": "ko", "koreanisch": "ko",
+    "german": "de",
+    "deutsch": "de",
+    "english": "en",
+    "englisch": "en",
+    "spanish": "es",
+    "spanisch": "es",
+    "french": "fr",
+    "französisch": "fr",
+    "franzoesisch": "fr",
+    "italian": "it",
+    "italienisch": "it",
+    "portuguese": "pt",
+    "portugiesisch": "pt",
+    "russian": "ru",
+    "russisch": "ru",
+    "chinese": "zh",
+    "chinesisch": "zh",
+    "mandarin": "zh",
+    "japanese": "ja",
+    "japanisch": "ja",
+    "korean": "ko",
+    "koreanisch": "ko",
     "hindi": "hi",
-    "indonesian": "id", "indonesisch": "id",
-    "vietnamese": "vi", "vietnamesisch": "vi",
-    "turkish": "tr", "türkisch": "tr", "tuerkisch": "tr",
-    "arabic": "ar", "arabisch": "ar",
+    "indonesian": "id",
+    "indonesisch": "id",
+    "vietnamese": "vi",
+    "vietnamesisch": "vi",
+    "turkish": "tr",
+    "türkisch": "tr",
+    "tuerkisch": "tr",
+    "arabic": "ar",
+    "arabisch": "ar",
 }
 
 
 # ---------------------------------------------------------------------------
 # 2. Sprachcodes übersetzen
 # ---------------------------------------------------------------------------
+
 
 def to_openai_language(code: str) -> str:
     """
@@ -124,6 +170,7 @@ def to_openai_target_language(code: str) -> str:
 # 1. Audio ins OpenAI-Format bringen
 # ---------------------------------------------------------------------------
 
+
 def _read_wav_as_float(path: Path) -> tuple[np.ndarray, int, dict]:
     """Liest eine PCM-WAV (8/16/24/32 Bit, beliebig viele Kanäle) als float32 [-1, 1], mono."""
     with wave.open(str(path), "rb") as audio:
@@ -139,7 +186,9 @@ def _read_wav_as_float(path: Path) -> tuple[np.ndarray, int, dict]:
         raise ValueError("Input recording is empty")
 
     if sampwidth == 1:  # 8 Bit ist unsigned
-        samples = (np.frombuffer(raw, dtype=np.uint8).astype(np.float32) - 128.0) / 128.0
+        samples = (
+            np.frombuffer(raw, dtype=np.uint8).astype(np.float32) - 128.0
+        ) / 128.0
     elif sampwidth == 2:
         samples = np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768.0
     elif sampwidth == 3:  # 24 Bit: 3 Bytes auf int32 auffüllen
@@ -148,7 +197,9 @@ def _read_wav_as_float(path: Path) -> tuple[np.ndarray, int, dict]:
         ints = np.where(ints & 0x800000, ints - 0x1000000, ints)
         samples = ints.astype(np.float32) / 8388608.0
     elif sampwidth == 4:
-        samples = (np.frombuffer(raw, dtype="<i4").astype(np.float64) / 2147483648.0).astype(np.float32)
+        samples = (
+            np.frombuffer(raw, dtype="<i4").astype(np.float64) / 2147483648.0
+        ).astype(np.float32)
     else:
         raise ValueError(f"Unsupported sample width: {sampwidth} bytes")
 
@@ -169,15 +220,23 @@ def prepare_audio(input_path: Path, work_dir: Path) -> tuple[Path, dict]:
     Rückgabe: (Pfad für OpenAI, Infos zur Konvertierung)
     """
     with wave.open(str(input_path), "rb") as audio:
-        params = (audio.getnchannels(), audio.getsampwidth(),
-                  audio.getframerate(), audio.getcomptype())
+        params = (
+            audio.getnchannels(),
+            audio.getsampwidth(),
+            audio.getframerate(),
+            audio.getcomptype(),
+        )
         n_frames = audio.getnframes()
     if n_frames == 0:
         raise ValueError("Input recording is empty")
 
     if params == (TARGET_CHANNELS, TARGET_SAMPWIDTH, TARGET_SAMPLE_RATE, "NONE"):
-        return input_path, {"converted": False, "original_sample_rate": TARGET_SAMPLE_RATE,
-                            "original_channels": 1, "original_sample_width_bytes": 2}
+        return input_path, {
+            "converted": False,
+            "original_sample_rate": TARGET_SAMPLE_RATE,
+            "original_channels": 1,
+            "original_sample_width_bytes": 2,
+        }
 
     samples, rate, info = _read_wav_as_float(input_path)
 
@@ -212,7 +271,10 @@ def _wav_duration_s(path: Path) -> float:
 # 4. Kosten
 # ---------------------------------------------------------------------------
 
-def estimate_cost_usd(input_duration_s: float, with_transcription: bool = True) -> float:
+
+def estimate_cost_usd(
+    input_duration_s: float, with_transcription: bool = True
+) -> float:
     """
     Kosten werden nach Audiodauer abgerechnet. Da i_openai das Audio in Echtzeit
     streamt, entspricht die Session-Dauer ungefähr der Dauer des Eingangs-Audios.
@@ -227,6 +289,7 @@ def estimate_cost_usd(input_duration_s: float, with_transcription: bool = True) 
 # .env laden (OPENAI_API_KEY), gleiche Suche wie in i_openai.main()
 # ---------------------------------------------------------------------------
 
+
 def _load_env() -> None:
     here = Path(__file__).resolve()
     for directory in (here.parent, *here.parents):
@@ -238,6 +301,7 @@ def _load_env() -> None:
 # ---------------------------------------------------------------------------
 # Der Candidate
 # ---------------------------------------------------------------------------
+
 
 class OpenAICandidate(Candidate):
     """OpenAI gpt-realtime-translate als Speech-to-Speech-Candidate."""
@@ -276,10 +340,12 @@ class OpenAICandidate(Candidate):
             input_duration_s = _wav_duration_s(prepared_path)
             output_path = work_dir / "translated.wav"
 
-           # 3. i_openai.translate() aufrufen (Zeit messen)
+            # 3. i_openai.translate() aufrufen (Zeit messen)
             start = time.perf_counter()
             source_transcript, translated_transcript, latency = i_openai.translate(
-                prepared_path, output_path, openai_target,
+                prepared_path,
+                output_path,
+                openai_target,
             )
             total_ms = (time.perf_counter() - start) * 1000.0
 
@@ -295,7 +361,6 @@ class OpenAICandidate(Candidate):
             source_transcript=(source_transcript or "").strip() or None,
             translated_transcript=(translated_transcript or "").strip() or None,
             translated_audio=translated_audio,
-            
             # Measured from the start of sending, not from the end of speech
             time_to_first_audio_ms=latency["first_audio_latency_ms"],
             total_processing_time_ms=round(total_ms, 1),

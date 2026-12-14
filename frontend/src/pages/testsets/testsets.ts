@@ -142,19 +142,17 @@ Ja. Die doppelte Abbuchung lasse ich prüfen, und Sie erhalten dazu eine Rückme
     },
   ];
 
-selectedDialog: TestDialog = this.dialogs[0];
-selectedCustomerLanguage: CustomerLanguage = 'Englisch';
+  selectedDialog: TestDialog = this.dialogs[0];
+  selectedCustomerLanguage: CustomerLanguage = 'Englisch';
 
-readonly failedAudioPaths = new Set<string>();
+  readonly failedAudioPaths = new Set<string>();
 
   get selectedAudioVariations(): AudioVariation[] {
-    return (
-      this.selectedDialog.recordings[this.selectedCustomerLanguage] ?? []
-    );
+    return this.selectedDialog.recordings[this.selectedCustomerLanguage] ?? [];
   }
 
   selectDialog(dialog: TestDialog): void {
-  this.selectedDialog = dialog;
+    this.selectedDialog = dialog;
   }
 
   selectCustomerLanguage(language: CustomerLanguage): void {
