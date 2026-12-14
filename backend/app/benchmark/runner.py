@@ -3,14 +3,17 @@
 import argparse
 import importlib
 import json
+import os
 import time
 from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
+from dotenv import load_dotenv
+
 from app.core.interfaces import Candidate
-from app.core.models import BenchmarkCase, BenchmarkConfig, RunRecord
+from app.core.models import BenchmarkCase, BenchmarkConfig, Level, RunRecord
 
 # Candidate modules are imported only when a candidate is loaded.
 CANDIDATES: dict[str, tuple[str, str]] = {
@@ -88,6 +91,44 @@ def _append_record(record: RunRecord, run_dir: Path) -> None:
     with (run_dir / "results.jsonl").open("a", encoding="utf-8") as f:
         f.write(json.dumps(data, ensure_ascii=False, default=str) + "\n")
 
+
+def _data_dir() -> Path:
+    """Return the folder with the dialogue metadata, from BENCHMARK_DATA_DIR in .env."""
+    load_dotenv()
+    value = os.getenv("BENCHMARK_DATA_DIR")
+    if not value:
+        raise ValueError("Set BENCHMARK_DATA_DIR in .env to the folder with the dialogue metadata.")
+    data_dir = Path(value).expanduser()
+    if not data_dir.is_dir():
+        raise ValueError(f"BENCHMARK_DATA_DIR is not a folder: {data_dir}")
+    return data_dir
+
+
+def find_metadata(dialogue_ids: list[str], data_dir: Path) -> dict[str, Path]:
+    """Find the metadata file for each dialogue ID by its "dialogue_id" field.
+
+    Searches all JSON files below data_dir; folder and file names do not matter.
+    Raises ValueError if an ID is missing or found in more than one file.
+    """
+    found: dict[str, list[Path]] = {dialogue_id: [] for dialogue_id in dialogue_ids}
+    for path in sorted(data_dir.rglob("*.json")):
+        try:
+            meta = json.loads(path.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            continue  # not a readable JSON file, e.g. unrelated data
+        if isinstance(meta, dict) and meta.get("dialogue_id") in found:
+            found[meta["dialogue_id"]].append(path)
+
+    missing = [d for d, paths in found.items() if not paths]
+    if missing:
+        raise ValueError(f"No metadata with dialogue_id {', '.join(missing)} in {data_dir}")
+    duplicates = {d: paths for d, paths in found.items() if len(paths) > 1}
+    if duplicates:
+        details = "; ".join(f"{d}: {', '.join(map(str, p))}" for d, p in duplicates.items())
+        raise ValueError(f"dialogue_id found in more than one file: {details}")
+    return {d: paths[0] for d, paths in found.items()}
+
+
 # new: runner should read the source and target language from the metadata file, not from the command line
 def load_cases_from_metadata(metadata_path: Path) -> list[BenchmarkCase]:
     meta = json.loads(metadata_path.read_text(encoding="utf-8-sig"))
@@ -119,6 +160,22 @@ def load_cases_from_metadata(metadata_path: Path) -> list[BenchmarkCase]:
             },
         ))
     return cases
+
+
+def cases_for_level(level: Level, data_dir: Path) -> list[BenchmarkCase]:
+    """Build the cases of a level: find its dialogues, keep only turns of level.speakers."""
+    metadata_files = find_metadata(level.cases, data_dir)
+    cases = [
+        case
+        for dialogue_id in level.cases
+        for case in load_cases_from_metadata(metadata_files[dialogue_id])
+        if case.tags.get("speaker") in level.speakers
+    ]
+    if not cases:
+        raise ValueError(f"Level {level.name!r}: no turns for speakers {level.speakers}")
+    return cases
+
+
 # end new 
 
 def main() -> None:
