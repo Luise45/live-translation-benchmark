@@ -44,7 +44,9 @@ jobs:
 
       # 3. uv: installs the fast Python package manager used by this project.
       - name: Install uv
-        uses: astral-sh/setup-uv@v3
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
 
       # 4. Dependencies: syncs backend dependencies from pyproject.toml + uv.lock.
       #    Also acts as a config check – fails if the lockfile is out of sync.
@@ -52,7 +54,7 @@ jobs:
       #    Without it, CI would silently accept an out-of-date lockfile,
       #    breaking reproducibility across runs.
       - name: Install dependencies
-        run: uv sync --locked --dev
+        run: uv sync --locked
 
       # 5. Lint: runs Ruff to catch real code issues (unused imports, bugs, etc.).
       #    Rule configuration lives in backend/pyproject.toml under [tool.ruff].
