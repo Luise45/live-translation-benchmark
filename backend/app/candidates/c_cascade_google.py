@@ -54,12 +54,12 @@ def _load_env() -> None:
 
 # This helper function is copied from Deepgram. 
 def is_audible(pcm: bytes) -> bool:
-    #Return True if a PCM16 chunk peaks at or above SILENCE_PEAK. ( defined in openAI)
+    # Return True if a PCM16 chunk peaks at or above SILENCE_PEAK. ( defined in openAI)
     samples = array("h")
     samples.frombytes(pcm[: len(pcm) - len(pcm) % 2])
      # a simple check for non-silent audio. Just based on observation form openAI logs.
     return bool(samples) and max(abs(sample) for sample in samples) >= SILENCE_PEAK
-
+# converts seconds to milliseconds
 def _ms(seconds: float | None) -> float | None:
     return None if seconds is None else seconds * 1000.0
 
@@ -79,7 +79,7 @@ class CascadeCandidate(Candidate):
         self.warm_up = warm_up
         self.tts_timeout_seconds = tts_timeout_seconds
         self.tts_speed = tts_speed
-
+    # runs the whole benchmark for one audio file and returns a CandidateResult
     def translate(
         self,
         audio_path: Path,
@@ -106,14 +106,14 @@ class CascadeCandidate(Candidate):
         started_at = 0.0
 
         def receive_chunk(segment: TranslatedSegment, chunk: bytes) -> None:
-            # Record when the first TTS chunk arrives and when audible output begins
+            # runs for every TTS audio chunk. It records the time of the first chunk and the first audible chunk.
             nonlocal first_chunk_at, first_audible_chunk_at
             received_at = time.perf_counter() - started_at
             if first_chunk_at is None:
                 first_chunk_at = received_at
             if first_audible_chunk_at is None and is_audible(chunk):
                 first_audible_chunk_at = received_at
-
+         # runs for every completed synthesized segment. It records the first and last arrival times and stores the audio.
         def receive_audio(segment: SynthesizedSegment) -> None:
             nonlocal first_segment_at, last_audio_at, playback_end
             now = time.perf_counter() - started_at
@@ -147,7 +147,9 @@ class CascadeCandidate(Candidate):
             if self.warm_up:
                 # warm up for fair Latency measurement since it includes gRPC session start
                 translation_provider.warm_up()
+                # start the clock
             started_at = time.perf_counter()
+            # runs and it returns the translated segments.
             translated_segments = run_streaming_cascade(
                 audio_path,
                 stt_provider=stt_provider,
@@ -189,7 +191,7 @@ class CascadeCandidate(Candidate):
         translated_transcript = " ".join(
             segment.text.strip() for segment in translated_segments if segment.text.strip()
         )
-      # return everything
+      # Return everything
         return CandidateResult(
             provider=self.provider,
             architecture=self.architecture,

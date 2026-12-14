@@ -19,8 +19,8 @@ SAMPLE_RATE = 24000
 MODEL_ID = "google-cloud-tts-chirp3-hd"
 DEFAULT_VOICE_NAME = "Kore"
 
+# removes a WAV header from a streamed chunk, because the streaming API may put one on the first chunk.
 def _strip_wav_header(chunk: bytes) -> bytes:
-   # if a streaming chunk starts with header. Remove header.
     if chunk[:4] != b"RIFF":
         return chunk
     marker = chunk.find(b"data", 12, 200)
@@ -36,9 +36,10 @@ def _pcm_to_wav(pcm: bytes) -> bytes:
         audio.setframerate(SAMPLE_RATE)
         audio.writeframes(pcm)
     return buffer.getvalue()
-
+# 
 class GoogleTTSProvider:
     name = "google_tts"
+    # It stores the timeout and speaking rate
     def __init__(
         self,
         *,
@@ -54,27 +55,28 @@ class GoogleTTSProvider:
         self.client = texttospeech.TextToSpeechClient()
         self.timeout_seconds = timeout_seconds
         self.speaking_rate = speaking_rate
-        # Pin the voice
+        # Picks the voice from one of these or non
         full_name = voice or os.getenv("GOOGLE_TTS_VOICE") or None
         if full_name:
             self.voice = full_name
         else:
             short = os.getenv("GOOGLE_TTS_VOICE_NAME", DEFAULT_VOICE_NAME)
             self.voice = f"{self.language_code}-Chirp3-HD-{short}"
+            # supports_streaming to true only if the voice name contains Chirp3-HD
         self.supports_streaming = "Chirp3-HD" in self.voice
         self.client = texttospeech.TextToSpeechClient()
 
     @property
     def audio_format(self) -> str:
         return "wav"
-
+# imported helper to close the client
     def close(self) -> None:
         close_client(self.client)
 
-# text in - audio out. Full Audio
+# text in - audio out. Non-streaming path and returns a complete WAV file.
     def synthesize(self, text: str) -> bytes:
         if not text.strip():
-            raise ValueError("TTS: leerer Text")
+            raise ValueError("TTS: empty tSext")
        
         audio_config = {
             "audio_encoding": texttospeech.AudioEncoding.LINEAR16,
@@ -126,9 +128,8 @@ def synthesize_stream(self, text: str, *, on_chunk: Callable[[bytes], None]) -> 
                 ),
             )
         )
-
         def requests() -> Iterator[texttospeech.StreamingSynthesizeRequest]:
-             # The first request carries only the config; every later one carries text.
+             # The first request carries only the config. Every later one carries text.
             yield config_request  
             yield texttospeech.StreamingSynthesizeRequest(
                 input=texttospeech.StreamingSynthesisInput(text=text)
