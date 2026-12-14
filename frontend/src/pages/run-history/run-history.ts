@@ -56,7 +56,7 @@ export class RunHistory implements OnInit {
   }
 
   setHistoryExpanded(isExpanded: boolean): void {
-     if (this.historyAccordion) {
+    if (this.historyAccordion) {
       this.historyAccordion.nativeElement.open = isExpanded;
     }
   }

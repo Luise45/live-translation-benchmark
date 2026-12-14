@@ -1,5 +1,9 @@
 import { Component } from '@angular/core';
-import type { CandidateArchitecture, Candidate, CandidateComponentRole } from '../../models/candidate.model';
+import type {
+  CandidateArchitecture,
+  Candidate,
+  CandidateComponentRole,
+} from '../../models/candidate.model';
 import { mockCandidates } from '../../mock-data/candidate.mock-data';
 
 type CandidateView = 'carousel' | 'grid';
@@ -22,7 +26,6 @@ export class Candidates {
     opaque_integrated: 'Integrated',
   };
 
-
   readonly componentRoleLabels: Record<CandidateComponentRole, string> = {
     speech_to_speech: 'Speech-to-Speech',
     speech_to_text: 'Speech-to-Text',
@@ -31,10 +34,7 @@ export class Candidates {
     speech_to_text_and_translation: 'Speech-to-Text und Übersetzung',
   };
 
-
-  readonly architectureTypes = Object.keys(
-    this.architectureLabels
-  ) as CandidateArchitecture[];
+  readonly architectureTypes = Object.keys(this.architectureLabels) as CandidateArchitecture[];
 
   candidateView: CandidateView = 'carousel';
   selectedCandidate: Candidate | null = null; // detailansicht closed
@@ -48,16 +48,15 @@ export class Candidates {
   get filteredCandidates(): Candidate[] {
     const searchText = this.candidateSearchText.trim().toLowerCase();
 
-    return this.candidates.filter(candidate => {
+    return this.candidates.filter((candidate) => {
       const matchesSearch =
         candidate.name.toLowerCase().includes(searchText) ||
         candidate.components.some((component) =>
-          component.providerName.toLowerCase().includes(searchText)
+          component.providerName.toLowerCase().includes(searchText),
         );
 
       const matchesArchitecture =
-        this.selectedArchitecture === 'all' ||
-        candidate.architecture === this.selectedArchitecture;
+        this.selectedArchitecture === 'all' || candidate.architecture === this.selectedArchitecture;
 
       return matchesSearch && matchesArchitecture;
     });
@@ -67,24 +66,20 @@ export class Candidates {
     if (this.candidateView === 'carousel') {
       return this.filteredCandidates.slice(
         this.carouselStartIndex,
-        this.carouselStartIndex + this.carouselVisibleCount
+        this.carouselStartIndex + this.carouselVisibleCount,
       );
     }
 
-    const firstCandidateIndex =
-      (this.currentGridPage - 1) * this.gridCandidatesPerPage;
+    const firstCandidateIndex = (this.currentGridPage - 1) * this.gridCandidatesPerPage;
 
     return this.filteredCandidates.slice(
       firstCandidateIndex,
-      firstCandidateIndex + this.gridCandidatesPerPage
+      firstCandidateIndex + this.gridCandidatesPerPage,
     );
   }
 
   get gridPageCount(): number {
-    return Math.max(
-      1,
-      Math.ceil(this.filteredCandidates.length / this.gridCandidatesPerPage)
-    );
+    return Math.max(1, Math.ceil(this.filteredCandidates.length / this.gridCandidatesPerPage));
   }
 
   get canMoveCarouselBack(): boolean {
@@ -92,10 +87,7 @@ export class Candidates {
   }
 
   get canMoveCarouselForward(): boolean {
-    return (
-      this.carouselStartIndex + this.carouselVisibleCount <
-      this.filteredCandidates.length
-    );
+    return this.carouselStartIndex + this.carouselVisibleCount < this.filteredCandidates.length;
   }
 
   updateCandidateSearch(searchText: string): void {
@@ -103,9 +95,7 @@ export class Candidates {
     this.resetCandidateNavigation();
   }
 
-  updateArchitectureFilter(
-    architecture: CandidateArchitecture | 'all'
-  ): void {
+  updateArchitectureFilter(architecture: CandidateArchitecture | 'all'): void {
     this.selectedArchitecture = architecture;
     this.resetCandidateNavigation();
   }
@@ -128,25 +118,19 @@ export class Candidates {
   moveCarousel(direction: -1 | 1): void {
     const lastPossibleStartIndex = Math.max(
       0,
-      this.filteredCandidates.length - this.carouselVisibleCount
+      this.filteredCandidates.length - this.carouselVisibleCount,
     );
 
     const nextStartIndex = this.carouselStartIndex + direction;
 
-    this.carouselStartIndex = Math.max(
-      0,
-      Math.min(nextStartIndex, lastPossibleStartIndex)
-    );
+    this.carouselStartIndex = Math.max(0, Math.min(nextStartIndex, lastPossibleStartIndex));
     this.selectedCandidate = null;
   }
 
   changeGridPage(direction: -1 | 1): void {
     const nextPage = this.currentGridPage + direction;
 
-    this.currentGridPage = Math.max(
-      1,
-      Math.min(nextPage, this.gridPageCount)
-    );
+    this.currentGridPage = Math.max(1, Math.min(nextPage, this.gridPageCount));
     this.selectedCandidate = null;
   }
 }

@@ -1,4 +1,6 @@
+# Live Translation Benchmark
 
+[![CI](https://github.com/Luise45/live-translation-benchmark/actions/workflows/ci.yml/badge.svg)](https://github.com/Luise45/live-translation-benchmark/actions/workflows/ci.yml)
 
 
 
@@ -37,6 +39,40 @@ See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for documented third-party 
 Third-party libraries, SDKs, APIs, models, and datasets may be subject
 to their own licenses and terms.
 
+## CI Pipeline
+
+This project uses GitHub Actions for Continuous Integration. On every Pull Request targeting main, and on direct pushes to main, the pipeline automatically runs checks for both the backend and frontend in parallel:
+
+### Backend (`backend-ci`)
+- **Dependencies:** Synced via `uv sync --locked` to ensure lockfile consistency.
+- **Ruff** for linting and formatting checks
+- **Import/Compile Smoke Test** (`python -m compileall app tests`) to catch syntax errors early (skips the `venv/` directory)
+- **Pytest** for unit tests (located in `backend/tests/`). Integration tests (marked with `@pytest.mark.integration`) are explicitly excluded.
+
+### Frontend (`frontend-ci`)
+- **Prettier** for formatting checks
+- **Angular Build** as a compile smoke test
+- **Vitest** for unit tests
+
+### Security
+- **Secret Scanning** and **Push Protection** are enabled in the repository settings to prevent credential leaks.
+
+The pipeline configuration is located in `.github/workflows/ci.yml`. To extend it with additional checks (e.g., benchmark checks), add new steps to the respective job.
+
+> **Note:**
+> - **Integration tests:** Tests marked with `@pytest.mark.integration` are excluded from CI to avoid real API calls and credit usage.
+> - **OpenAI bugs:** 4 pre-existing test failures in `backend/tests/test_c_openai.py` and `backend/tests/test_c_openai_unit.py` are marked with `@pytest.mark.xfail(strict=True)`. They still run in CI and are expected to fail. Once the bugs are fixed, the CI will flag that the `xfail` marker needs to be removed.
+
+### Local Git Setup (Optional but recommended)
+
+To keep `git blame` readable and ignore the mass-formatting commits from this CI setup, run the following command once after cloning the repository:
+
+
+```bash
+git config blame.ignoreRevsFile .git-blame-ignore-revs
+```
+
+(Note: This works automatically in the GitHub web UI, but needs to be configured locally for your terminal/VS Code.)
 
 ## Backend development
 

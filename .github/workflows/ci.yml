@@ -1,0 +1,128 @@
+name: CI Pipeline
+
+# Trigger: runs on every pull request targeting main, and on direct pushes
+# to main (required for the CI badge to show main's status, and for branch
+# protection status checks to become available).
+on:
+  pull_request:
+    branches: [ "main" ]
+  push:
+    branches: [ "main" ]
+
+# Concurrency: if multiple pushes happen on the same PR, only the latest
+# run continues. Older queued/in-progress runs are cancelled automatically.
+# This saves runner minutes and avoids redundant checks during review fixes.
+# On main, cancel-in-progress is disabled so the CI badge always reflects the
+# real status of the latest commit (never "cancelled" when two merges land quickly).
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  # ==========================================
+  # BACKEND CI (Python)
+  # ==========================================
+  backend-ci:
+    runs-on: ubuntu-latest
+    # Timeout: prevents hanging processes (e.g. stuck tests, infinite loops)
+    # from blocking the runner for hours. 15 min is a safe upper bound for
+    # our current test suite (~25s local).
+    timeout-minutes: 15
+    defaults:
+        run:
+            working-directory: backend
+    steps:
+      # 1. Checkout: clones the repository into the runner.
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 2. Python setup: installs Python 3.11 to match the project's target.
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      # 3. uv: installs the fast Python package manager used by this project.
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      # 4. Dependencies: syncs backend dependencies from pyproject.toml + uv.lock.
+      #    Also acts as a config check – fails if the lockfile is out of sync.
+      #    --locked ensures uv.lock is in sync with pyproject.toml.
+      #    Without it, CI would silently accept an out-of-date lockfile,
+      #    breaking reproducibility across runs.
+      - name: Install dependencies
+        run: uv sync --locked
+
+      # 5. Lint: runs Ruff to catch real code issues (unused imports, bugs, etc.).
+      #    Rule configuration lives in backend/pyproject.toml under [tool.ruff].
+      #    Note: using `uv run ruff` instead of `uvx ruff` ensures we use the
+      #    locked version from pyproject.toml, preventing surprise failures
+      #    from new Ruff releases.
+      - name: Run Ruff Linter
+        run: uv run ruff check .
+
+      # 6. Format check: verifies code formatting without modifying files.
+      #    Developers run `uv run ruff format .` locally to fix issues.
+      - name: Check formatting with Ruff
+        run: uv run ruff format --check .
+
+      # 7. Smoke test: compiles only app/ and tests/ to catch syntax errors early
+      #    and to compile tests to avoid scanning backend/venv
+      #    (created by uv sync), which would slow down CI and could fail on
+      #    third-party files.
+      - name: Run Import/Compile Smoke Test
+        run: uv run python -m compileall -q app tests
+
+      # 8. Unit tests: runs pytest on the tests/ folder only.
+      #    Note: `-m "not integration"` skips tests marked with @pytest.mark.integration.
+      #    Pre-existing OpenAI bugs are marked with @pytest.mark.xfail(strict=True)
+      #    in the test files themselves, so CI notices when they are fixed.
+      - name: Run Unit Tests
+        run: uv run pytest -m "not integration"
+
+
+  # ==========================================
+  # FRONTEND CI (Angular / Node)
+  # ==========================================
+  frontend-ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      # 1. Checkout: clones the repository into the runner.
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 2. Node setup: installs Node 22 (required by Angular 22).
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # 3. Dependencies: installs exact versions from package-lock.json.
+      #    `npm ci` is stricter than `npm install` – it fails if the lockfile
+      #    and package.json are out of sync, acting as a config check.
+      - name: Install dependencies
+        run: npm ci # 'npm ci' is better for CIs than 'npm install'
+
+      # 4. Format check: verifies code formatting without modifying files.
+      #    Developers run `npx prettier --write .` locally to fix issues.
+      - name: Check formatting with Prettier
+        run: npx prettier --check .
+
+      # 5. Build: compiles the Angular app. Acts as both a TypeScript type
+      #    check and a smoke test – any build error fails the pipeline.
+      - name: Build (Compile-Smoke-Test)
+        run: npm run build
+
+      # 6. Unit tests: runs Vitest once and exits.
+      #    `--watch=false` is required because Angular CLI does not support
+      #    Vitest's `--run` flag directly. Without it, Vitest would hang in
+      #    watch mode and block the CI runner.
+      - name: Run Unit Tests
+        run: npm run test -- --watch=false

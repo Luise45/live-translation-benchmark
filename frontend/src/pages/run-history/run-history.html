@@ -12,31 +12,18 @@
             stroke-linecap="round"
             stroke-linejoin="round"
           >
-            <path
-              d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"
-            ></path>
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
             <path d="M3 3v5h5"></path>
             <path d="M12 7v5l4 2"></path>
           </svg>
         </span>
 
         <span class="history-heading-text">
-          <span
-            class="history-heading-title"
-            role="heading"
-            aria-level="1"
-          >
-            Run-Historie
-          </span>
-
+          <span class="history-heading-title" role="heading" aria-level="1"> Run-Historie </span>
         </span>
       </span>
 
-      <svg
-        class="history-collapse-chevron"
-        viewBox="0 0 24 24"
-        aria-hidden="true"
-      >
+      <svg class="history-collapse-chevron" viewBox="0 0 24 24" aria-hidden="true">
         <path
           d="m6 9 6 6 6-6"
           fill="none"
@@ -54,11 +41,7 @@
         <label class="search-input-wrapper">
           <span class="visually-hidden">Runs suchen</span>
 
-          <svg
-            class="search-input-icon"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          >
+          <svg class="search-input-icon" viewBox="0 0 24 24" aria-hidden="true">
             <circle cx="11" cy="11" r="6.5"></circle>
             <path d="M16.2 16.2 21 21"></path>
           </svg>
@@ -80,17 +63,9 @@
             [class.active]="isFilterPanelOpen"
             [attr.aria-expanded]="isFilterPanelOpen"
             aria-controls="run-history-filter-panel"
-            (click)="
-              isFilterPanelOpen
-                ? closeFilterPanel()
-                : openFilterPanel()
-            "
+            (click)="isFilterPanelOpen ? closeFilterPanel() : openFilterPanel()"
           >
-            <svg
-              class="button-icon"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-            >
+            <svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true">
               <path
                 d="M4 6h16M7 12h10M10 18h4"
                 fill="none"
@@ -102,11 +77,7 @@
 
             <span>Filter</span>
 
-            <svg
-              class="button-chevron"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-            >
+            <svg class="button-chevron" viewBox="0 0 24 24" aria-hidden="true">
               <path
                 d="m7 10 5 5 5-5"
                 fill="none"
@@ -150,12 +121,8 @@
                     <button
                       type="button"
                       class="filter-choice-button"
-                      [class.selected]="
-                        isDraftSortOrderSelected('descending')
-                      "
-                      [attr.aria-pressed]="
-                        isDraftSortOrderSelected('descending')
-                      "
+                      [class.selected]="isDraftSortOrderSelected('descending')"
+                      [attr.aria-pressed]="isDraftSortOrderSelected('descending')"
                       (click)="selectDraftSortOrder('descending')"
                     >
                       Absteigend
@@ -164,12 +131,8 @@
                     <button
                       type="button"
                       class="filter-choice-button"
-                      [class.selected]="
-                        isDraftSortOrderSelected('ascending')
-                      "
-                      [attr.aria-pressed]="
-                        isDraftSortOrderSelected('ascending')
-                      "
+                      [class.selected]="isDraftSortOrderSelected('ascending')"
+                      [attr.aria-pressed]="isDraftSortOrderSelected('ascending')"
                       (click)="selectDraftSortOrder('ascending')"
                     >
                       Aufsteigend
@@ -200,18 +163,11 @@
                     <button
                       type="button"
                       class="filter-choice-button status-choice-button"
-                      [class.selected]="
-                        isDraftStatusSelected('completed')
-                      "
-                      [attr.aria-pressed]="
-                        isDraftStatusSelected('completed')
-                      "
+                      [class.selected]="isDraftStatusSelected('completed')"
+                      [attr.aria-pressed]="isDraftStatusSelected('completed')"
                       (click)="toggleDraftStatus('completed')"
                     >
-                      <span
-                        class="status-choice-indicator"
-                        aria-hidden="true"
-                      ></span>
+                      <span class="status-choice-indicator" aria-hidden="true"></span>
 
                       <span>Abgeschlossen</span>
                     </button>
@@ -219,18 +175,11 @@
                     <button
                       type="button"
                       class="filter-choice-button status-choice-button"
-                      [class.selected]="
-                        isDraftStatusSelected('failed')
-                      "
-                      [attr.aria-pressed]="
-                        isDraftStatusSelected('failed')
-                      "
+                      [class.selected]="isDraftStatusSelected('failed')"
+                      [attr.aria-pressed]="isDraftStatusSelected('failed')"
                       (click)="toggleDraftStatus('failed')"
                     >
-                      <span
-                        class="status-choice-indicator"
-                        aria-hidden="true"
-                      ></span>
+                      <span class="status-choice-indicator" aria-hidden="true"></span>
 
                       <span>Fehlgeschlagen</span>
                     </button>
@@ -255,9 +204,7 @@
                       type="button"
                       class="filter-choice-button"
                       [class.selected]="isDraftPeriodSelected('7-days')"
-                      [attr.aria-pressed]="
-                        isDraftPeriodSelected('7-days')
-                      "
+                      [attr.aria-pressed]="isDraftPeriodSelected('7-days')"
                       (click)="selectDraftPeriod('7-days')"
                     >
                       Letzte 7 Tage
@@ -267,9 +214,7 @@
                       type="button"
                       class="filter-choice-button"
                       [class.selected]="isDraftPeriodSelected('30-days')"
-                      [attr.aria-pressed]="
-                        isDraftPeriodSelected('30-days')
-                      "
+                      [attr.aria-pressed]="isDraftPeriodSelected('30-days')"
                       (click)="selectDraftPeriod('30-days')"
                     >
                       Letzte 30 Tage
@@ -279,54 +224,35 @@
                       type="button"
                       class="filter-choice-button"
                       [class.selected]="isDraftPeriodSelected('custom')"
-                      [attr.aria-pressed]="
-                        isDraftPeriodSelected('custom')
-                      "
+                      [attr.aria-pressed]="isDraftPeriodSelected('custom')"
                       (click)="selectDraftPeriod('custom')"
                     >
                       Eigener Zeitraum
                     </button>
                   </div>
 
-                  <div
-                    class="custom-date-range"
-                    *ngIf="draftFilters.period === 'custom'"
-                  >
+                  <div class="custom-date-range" *ngIf="draftFilters.period === 'custom'">
                     <label class="date-input-wrapper">
                       <span>Von</span>
 
-                      <input
-                        type="date"
-                        [(ngModel)]="draftFilters.customStart"
-                      />
+                      <input type="date" [(ngModel)]="draftFilters.customStart" />
                     </label>
 
                     <label class="date-input-wrapper">
                       <span>Bis</span>
 
-                      <input
-                        type="date"
-                        [(ngModel)]="draftFilters.customEnd"
-                      />
+                      <input type="date" [(ngModel)]="draftFilters.customEnd" />
                     </label>
                   </div>
                 </div>
               </div>
 
               <div class="filter-panel-actions">
-                <button
-                  type="button"
-                  class="secondary-button"
-                  (click)="closeFilterPanel()"
-                >
+                <button type="button" class="secondary-button" (click)="closeFilterPanel()">
                   Abbrechen
                 </button>
 
-                <button
-                  type="button"
-                  class="primary-button"
-                  (click)="applyFilters()"
-                >
+                <button type="button" class="primary-button" (click)="applyFilters()">
                   Anwenden
                 </button>
               </div>
@@ -335,16 +261,8 @@
         </div>
 
         <!-- filter zurücksetzen -->
-        <button
-          type="button"
-          class="secondary-button reset-button"
-          (click)="resetAllFilters()"
-        >
-          <svg
-            class="button-icon"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          >
+        <button type="button" class="secondary-button reset-button" (click)="resetAllFilters()">
+          <svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true">
             <path
               d="M4.5 9.5A8 8 0 1 1 6 16.8"
               fill="none"
@@ -390,18 +308,9 @@
               <td>{{ run.finishedAtLabel }}</td>
 
               <td>
-                <span
-                  class="status-pill"
-                  [ngClass]="getStatusClass(run.status)"
-                >
-                  <svg
-                    class="status-pill-icon"
-                    viewBox="0 0 24 24"
-                    aria-hidden="true"
-                  >
-                    <path
-                      [attr.d]="getStatusIconPath(run.status)"
-                    ></path>
+                <span class="status-pill" [ngClass]="getStatusClass(run.status)">
+                  <svg class="status-pill-icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path [attr.d]="getStatusIconPath(run.status)"></path>
                   </svg>
 
                   <span>{{ getStatusLabel(run.status) }}</span>
@@ -411,11 +320,7 @@
               <!-- testsets -->
               <td>
                 <div class="table-cell-stack">
-                  <span
-                    *ngFor="
-                      let visibleTestset of getVisibleTestsets(run.testsets)
-                    "
-                  >
+                  <span *ngFor="let visibleTestset of getVisibleTestsets(run.testsets)">
                     {{ visibleTestset }}
                   </span>
 
@@ -427,11 +332,7 @@
 
                     <span class="hover-list-card">
                       <ul>
-                        <li
-                          *ngFor="
-                            let hiddenTestset of getHiddenTestsets(run.testsets)
-                          "
-                        >
+                        <li *ngFor="let hiddenTestset of getHiddenTestsets(run.testsets)">
                           {{ hiddenTestset }}
                         </li>
                       </ul>
@@ -445,9 +346,7 @@
                 <div class="chip-list">
                   <span
                     class="small-chip"
-                    *ngFor="
-                      let language of getVisibleLanguages(run.languages)
-                    "
+                    *ngFor="let language of getVisibleLanguages(run.languages)"
                   >
                     {{ language }}
                   </span>
@@ -460,11 +359,7 @@
 
                     <span class="hover-list-card">
                       <ul>
-                        <li
-                          *ngFor="
-                            let hiddenLanguage of getHiddenLanguages(run.languages)
-                          "
-                        >
+                        <li *ngFor="let hiddenLanguage of getHiddenLanguages(run.languages)">
                           {{ hiddenLanguage }}
                         </li>
                       </ul>
@@ -478,26 +373,17 @@
                 <div class="chip-list">
                   <span
                     class="small-chip"
-                    *ngFor="
-                      let candidateName of getVisibleCandidateNames(run)
-                    "
+                    *ngFor="let candidateName of getVisibleCandidateNames(run)"
                   >
                     {{ candidateName }}
                   </span>
 
-                  <span
-                    class="hover-list-trigger"
-                    *ngIf="getHiddenCandidateNames(run).length > 0"
-                  >
+                  <span class="hover-list-trigger" *ngIf="getHiddenCandidateNames(run).length > 0">
                     +{{ getHiddenCandidateNames(run).length }} weitere
 
                     <span class="hover-list-card">
                       <ul>
-                        <li
-                          *ngFor="
-                            let hiddenCandidateName of getHiddenCandidateNames(run)
-                          "
-                        >
+                        <li *ngFor="let hiddenCandidateName of getHiddenCandidateNames(run)">
                           {{ hiddenCandidateName }}
                         </li>
                       </ul>
@@ -514,19 +400,14 @@
                   [attr.aria-expanded]="expandedRunId === run.id"
                   (click)="toggleRunDetails(run.id)"
                 >
-                  {{
-                    expandedRunId === run.id
-                      ? 'Schließen'
-                      : 'Details'
-                  }}
+                  {{ expandedRunId === run.id ? 'Schließen' : 'Details' }}
                 </button>
               </td>
             </tr>
 
             <tr *ngIf="visibleRuns.length === 0">
               <td class="empty-state-cell" colspan="7">
-                Keine Runs für die aktuelle Suche oder Filterauswahl
-                gefunden.
+                Keine Runs für die aktuelle Suche oder Filterauswahl gefunden.
               </td>
             </tr>
           </tbody>
@@ -560,10 +441,7 @@
           <button
             type="button"
             class="pagination-page-button"
-            *ngFor="
-              let pageNumber of pageNumbers;
-              trackBy: trackPageByNumber
-            "
+            *ngFor="let pageNumber of pageNumbers; trackBy: trackPageByNumber"
             [class.active]="pageNumber === currentPage"
             (click)="selectPage(pageNumber)"
           >
@@ -591,33 +469,20 @@
         </nav>
 
         <div class="page-size-select-group">
-          <label for="entriesPerPage">
-            Einträge pro Seite
-          </label>
+          <label for="entriesPerPage"> Einträge pro Seite </label>
 
           <div class="select-wrapper page-size-select-wrapper">
             <select
               id="entriesPerPage"
               [value]="entriesPerPage"
-              (change)="
-                updateEntriesPerPage($any($event.target).value)
-              "
+              (change)="updateEntriesPerPage($any($event.target).value)"
             >
-              <option
-                *ngFor="
-                  let entryCount of entriesPerPageOptions
-                "
-                [value]="entryCount"
-              >
+              <option *ngFor="let entryCount of entriesPerPageOptions" [value]="entryCount">
                 {{ entryCount }}
               </option>
             </select>
 
-            <svg
-              class="select-chevron"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-            >
+            <svg class="select-chevron" viewBox="0 0 24 24" aria-hidden="true">
               <path
                 d="m7 10 5 5 5-5"
                 fill="none"
@@ -634,11 +499,7 @@
   </details>
 
   <!-- run ergebnisse -->
-  <section
-    #detailSection
-    class="detail-card"
-    *ngIf="selectedRun as run"
-  >
+  <section #detailSection class="detail-card" *ngIf="selectedRun as run">
     <div class="detail-card-header">
       <div>
         <h2>Ergebnisse – Run {{ formatRunId(run.id) }}</h2>
@@ -691,19 +552,13 @@
     </div>
 
     <!-- Übersicht + diagnostics -->
-    <div
-      *ngIf="activeDetailsTab === 'overview'"
-      class="detail-tab-content"
-    >
+    <div *ngIf="activeDetailsTab === 'overview'" class="detail-tab-content">
       <section class="detail-section">
-
         <div class="candidate-comparison-table-wrapper">
           <table class="candidate-comparison-table">
             <thead>
               <tr>
-                <th scope="col" class="candidate-column">
-                  Candidate
-                </th>
+                <th scope="col" class="candidate-column">Candidate</th>
 
                 <th scope="col" class="metric-header-cell">
                   <span class="metric-header-label">
@@ -719,8 +574,8 @@
                       </button>
 
                       <span class="hover-help-content small" role="tooltip">
-                        Anteil unterstützter verpflichtender
-                        Sprachrichtungen. Partial Coverage ist erlaubt.
+                        Anteil unterstützter verpflichtender Sprachrichtungen. Partial Coverage ist
+                        erlaubt.
                       </span>
                     </span>
                   </span>
@@ -740,41 +595,28 @@
                       </button>
 
                       <span class="hover-help-content small" role="tooltip">
-                        Gewichteter Gesamtscore eines Candidates bei
-                        vollständiger Coverage und gültigen Core Scores.
+                        Gewichteter Gesamtscore eines Candidates bei vollständiger Coverage und
+                        gültigen Core Scores.
                       </span>
                     </span>
                   </span>
                 </th>
 
-                <th scope="col" class="metric-header-cell">
-                  Accuracy
-                </th>
+                <th scope="col" class="metric-header-cell">Accuracy</th>
 
-                <th scope="col" class="metric-header-cell">
-                  Critical Info
-                </th>
+                <th scope="col" class="metric-header-cell">Critical Info</th>
 
-                <th scope="col" class="metric-header-cell">
-                  Latency
-                </th>
+                <th scope="col" class="metric-header-cell">Latency</th>
 
-                <th scope="col" class="metric-header-cell">
-                  Robustness
-                </th>
+                <th scope="col" class="metric-header-cell">Robustness</th>
 
-                <th scope="col" class="metric-header-cell">
-                  Reliability
-                </th>
+                <th scope="col" class="metric-header-cell">Reliability</th>
               </tr>
             </thead>
 
             <tbody>
               <tr
-                *ngFor="
-                  let candidate of run.candidates;
-                  trackBy: trackCandidateById
-                "
+                *ngFor="let candidate of run.candidates; trackBy: trackCandidateById"
                 [class.selected]="isCandidateSelected(candidate.id)"
                 (click)="selectCandidate(candidate.id)"
               >
@@ -797,10 +639,7 @@
                 <td class="centered-cell">
                   <span
                     class="coverage-badge"
-                    [class.partial]="
-                      candidate.coverageSupported <
-                      candidate.coverageRequired
-                    "
+                    [class.partial]="candidate.coverageSupported < candidate.coverageRequired"
                   >
                     {{ getCoverageLabel(candidate) }}
                   </span>
@@ -808,15 +647,11 @@
 
                 <td class="centered-cell">
                   <div class="overall-score-cell">
-                    <strong
-                      *ngIf="candidate.overallScore !== null"
-                    >
+                    <strong *ngIf="candidate.overallScore !== null">
                       {{ candidate.overallScore.toFixed(1) }}
                     </strong>
 
-                    <ng-container
-                      *ngIf="candidate.overallScore === null"
-                    >
+                    <ng-container *ngIf="candidate.overallScore === null">
                       <strong>–</strong>
                       <small>{{ candidate.overallScoreNote }}</small>
                     </ng-container>
@@ -849,41 +684,29 @@
       </section>
 
       <!-- Candidate spezifische diagnostics -->
-      <section
-        class="detail-section"
-        *ngIf="selectedDetailsCandidate as candidate"
-      >
+      <section class="detail-section" *ngIf="selectedDetailsCandidate as candidate">
         <div class="detail-section-heading">
           <h3>Diagnostics – {{ candidate.name }}</h3>
-          <p>
-            {{ candidate.modelName }} · {{ candidate.architecture }}
-          </p>
+          <p>{{ candidate.modelName }} · {{ candidate.architecture }}</p>
         </div>
 
         <div class="diagnostic-group-grid">
           <article
             class="diagnostic-group-card"
-            *ngFor="
-              let diagnosticGroup of candidate.diagnosticGroups
-            "
+            *ngFor="let diagnosticGroup of candidate.diagnosticGroups"
           >
             <h4>{{ diagnosticGroup.title }}</h4>
 
             <div class="diagnostic-item-grid">
               <div
                 class="diagnostic-item-card"
-                *ngFor="
-                  let diagnosticItem of diagnosticGroup.items
-                "
+                *ngFor="let diagnosticItem of diagnosticGroup.items"
               >
                 <span class="diagnostic-item-label">
                   {{ diagnosticItem.label }}
                 </span>
 
-                <strong
-                  class="diagnostic-item-value"
-                  [class.missing]="diagnosticItem.isMissing"
-                >
+                <strong class="diagnostic-item-value" [class.missing]="diagnosticItem.isMissing">
                   {{ diagnosticItem.value }}
                 </strong>
               </div>
@@ -894,41 +717,23 @@
     </div>
 
     <!-- testfälle -->
-    <div
-      *ngIf="activeDetailsTab === 'testcases'"
-      class="detail-tab-content"
-    >
-      <section
-        class="detail-section"
-        *ngIf="selectedDetailsCandidate as candidate"
-      >
+    <div *ngIf="activeDetailsTab === 'testcases'" class="detail-tab-content">
+      <section class="detail-section" *ngIf="selectedDetailsCandidate as candidate">
         <div class="detail-section-heading">
           <h3>Testfälle</h3>
 
           <p>
             Ausgewählter Candidate:
-            <strong>
-              {{ candidate.name }} – {{ candidate.modelName }}
-            </strong>
+            <strong> {{ candidate.name }} – {{ candidate.modelName }} </strong>
           </p>
         </div>
 
         <div class="testset-group-list">
-          <section
-            class="testset-group-card"
-            *ngFor="
-              let testsetGroup of candidate.testsetGroups
-            "
-          >
+          <section class="testset-group-card" *ngFor="let testsetGroup of candidate.testsetGroups">
             <h4>{{ testsetGroup.name }}</h4>
 
             <div class="test-case-list">
-              <details
-                class="test-case-card"
-                *ngFor="
-                  let testCase of testsetGroup.testCases
-                "
-              >
+              <details class="test-case-card" *ngFor="let testCase of testsetGroup.testCases">
                 <summary class="test-case-summary">
                   <span>{{ testCase.title }}</span>
                   <span class="small-chip">
@@ -939,9 +744,7 @@
                 <div class="test-case-content">
                   <article
                     class="test-variation-card"
-                    *ngFor="
-                      let variation of testCase.variations
-                    "
+                    *ngFor="let variation of testCase.variations"
                   >
                     <div class="test-variation-header">
                       <div>
@@ -956,9 +759,7 @@
                     <div class="variation-summary-grid">
                       <div
                         class="variation-summary-item"
-                        *ngFor="
-                          let summaryValue of variation.summaryValues
-                        "
+                        *ngFor="let summaryValue of variation.summaryValues"
                       >
                         <span>{{ summaryValue.label }}</span>
                         <strong>{{ summaryValue.value }}</strong>
@@ -968,10 +769,7 @@
                     <div class="repeat-measurement-list">
                       <details
                         class="repeat-measurement-card"
-                        *ngFor="
-                          let repeatMeasurement of
-                            variation.repeatMeasurements
-                        "
+                        *ngFor="let repeatMeasurement of variation.repeatMeasurements"
                       >
                         <summary class="repeat-measurement-summary">
                           <span>{{ repeatMeasurement.label }}</span>
@@ -984,20 +782,14 @@
                           <div class="variation-summary-grid">
                             <div
                               class="variation-summary-item"
-                              *ngFor="
-                                let rawValue of
-                                  repeatMeasurement.rawValues
-                              "
+                              *ngFor="let rawValue of repeatMeasurement.rawValues"
                             >
                               <span>{{ rawValue.label }}</span>
                               <strong>{{ rawValue.value }}</strong>
                             </div>
                           </div>
 
-                          <p
-                            class="error-reason"
-                            *ngIf="repeatMeasurement.errorReason"
-                          >
+                          <p class="error-reason" *ngIf="repeatMeasurement.errorReason">
                             Fehlerursache:
                             {{ repeatMeasurement.errorReason }}
                           </p>

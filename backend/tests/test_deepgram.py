@@ -1,11 +1,12 @@
 """Deepgram STT provider tests with a simulated WebSocket; no API calls."""
 
-from threading import Event
 import json
-import pytest
 import queue
 import time
 import wave
+from threading import Event
+
+import pytest
 
 from app.integrations import i_deepgram, i_deepl
 
@@ -30,11 +31,9 @@ def test_provider_delivers_segments(monkeypatch, tmp_path):
             "speech_final": is_final,
             "start": start,
             "duration": duration,
-            "channel": {
-                "alternatives": [{"transcript": text}]
-            },
+            "channel": {"alternatives": [{"transcript": text}]},
         }
-    
+
     messages = [
         make_result("Guten", False, 0.0, 0.1),
         make_result("Guten Tag", True, 0.0, 0.2),
@@ -78,9 +77,7 @@ def test_provider_delivers_segments(monkeypatch, tmp_path):
     )
 
     def unexpected_translation(*args, **kwargs):
-        raise AssertionError(
-            "The STT provider must not call translation."
-        )
+        raise AssertionError("The STT provider must not call translation.")
 
     monkeypatch.setattr(
         i_deepl.deepl,
@@ -113,9 +110,7 @@ def test_provider_delivers_segments(monkeypatch, tmp_path):
         True,
     ]
 
-    final_segments = [
-        segment for segment in segments if segment.is_final
-    ]
+    final_segments = [segment for segment in segments if segment.is_final]
 
     assert [segment.segment_id for segment in final_segments] == [1, 2]
     assert [segment.start_seconds for segment in final_segments] == [
@@ -128,9 +123,7 @@ def test_provider_delivers_segments(monkeypatch, tmp_path):
     ]
     assert all(segment.speech_final for segment in final_segments)
 
-    received_times = [
-        segment.received_at_seconds for segment in segments
-    ]
+    received_times = [segment.received_at_seconds for segment in segments]
     assert received_times == sorted(received_times)
     assert all(0 <= value <= elapsed for value in received_times)
 
@@ -148,6 +141,7 @@ def test_provider_delivers_segments(monkeypatch, tmp_path):
 
     assert metadata.audio_finished_at_seconds is not None
     assert 0 <= metadata.audio_finished_at_seconds <= elapsed
+
 
 def test_provider_resets_stale_metadata(monkeypatch):
     """A failed restart also clears metadata from the previous session."""
@@ -175,9 +169,10 @@ def test_provider_resets_stale_metadata(monkeypatch):
     assert provider.metadata is None
 
 
-
 @pytest.mark.parametrize(("source", "smart_format"), [("de", True), ("en-us", False)])
-def test_provider_sends_language_and_smart_format(monkeypatch, tmp_path, source, smart_format):
+def test_provider_sends_language_and_smart_format(
+    monkeypatch, tmp_path, source, smart_format
+):
     from urllib.parse import parse_qs, urlparse
 
     monkeypatch.setenv("DEEPGRAM_API_KEY", "test-key")
@@ -216,20 +211,28 @@ def test_provider_sends_language_and_smart_format(monkeypatch, tmp_path, source,
 
     monkeypatch.setattr(i_deepgram.websocket, "create_connection", connect)
     i_deepgram.DeepgramSTTProvider(smart_format=smart_format).stream(
-        str(audio_path), on_segment=lambda segment: None, started_at=time.perf_counter(),
-        source_language=source, cancel_event=Event(),
+        str(audio_path),
+        on_segment=lambda segment: None,
+        started_at=time.perf_counter(),
+        source_language=source,
+        cancel_event=Event(),
     )
     parameters = parse_qs(urlparse(urls[0]).query)
     assert parameters["language"] == [source]
     assert parameters["smart_format"] == [str(smart_format).lower()]
 
+
 @pytest.mark.parametrize("language", ["", "Russian", "../de"])
 def test_invalid_source_language_rejected_before_connection(language):
     with pytest.raises(ValueError, match="language code"):
         i_deepgram.DeepgramSTTProvider().stream(
-            "unused.wav", lambda segment: None, started_at=0,
-            source_language=language, cancel_event=Event(),
+            "unused.wav",
+            lambda segment: None,
+            started_at=0,
+            source_language=language,
+            cancel_event=Event(),
         )
+
 
 @pytest.mark.parametrize("failure_stage", ["translation", "tts"])
 def test_worker_failure_cancels_audio_upload(monkeypatch, tmp_path, failure_stage):
@@ -255,14 +258,19 @@ def test_worker_failure_cancels_audio_upload(monkeypatch, tmp_path, failure_stag
         def send_binary(self, data):
             self.chunks += 1
             if self.chunks == 1:
-                self.messages.put(json.dumps({
-                    "type": "Results", "is_final": True,
-                    "channel": {"alternatives": [{"transcript": "Hello"}]},
-                }))
+                self.messages.put(
+                    json.dumps(
+                        {
+                            "type": "Results",
+                            "is_final": True,
+                            "channel": {"alternatives": [{"transcript": "Hello"}]},
+                        }
+                    )
+                )
 
         def recv(self):
             try:
-                return self.messages.get(timeout=.01)
+                return self.messages.get(timeout=0.01)
             except queue.Empty:
                 raise i_deepgram.websocket.WebSocketTimeoutException()
 
@@ -273,7 +281,9 @@ def test_worker_failure_cancels_audio_upload(monkeypatch, tmp_path, failure_stag
             self.closed = True
 
     socket = Socket()
-    monkeypatch.setattr(i_deepgram.websocket, "create_connection", lambda *a, **k: socket)
+    monkeypatch.setattr(
+        i_deepgram.websocket, "create_connection", lambda *a, **k: socket
+    )
     failure = RuntimeError("simulated failure")
 
     class Translator:
@@ -294,19 +304,25 @@ def test_worker_failure_cancels_audio_upload(monkeypatch, tmp_path, failure_stag
     provider = i_deepgram.DeepgramSTTProvider()
     with pytest.raises(RuntimeError) as caught:
         run_cascade(
-            path, stt_provider=provider, translation_provider=Translator(),
-            source_language="en", target_language="DE",
-            tts_provider=TTS(), on_audio=lambda item: None,
+            path,
+            stt_provider=provider,
+            translation_provider=Translator(),
+            source_language="en",
+            target_language="DE",
+            tts_provider=TTS(),
+            on_audio=lambda item: None,
         )
     assert caught.value.__cause__ is failure
     assert socket.closed
     assert 0 < socket.chunks < 100
     assert provider.metadata.audio_finished_at_seconds is None
 
+
 def test_vectorized_stereo_conversion_preserves_pcm16_and_avoids_overflow():
     import struct
-    data = struct.pack('<8h', 32767, 32767, -32768, -32768, -3, 0, 100, -100)
+
+    data = struct.pack("<8h", 32767, 32767, -32768, -32768, -3, 0, 100, -100)
     result = i_deepgram.to_mono(data, 2)
-    assert struct.unpack('<4h', result) == (32767, -32768, -2, 0)
+    assert struct.unpack("<4h", result) == (32767, -32768, -2, 0)
     with pytest.raises(ValueError):
-        i_deepgram.to_mono(b'abc', 2)
+        i_deepgram.to_mono(b"abc", 2)

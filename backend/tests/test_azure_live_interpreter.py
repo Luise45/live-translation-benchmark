@@ -1,9 +1,9 @@
 """Azure Live Interpreter tests with a fake Speech SDK; no provider requests."""
 
-from io import BytesIO
 import os
-from types import SimpleNamespace
 import wave
+from io import BytesIO
+from types import SimpleNamespace
 
 import pytest
 
@@ -14,20 +14,34 @@ from tests.fake_azure_sdk import fake_sdk, recognized, synthesized, wav_chunk
 def test_translate_collects_transcripts_audio_and_first_audible_chunk(monkeypatch):
     def scenario(recognizer):
         recognizer.recognized.emit(recognized("Hello.", "Hallo."))
-        recognizer.synthesizing.emit(synthesized(wav_chunk(b"\x01\x00" * 160)))  # Silent.
-        recognizer.synthesizing.emit(synthesized(wav_chunk(b"\xe8\x03" * 160)))  # Audible.
+        recognizer.synthesizing.emit(
+            synthesized(wav_chunk(b"\x01\x00" * 160))
+        )  # Silent.
+        recognizer.synthesizing.emit(
+            synthesized(wav_chunk(b"\xe8\x03" * 160))
+        )  # Audible.
         recognizer.synthesizing.emit(synthesized(b""))  # End marker.
         recognizer.session_stopped.emit(None)
 
     sdk = fake_sdk(scenario)
     monkeypatch.setattr(azure, "_sdk", lambda: sdk)
 
-    result = azure.translate(b"\x00\x00" * 3200, "de-DE", key="k", endpoint="wss://e",
-                             voice_name="de-DE-KatjaNeural", sleep=lambda seconds: None)
+    result = azure.translate(
+        b"\x00\x00" * 3200,
+        "de-DE",
+        key="k",
+        endpoint="wss://e",
+        voice_name="de-DE-KatjaNeural",
+        sleep=lambda seconds: None,
+    )
 
     config = sdk.created["config"]
-    assert (config.subscription, config.endpoint, config.targets, config.voice_name) == (
-        "k", "wss://e", ["de"], "de-DE-KatjaNeural")
+    assert (
+        config.subscription,
+        config.endpoint,
+        config.targets,
+        config.voice_name,
+    ) == ("k", "wss://e", ["de"], "de-DE-KatjaNeural")
     assert len(sdk.created["stream"].written) == 2  # 200 ms in 100 ms chunks.
     assert sdk.created["recognizer"].stopped
     assert result["source_transcript"] == "Hello."
@@ -38,7 +52,9 @@ def test_translate_collects_transcripts_audio_and_first_audible_chunk(monkeypatc
     assert result["audio_chunks_after_stop"] == 0
     assert result["output_chunk_formats"] == ["wav"]
     timing = result["timing"]
-    assert timing["input_start"] <= timing["first_audio"] <= timing["first_audible_audio"]
+    assert (
+        timing["input_start"] <= timing["first_audio"] <= timing["first_audible_audio"]
+    )
 
 
 def test_each_chunk_is_sent_after_its_real_time_interval(monkeypatch):
@@ -52,20 +68,38 @@ def test_each_chunk_is_sent_after_its_real_time_interval(monkeypatch):
     def sleep(seconds):
         chunks_written_before_sleep.append(len(sdk.created["stream"].written))
 
-    azure.translate(b"\x00\x00" * 3200, "de", key="k", endpoint="wss://e", voice_name="v", sleep=sleep)
+    azure.translate(
+        b"\x00\x00" * 3200,
+        "de",
+        key="k",
+        endpoint="wss://e",
+        voice_name="v",
+        sleep=sleep,
+    )
 
     assert chunks_written_before_sleep == [0, 1]
 
 
 def test_canceled_error_raises_without_details(monkeypatch):
     def scenario(recognizer):
-        recognizer.canceled.emit(SimpleNamespace(
-            reason="error", error_code="AuthenticationFailure", error_details="private key detail"))
+        recognizer.canceled.emit(
+            SimpleNamespace(
+                reason="error",
+                error_code="AuthenticationFailure",
+                error_details="private key detail",
+            )
+        )
 
     monkeypatch.setattr(azure, "_sdk", lambda: fake_sdk(scenario))
     with pytest.raises(RuntimeError) as caught:
-        azure.translate(b"\x00\x00" * 1600, "en", key="k", endpoint="wss://e", voice_name="v",
-                        sleep=lambda s: None)
+        azure.translate(
+            b"\x00\x00" * 1600,
+            "en",
+            key="k",
+            endpoint="wss://e",
+            voice_name="v",
+            sleep=lambda s: None,
+        )
     assert "AuthenticationFailure" in str(caught.value)
     assert "private" not in str(caught.value)
 
@@ -73,8 +107,15 @@ def test_canceled_error_raises_without_details(monkeypatch):
 def test_missing_session_end_times_out(monkeypatch):
     monkeypatch.setattr(azure, "_sdk", lambda: fake_sdk(lambda recognizer: None))
     with pytest.raises(TimeoutError):
-        azure.translate(b"\x00\x00" * 1600, "en", key="k", endpoint="wss://e", voice_name="v",
-                        timeout_seconds=0.01, sleep=lambda s: None)
+        azure.translate(
+            b"\x00\x00" * 1600,
+            "en",
+            key="k",
+            endpoint="wss://e",
+            voice_name="v",
+            timeout_seconds=0.01,
+            sleep=lambda s: None,
+        )
 
 
 def test_audio_after_session_end_and_raw_chunks_are_recorded(monkeypatch):
@@ -83,8 +124,14 @@ def test_audio_after_session_end_and_raw_chunks_are_recorded(monkeypatch):
         recognizer.synthesizing.emit(synthesized(b"\xe8\x03" * 160))
 
     monkeypatch.setattr(azure, "_sdk", lambda: fake_sdk(scenario))
-    result = azure.translate(b"\x00\x00" * 1600, "en", key="k", endpoint="wss://e", voice_name="v",
-                             sleep=lambda s: None)
+    result = azure.translate(
+        b"\x00\x00" * 1600,
+        "en",
+        key="k",
+        endpoint="wss://e",
+        voice_name="v",
+        sleep=lambda s: None,
+    )
     assert result["audio_chunks_after_stop"] == 1
     assert result["output_chunk_formats"] == ["raw"]
 
@@ -118,16 +165,28 @@ def test_candidate_returns_wav_and_timings(tmp_path, monkeypatch):
     def fake_translate(pcm, target, *, key, endpoint, voice_name):
         calls.append((len(pcm), target, key, endpoint, voice_name))
         return {
-            "source_transcript": "Hello.", "translated_transcript": "Hallo.",
-            "detected_source_languages": ["en-US"], "target_language": "de",
-            "audio_pcm16": b"\xe8\x03" * 16000, "output_sample_rate": 16000, "audio_chunks": 1,
-            "audio_chunks_after_stop": 0, "output_chunk_formats": ["wav"],
-            "timing": {"input_start": 10.0, "input_end": 11.0, "first_audio": 10.4,
-                       "first_audible_audio": 10.5, "last_audio": 11.2},
+            "source_transcript": "Hello.",
+            "translated_transcript": "Hallo.",
+            "detected_source_languages": ["en-US"],
+            "target_language": "de",
+            "audio_pcm16": b"\xe8\x03" * 16000,
+            "output_sample_rate": 16000,
+            "audio_chunks": 1,
+            "audio_chunks_after_stop": 0,
+            "output_chunk_formats": ["wav"],
+            "timing": {
+                "input_start": 10.0,
+                "input_end": 11.0,
+                "first_audio": 10.4,
+                "first_audible_audio": 10.5,
+                "last_audio": 11.2,
+            },
         }
 
     monkeypatch.setattr(azure, "translate", fake_translate)
-    result = candidate_module.AzureLiveInterpreterCandidate().translate(audio_path, "en", "de-DE")
+    result = candidate_module.AzureLiveInterpreterCandidate().translate(
+        audio_path, "en", "de-DE"
+    )
 
     assert calls == [(32000, "de-DE", "test-key", "wss://example", "de-DE-KatjaNeural")]
     assert result.architecture == "s2s"
@@ -142,8 +201,12 @@ def test_candidate_returns_wav_and_timings(tmp_path, monkeypatch):
     assert result.output_audio_duration_s == pytest.approx(1.0)
     with wave.open(BytesIO(result.translated_audio), "rb") as audio:
         assert audio.getframerate() == 16000
-    assert result.metadata["usage"]["input_audio"]["audio_seconds"] == pytest.approx(1.0)
-    assert result.metadata["usage"]["output_audio"]["audio_seconds"] == pytest.approx(1.0)
+    assert result.metadata["usage"]["input_audio"]["audio_seconds"] == pytest.approx(
+        1.0
+    )
+    assert result.metadata["usage"]["output_audio"]["audio_seconds"] == pytest.approx(
+        1.0
+    )
     stages = result.metadata["costs"]["stages"]
     assert stages["input_audio"]["cost"] == pytest.approx(1.00 / 3600)
     assert stages["output_audio"]["cost"] == pytest.approx(1.50 / 3600)
@@ -182,11 +245,15 @@ def test_candidate_requires_azure_credentials(tmp_path, monkeypatch):
     audio_path = tmp_path / "input.wav"
     audio_path.write_bytes(wav_chunk(b"\x00\x00" * 160))
     with pytest.raises(RuntimeError, match="AZURE_SPEECH_KEY"):
-        candidate_module.AzureLiveInterpreterCandidate().translate(audio_path, "en", "de")
+        candidate_module.AzureLiveInterpreterCandidate().translate(
+            audio_path, "en", "de"
+        )
 
 
 def test_azure_is_registered_in_runner():
     from app.benchmark import runner
 
     assert runner.CANDIDATES["azure_live_interpreter"] == (
-        "app.candidates.c_azure_live_interpreter", "AzureLiveInterpreterCandidate")
+        "app.candidates.c_azure_live_interpreter",
+        "AzureLiveInterpreterCandidate",
+    )
