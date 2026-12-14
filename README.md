@@ -41,12 +41,13 @@ to their own licenses and terms.
 
 ## CI Pipeline
 
-This project uses GitHub Actions for Continuous Integration. On every Pull Request targeting main, the pipeline automatically runs checks for both the backend and frontend in parallel:
+This project uses GitHub Actions for Continuous Integration. On every Pull Request targeting main, and on direct pushes to main, the pipeline automatically runs checks for both the backend and frontend in parallel:
 
 ### Backend (`backend-ci`)
+- **Dependencies:** Synced via `uv sync --locked --dev` to ensure lockfile consistency.
 - **Ruff** for linting and formatting checks
 - **Import/Compile Smoke Test** (`python -m compileall`) to catch syntax errors early
-- **Pytest** for unit tests (located in `backend/tests/`)
+- **Pytest** for unit tests (located in `backend/tests/`). Integration tests (marked with `@pytest.mark.integration`) are explicitly excluded.
 
 ### Frontend (`frontend-ci`)
 - **Prettier** for formatting checks
@@ -58,7 +59,9 @@ This project uses GitHub Actions for Continuous Integration. On every Pull Reque
 
 The pipeline configuration is located in `.github/workflows/ci.yml`. To extend it with additional checks (e.g., benchmark checks), add new steps to the respective job.
 
-> **Note:** Some pre-existing test failures in `backend/tests/test_c_openai.py` and `backend/tests/test_c_openai_unit.py` are currently ignored in CI. These are bugs in the OpenAI module and should be fixed in a separate ticket.
+> **Note:**
+> - **Integration tests:** Tests marked with `@pytest.mark.integration` are excluded from CI to avoid real API calls and credit usage.
+> - **OpenAI bugs:** 4 pre-existing test failures in `backend/tests/test_c_openai.py` and `backend/tests/test_c_openai_unit.py` are marked with `@pytest.mark.xfail(strict=True)`. They still run in CI and are expected to fail. Once the bugs are fixed, the CI will flag that the `xfail` marker needs to be removed.
 
 ## Backend development
 
