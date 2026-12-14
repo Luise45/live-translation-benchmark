@@ -4,7 +4,9 @@ import argparse
 import importlib
 import json
 import os
+import shutil
 import time
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -12,8 +14,12 @@ from uuid import uuid4
 
 from dotenv import load_dotenv
 
+from app.benchmark.data_prep.audio_io import load_mono, temp_wav
+from app.benchmark.data_prep.degradations import degrade
 from app.core.interfaces import Candidate
-from app.core.models import BenchmarkCase, BenchmarkConfig, Level, RunRecord
+from app.core.models import BenchmarkCase, BenchmarkConfig, Condition, Level, RunRecord
+
+DEFAULT_SEED = 42  # same base seed as make_variants.py
 
 # Candidate modules are imported only when a candidate is loaded.
 CANDIDATES: dict[str, tuple[str, str]] = {
@@ -22,8 +28,9 @@ CANDIDATES: dict[str, tuple[str, str]] = {
     "cascade_deepgram_deepl_elevenlabs": ("app.candidates.c_deepgram_deepl_elevenlabs", "DeepgramDeepLElevenLabsCascadeCandidate"),
     "azure_live_interpreter": ("app.candidates.c_azure_live_interpreter", "AzureLiveInterpreterCandidate"),
     "gemini_s2s": ("app.candidates.c_gemini", "GeminiCandidate"),
-    #"soniox": ("app.candidates.c_soniox", "<KLASSENNAME>"),
+    # "soniox": ("app.candidates.c_soniox", "<KLASSENNAME>"),
 }
+
 
 def available_candidates() -> list[str]:
     return sorted(CANDIDATES)
@@ -31,12 +38,17 @@ def available_candidates() -> list[str]:
 
 def load_candidate(name: str) -> Candidate:
     if name not in CANDIDATES:
-        raise ValueError(f"Unknown candidate {name!r}. Available: {', '.join(CANDIDATES)}")
+        raise ValueError(
+            f"Unknown candidate {name!r}. Available: {', '.join(CANDIDATES)}"
+        )
     module_name, class_name = CANDIDATES[name]
     return getattr(importlib.import_module(module_name), class_name)()
 
+
 def run_benchmark(config: BenchmarkConfig) -> list[RunRecord]:
-    run_dir = config.output_dir / (datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_%f") + "_" + uuid4().hex[:8])
+    run_dir = config.output_dir / (
+        datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_%f") + "_" + uuid4().hex[:8]
+    )
     (run_dir / "audio").mkdir(parents=True, exist_ok=False)
 
     # Load candidates before starting cases so configuration errors fail early.
@@ -44,7 +56,12 @@ def run_benchmark(config: BenchmarkConfig) -> list[RunRecord]:
 
     # Store speaker, direction and dialogue per case; reference translations are not sent to providers.
     (run_dir / "cases.json").write_text(
-        json.dumps([asdict(case) for case in config.cases], ensure_ascii=False, indent=2, default=str),
+        json.dumps(
+            [asdict(case) for case in config.cases],
+            ensure_ascii=False,
+            indent=2,
+            default=str,
+        ),
         encoding="utf-8",
     )
 
@@ -55,39 +72,91 @@ def run_benchmark(config: BenchmarkConfig) -> list[RunRecord]:
                 record = _run_one(candidate, case, repetition, run_dir)
                 records.append(record)
                 _append_record(record, run_dir)
-                print(f"[{'ERROR' if record.error else 'ok'}] {name} | {case.id} | rep {repetition}")
+                print(
+                    f"[{'ERROR' if record.error else 'ok'}] {name} | {case.id} | rep {repetition}"
+                )
     return records
 
-def _run_one(candidate: Candidate, case: BenchmarkCase, repetition: int, run_dir: Path) -> RunRecord:
+
+def _input_audio(
+    case: BenchmarkCase, condition: Condition | None, seed: int | None
+) -> AbstractContextManager[Path]:
+    """Path to send to the candidate: the original file, or a temporary degraded copy deleted afterwards."""
+    if condition is None:
+        return nullcontext(case.audio_path)
+    audio, sr = load_mono(case.audio_path)
+    return temp_wav(degrade(audio, sr, condition, seed), sr)
+
+
+def _run_name(
+    candidate_name: str, case_id: str, condition: Condition | None, repetition: int
+) -> str:
+    """File name stem for one run; the condition is part of it so runs do not overwrite each other."""
+    if condition is None:
+        return f"{candidate_name}__{case_id}__r{repetition}"
+    return f"{candidate_name}__{case_id}__{condition.factor}-{condition.level}__r{repetition}"
+
+
+def _run_one(
+    candidate: Candidate,
+    case: BenchmarkCase,
+    repetition: int,
+    run_dir: Path,
+    condition: Condition | None = None,
+    keep_degraded: bool = False,
+) -> RunRecord:
+    seed = None if condition is None else DEFAULT_SEED + repetition - 1
     started_at = datetime.now(timezone.utc).isoformat()
-    start = time.perf_counter()
     result, error, audio_file = None, None, None
-    wall_ms = None
+    start, wall_ms = None, None
     try:
-        result = candidate.translate(
-            case.audio_path,
-            case.source_language,
-            case.target_language,
-        )
-        wall_ms = (time.perf_counter() - start) * 1000.0
+        with _input_audio(case, condition, seed) as audio_path:
+            if condition is not None and keep_degraded:
+                (run_dir / "degraded").mkdir(exist_ok=True)
+                shutil.copy(
+                    audio_path,
+                    run_dir
+                    / "degraded"
+                    / f"{_run_name(candidate.name, case.id, condition, repetition)}.wav",
+                )
+            # Timing starts after degradation, so it measures only the candidate call.
+            start = time.perf_counter()
+            result = candidate.translate(
+                audio_path,
+                case.source_language,
+                case.target_language,
+            )
+            wall_ms = (time.perf_counter() - start) * 1000.0
         if result.translated_audio is not None:
-            destination = f"audio/{candidate.name}__{case.id}__r{repetition}.wav"
+            destination = (
+                f"audio/{_run_name(candidate.name, case.id, condition, repetition)}.wav"
+            )
             (run_dir / destination).write_bytes(result.translated_audio)
             audio_file = destination
-    except Exception as exc: # Keep a failed case from stopping other cases.
+    except Exception as exc:  # Keep a failed case from stopping other cases.
         error = f"{type(exc).__name__}: {exc}"
     if wall_ms is None:
-        wall_ms = (time.perf_counter() - start) * 1000.0
+        wall_ms = 0.0 if start is None else (time.perf_counter() - start) * 1000.0
     return RunRecord(
-        candidate=candidate.name, case_id=case.id, repetition=repetition,
-        started_at=started_at, runner_wall_time_ms=round(wall_ms, 1),
-        result=result, error=error, audio_file=audio_file,
-        )
+        candidate=candidate.name,
+        case_id=case.id,
+        repetition=repetition,
+        started_at=started_at,
+        runner_wall_time_ms=round(wall_ms, 1),
+        result=result,
+        error=error,
+        audio_file=audio_file,
+        condition=condition,
+        seed=seed,
+    )
+
 
 def _append_record(record: RunRecord, run_dir: Path) -> None:
     data = asdict(record)
     if data["result"] is not None:
-        data["result"].pop("translated_audio", None) # Audio bytes are stored separately as WAV, not embedded in JSON.
+        data["result"].pop(
+            "translated_audio", None
+        )  # Audio bytes are stored separately as WAV, not embedded in JSON.
     with (run_dir / "results.jsonl").open("a", encoding="utf-8") as f:
         f.write(json.dumps(data, ensure_ascii=False, default=str) + "\n")
 
@@ -97,7 +166,9 @@ def _data_dir() -> Path:
     load_dotenv()
     value = os.getenv("BENCHMARK_DATA_DIR")
     if not value:
-        raise ValueError("Set BENCHMARK_DATA_DIR in .env to the folder with the dialogue metadata.")
+        raise ValueError(
+            "Set BENCHMARK_DATA_DIR in .env to the folder with the dialogue metadata."
+        )
     data_dir = Path(value).expanduser()
     if not data_dir.is_dir():
         raise ValueError(f"BENCHMARK_DATA_DIR is not a folder: {data_dir}")
@@ -121,10 +192,14 @@ def find_metadata(dialogue_ids: list[str], data_dir: Path) -> dict[str, Path]:
 
     missing = [d for d, paths in found.items() if not paths]
     if missing:
-        raise ValueError(f"No metadata with dialogue_id {', '.join(missing)} in {data_dir}")
+        raise ValueError(
+            f"No metadata with dialogue_id {', '.join(missing)} in {data_dir}"
+        )
     duplicates = {d: paths for d, paths in found.items() if len(paths) > 1}
     if duplicates:
-        details = "; ".join(f"{d}: {', '.join(map(str, p))}" for d, p in duplicates.items())
+        details = "; ".join(
+            f"{d}: {', '.join(map(str, p))}" for d, p in duplicates.items()
+        )
         raise ValueError(f"dialogue_id found in more than one file: {details}")
     return {d: paths[0] for d, paths in found.items()}
 
@@ -144,21 +219,22 @@ def load_cases_from_metadata(metadata_path: Path) -> list[BenchmarkCase]:
                 raise SystemExit(
                     f"Audio file not found: {audio_path} (also tried {fallback})"
                 )
-     
-        cases.append(BenchmarkCase(
-            id=f"{meta['dialogue_id']}_{turn['turn_id']}",
-            audio_path=audio_path,
-            source_language=turn["source_language"],
-            target_language=turn["target_language"],
-            reference=turn.get("reference_translation"),
-        
-            tags={
-                "dialogue_id": meta["dialogue_id"],
-                "turn_id": turn["turn_id"],
-                "speaker": turn["speaker"],
-                "metadata_file": str(metadata_path),
-            },
-        ))
+
+        cases.append(
+            BenchmarkCase(
+                id=f"{meta['dialogue_id']}_{turn['turn_id']}",
+                audio_path=audio_path,
+                source_language=turn["source_language"],
+                target_language=turn["target_language"],
+                reference=turn.get("reference_translation"),
+                tags={
+                    "dialogue_id": meta["dialogue_id"],
+                    "turn_id": turn["turn_id"],
+                    "speaker": turn["speaker"],
+                    "metadata_file": str(metadata_path),
+                },
+            )
+        )
     return cases
 
 
@@ -172,43 +248,61 @@ def cases_for_level(level: Level, data_dir: Path) -> list[BenchmarkCase]:
         if case.tags.get("speaker") in level.speakers
     ]
     if not cases:
-        raise ValueError(f"Level {level.name!r}: no turns for speakers {level.speakers}")
+        raise ValueError(
+            f"Level {level.name!r}: no turns for speakers {level.speakers}"
+        )
     return cases
 
 
-# end new 
+# end new
+
 
 def main() -> None:
-    #new main part. Pasing --metadata is preferred, but --audio with --source and --target is still supported.
+    # new main part. Pasing --metadata is preferred, but --audio with --source and --target is still supported.
     parser = argparse.ArgumentParser(description="Run the live translation benchmark")
-    parser.add_argument("--candidates", nargs="+", required=True,
-                        choices=available_candidates())
-    parser.add_argument("--metadata", nargs="+", type=Path,
-                        help="Dialogue metadata JSON file(s). Languages are read per turn.")
-    parser.add_argument("--audio", nargs="+", type=Path,
-                        help="WAV files (alternative to --metadata)")
+    parser.add_argument(
+        "--candidates", nargs="+", required=True, choices=available_candidates()
+    )
+    parser.add_argument(
+        "--metadata",
+        nargs="+",
+        type=Path,
+        help="Dialogue metadata JSON file(s). Languages are read per turn.",
+    )
+    parser.add_argument(
+        "--audio", nargs="+", type=Path, help="WAV files (alternative to --metadata)"
+    )
     parser.add_argument("--source", help="Source language (with --audio)")
     parser.add_argument("--target", help="Target language (with --audio)")
     parser.add_argument("--repetitions", type=int, default=1)
     parser.add_argument("--output-dir", type=Path, default=Path("results"))
     args = parser.parse_args()
- 
+
     if args.metadata:
         cases = [c for m in args.metadata for c in load_cases_from_metadata(m)]
     elif args.audio and args.source and args.target:
         cases = [
-            BenchmarkCase(id=p.stem, audio_path=p,
-                          source_language=args.source, target_language=args.target)
+            BenchmarkCase(
+                id=p.stem,
+                audio_path=p,
+                source_language=args.source,
+                target_language=args.target,
+            )
             for p in args.audio
         ]
     else:
-        parser.error("Use either --metadata, or --audio together with --source and --target")
+        parser.error(
+            "Use either --metadata, or --audio together with --source and --target"
+        )
 
-    
-    records = run_benchmark(BenchmarkConfig(
-        candidates=args.candidates, cases=cases,
-        repetitions=args.repetitions, output_dir=args.output_dir,
-    ))
+    records = run_benchmark(
+        BenchmarkConfig(
+            candidates=args.candidates,
+            cases=cases,
+            repetitions=args.repetitions,
+            output_dir=args.output_dir,
+        )
+    )
     failed = sum(1 for r in records if r.error)
     print(f"{len(records)} runs, {failed} failed")
     raise SystemExit(1 if failed else 0)
