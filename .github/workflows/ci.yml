@@ -11,10 +11,12 @@ on:
 
 # Concurrency: if multiple pushes happen on the same PR, only the latest
 # run continues. Older queued/in-progress runs are cancelled automatically.
-# This saves runner minutes and avoids redundant checks during review fixes.    
+# This saves runner minutes and avoids redundant checks during review fixes.
+# On main, cancel-in-progress is disabled so the CI badge always reflects the
+# real status of the latest commit (never "cancelled" when two merges land quickly).
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   # ==========================================
