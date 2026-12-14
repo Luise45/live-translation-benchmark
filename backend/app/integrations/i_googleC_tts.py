@@ -101,7 +101,7 @@ class GoogleTTSProvider:
         return audio
     
 # Streaming in chunks
-def synthesize_stream(self, text: str, *, on_chunk: Callable[[bytes], None]) -> bytes:
+    def synthesize_stream(self, text: str, *, on_chunk: Callable[[bytes], None]) -> bytes:
         if not text.strip():
             raise ValueError("TTS: empty text")
           # No streaming for this voice: synthesize everything, report one chunk.
