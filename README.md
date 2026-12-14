@@ -44,9 +44,9 @@ to their own licenses and terms.
 This project uses GitHub Actions for Continuous Integration. On every Pull Request targeting main, and on direct pushes to main, the pipeline automatically runs checks for both the backend and frontend in parallel:
 
 ### Backend (`backend-ci`)
-- **Dependencies:** Synced via `uv sync --locked --dev` to ensure lockfile consistency.
+- **Dependencies:** Synced via `uv sync --locked` to ensure lockfile consistency.
 - **Ruff** for linting and formatting checks
-- **Import/Compile Smoke Test** (`python -m compileall`) to catch syntax errors early
+- **Import/Compile Smoke Test** (`python -m compileall app tests`) to catch syntax errors early (skips the `venv/` directory)
 - **Pytest** for unit tests (located in `backend/tests/`). Integration tests (marked with `@pytest.mark.integration`) are explicitly excluded.
 
 ### Frontend (`frontend-ci`)
@@ -66,6 +66,7 @@ The pipeline configuration is located in `.github/workflows/ci.yml`. To extend i
 ### Local Git Setup (Optional but recommended)
 
 To keep `git blame` readable and ignore the mass-formatting commits from this CI setup, run the following command once after cloning the repository:
+
 
 ```bash
 git config blame.ignoreRevsFile .git-blame-ignore-revs
