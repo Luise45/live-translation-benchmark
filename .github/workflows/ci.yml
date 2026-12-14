@@ -65,10 +65,12 @@ jobs:
       - name: Check formatting with Ruff
         run: uv run ruff format --check .
 
-      # 7. Smoke test: compiles all .py files to catch syntax errors early,
-      #    before running the heavier test suite.
+      # 7. Smoke test: compiles only app/ and tests/ to catch syntax errors early
+      #    and to compile tests to avoid scanning backend/venv
+      #    (created by uv sync), which would slow down CI and could fail on
+      #    third-party files.
       - name: Run Import/Compile Smoke Test
-        run: python -m compileall -q .
+        run: uv run python -m compileall -q app tests
 
       # 8. Unit tests: runs pytest on the tests/ folder only.
       #    Note: `-m "not integration"` skips tests marked with @pytest.mark.integration.
