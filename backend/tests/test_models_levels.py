@@ -11,8 +11,9 @@ from app.core.models import Condition, Level, RunRecord
 
 
 def test_level_defaults():
-    level = Level(name="repetition_test", cases=["d01.json"])
-    assert level.speakers == ["client"]
+    level = Level(name="repetition_test", cases=["d01"])
+    assert level.speakers == ["client", "agent"]
+    assert level.degrade_speakers == ["client"]
     assert level.repetitions == 1
     assert level.conditions == []
 

@@ -1,26 +1,29 @@
 # Test level definitions ("recipe cards"), read by app/benchmark/levels.py.
-# Fields: cases (required), checks (required), speakers, repetitions, conditions.
+# Fields: cases (required), checks (required), speakers, degrade_speakers, repetitions, conditions.
+# speakers:         turns sent to the candidate (default [client, agent])
+# degrade_speakers: turns changed by the conditions (default [client])
 # The unmodified recording always runs in addition to the listed conditions.
 # Candidates are not set here; choose them on the command line (--candidates).
-# Quote level names that look like numbers ("02"), otherwise YAML reads them as 2.
+# Quote condition levels that look like numbers ("02"), otherwise YAML reads them as 2.
 #
-# Paths in cases are relative to backend/.
-# Status: paths, checks and conditions are placeholders until the test corpus
-# and the checks are final. Factor and level names must match make_variants.py.
+# cases are dialogue IDs, not paths: the value of "dialogue_id" in a metadata JSON.
+# The runner searches the data folder (BENCHMARK_DATA_DIR in .env) for the matching file;
+# folder and file names do not matter.
+# Status: noise-paths, checks and conditions are placeholders until the test corpus
+# and the checks are final. Factor names must match FACTORS in data_prep/degradations.py;
+# parameter values follow make_variants.py (version 2.2).
 
 baseline:
-  cases:
-    - TODO/metadata_d01.json # add actual path to baseline turns
-    - TODO/metadata_d02.json
+  cases: [d01, d02]
   speakers: [client]
   repetitions: 1
   conditions: []
   checks: [latency]                   # proposal
 
 quick_robustness:                     # from apply_stress.py (XY-151)
-  cases:
-    - TODO/metadata_d01.json # add actual path to files
+  cases: [d01, d02]
   speakers: [client]
+  degrade_speakers: [client]
   repetitions: 1
   conditions:
     - {factor: noise,      level: moderate, params: {snr_db: 10, noise_path: TODO}}
@@ -28,9 +31,9 @@ quick_robustness:                     # from apply_stress.py (XY-151)
   checks: [latency]                   # proposal
 
 single_factor:                        # from make_variants.py
-  cases:
-    - TODO/metadata_d01.json # add actual path to files
+  cases: [d01, d02]
   speakers: [client]
+  degrade_speakers: [client]
   repetitions: 1
   conditions:
     - {factor: volume,      level: quiet,      params: {gain_db: -20}}
@@ -46,18 +49,14 @@ single_factor:                        # from make_variants.py
   checks: [latency]                   # proposal
 
 scenarios:
-  cases:
-    - TODO/dialogue_02_de_es_cafe/metadata.json # add actual path to files
-    - TODO/dialogue_02_de_es_outdoor/metadata.json
+  cases: [dialogue_02_de_es_cafe, dialogue_02_de_es_outdoor]
   speakers: [client]
   repetitions: 1
   conditions: []                      # noise is already in the recording
   checks: [latency]                   # proposal
 
 repetition_test:                      # only for the 2 final candidates
-  cases:
-    - TODO/dialogue_02_de_es_cafe/metadata.json
-    - TODO/dialogue_02_de_es_outdoor/metadata.json
+  cases: [dialogue_02_de_es_cafe, dialogue_02_de_es_outdoor]
   speakers: [client]
   repetitions: 10
   conditions: []
