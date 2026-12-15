@@ -23,10 +23,19 @@ DEFAULT_SEED = 42  # same base seed as make_variants.py
 
 # Candidate modules are imported only when a candidate is loaded.
 CANDIDATES: dict[str, tuple[str, str]] = {
-    "mock_s2s": ("app.candidates.c_mock", "MockCandidate"), # Offline candidate without API tokens.
+    "mock_s2s": (
+        "app.candidates.c_mock",
+        "MockCandidate",
+    ),  # Offline candidate without API tokens.
     "openai_s2s": ("app.candidates.c_openai", "OpenAICandidate"),
-    "cascade_deepgram_deepl_elevenlabs": ("app.candidates.c_deepgram_deepl_elevenlabs", "DeepgramDeepLElevenLabsCascadeCandidate"),
-    "azure_live_interpreter": ("app.candidates.c_azure_live_interpreter", "AzureLiveInterpreterCandidate"),
+    "cascade_deepgram_deepl_elevenlabs": (
+        "app.candidates.c_deepgram_deepl_elevenlabs",
+        "DeepgramDeepLElevenLabsCascadeCandidate",
+    ),
+    "azure_live_interpreter": (
+        "app.candidates.c_azure_live_interpreter",
+        "AzureLiveInterpreterCandidate",
+    ),
     "gemini_s2s": ("app.candidates.c_gemini", "GeminiCandidate"),
     # "soniox": ("app.candidates.c_soniox", "<KLASSENNAME>"),
 }
@@ -45,7 +54,15 @@ def load_candidate(name: str) -> Candidate:
     return getattr(importlib.import_module(module_name), class_name)()
 
 
-def run_benchmark(config: BenchmarkConfig) -> list[RunRecord]:
+def run_benchmark(
+    config: BenchmarkConfig,
+    conditions: list[Condition] | None = None,
+    degrade_speakers: list[str] | None = None,
+    keep_degraded: bool = False,
+) -> list[RunRecord]:
+    conditions = conditions or []
+    if degrade_speakers is None:
+        degrade_speakers = Level(name="", cases=[]).degrade_speakers
     run_dir = config.output_dir / (
         datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_%f") + "_" + uuid4().hex[:8]
     )
@@ -68,14 +85,29 @@ def run_benchmark(config: BenchmarkConfig) -> list[RunRecord]:
     records: list[RunRecord] = []
     for name, candidate in candidates.items():
         for case in config.cases:
-            for repetition in range(1, config.repetitions + 1):
-                record = _run_one(candidate, case, repetition, run_dir)
-                records.append(record)
-                _append_record(record, run_dir)
-                print(
-                    f"[{'ERROR' if record.error else 'ok'}] {name} | {case.id} | rep {repetition}"
-                )
+            for condition in _conditions_for(case, conditions, degrade_speakers):
+                label = "unmodified" if condition is None else f"{condition.factor}/{condition.level}"
+                for repetition in range(1, config.repetitions + 1):
+                    record = _run_one(
+                        candidate, case, repetition, run_dir, condition, keep_degraded
+                    )
+                    records.append(record)
+                    _append_record(record, run_dir)
+                    print(
+                        f"[{'ERROR' if record.error else 'ok'}] {name} | {case.id} | {label} | rep {repetition}"
+                    )
     return records
+
+
+def _conditions_for(
+    case: BenchmarkCase, conditions: list[Condition], degrade_speakers: list[str]
+) -> list[Condition | None]:
+    """Conditions to run for one case; None means the original audio is sent unmodified."""
+    if not conditions:
+        return [None]  # level without conditions, e.g. baseline
+    if case.tags.get("speaker") in degrade_speakers:
+        return list(conditions)  # degraded turns: only the conditions, no extra unmodified run
+    return [None]  # e.g. agent turns: once, unmodified
 
 
 def _input_audio(
