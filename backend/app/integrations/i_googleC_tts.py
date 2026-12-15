@@ -59,7 +59,7 @@ class GoogleTTSProvider:
         if "-" not in self.language_code:
             # Unkown language stops at first api call
             raise ValueError(f"Unsupported TTS language: {target_language!r}")
-        self.client = texttospeech.TextToSpeechClient()
+
         self.timeout_seconds = timeout_seconds
         self.speaking_rate = speaking_rate
         # Picks the voice from one of these or non

@@ -15,6 +15,11 @@ LANG_MAP = {
     "es": "es-ES",
     "pl": "pl-PL",
     "bg": "bg-BG",
+    "ar": "ar-XA",
+    "bn": "bn-IN",
+    "et": "et-EE",
+    "ru": "ru-RU",
+    "tr": "tr-TR",
 }
 
 

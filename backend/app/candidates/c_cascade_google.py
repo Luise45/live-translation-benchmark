@@ -3,17 +3,23 @@
 
 # Cost use is still None! Cost is not calculated yet
 
+import math
 import time
 import wave
-from array import array
 from contextlib import ExitStack
 from io import BytesIO
 from pathlib import Path
 
-from dotenv import load_dotenv
+from c_deepgram_deepl_elevenlabs import (
+    _load_env,
+    env_float,
+    is_audible,
+    join_wav_segments,
+)
 
 # Uses the Function run streaming cascade provided in the repo
-from app.benchmark.streaming_cascade import run_streaming_cascade
+from app.benchmark.cascade_pipeline import run_cascade
+from app.benchmark.costs import calculate_costs, load_price_config, total_usd
 from app.core.interfaces import Candidate
 from app.core.models import (
     CandidateResult,
@@ -21,55 +27,12 @@ from app.core.models import (
     SynthesizedSegment,
     TranslatedSegment,
 )
-from app.integrations.i_google_common import normalize_language
+from app.integrations.i_deepgram import normalize_language
 from app.integrations.i_googleC_stt import GoogleStreamingSTTProvider
 from app.integrations.i_googleC_translate import GoogleTranslationProvider
 from app.integrations.i_googleC_tts import MODEL_ID as TTS_MODEL_ID
 from app.integrations.i_googleC_tts import SAMPLE_RATE, GoogleTTSProvider
 from app.integrations.i_openai import SILENCE_PEAK
-
-
-# This helper function is copied from Deepgram.
-def join_wav_segments(segments: list[bytes]) -> bytes:
-    # At least one WAV segment is needed to build an output file.
-    if not segments:
-        raise ValueError("Expected at least one audio segment.")
-    frames = []
-    for index, data in enumerate(segments, start=1):
-        # Open each in-memory WAV so its format and raw audio frames can be checked.
-        with wave.open(BytesIO(data), "rb") as audio:
-            params = (audio.getnchannels(), audio.getsampwidth(), audio.getframerate())
-            if params != (1, 2, SAMPLE_RATE):
-                raise ValueError(
-                    f"Segment {index} is not mono PCM16 at {SAMPLE_RATE} Hz: {params}."
-                )
-            frames.append(audio.readframes(audio.getnframes()))
-    buffer = BytesIO()
-    with wave.open(buffer, "wb") as audio:
-        audio.setnchannels(1)
-        audio.setsampwidth(2)
-        audio.setframerate(SAMPLE_RATE)
-        audio.writeframes(b"".join(frames))
-    return buffer.getvalue()
-
-
-# This helper function is copied from Deepgram.
-def _load_env() -> None:
-    # Load the .env file. Authentication through shell is also okay
-    here = Path(__file__).resolve()
-    for directory in (here.parent, *here.parents):
-        if (directory / ".env").is_file():
-            load_dotenv(directory / ".env", override=False)
-            return
-
-
-# This helper function is copied from Deepgram.
-def is_audible(pcm: bytes) -> bool:
-    # Return True if a PCM16 chunk peaks at or above SILENCE_PEAK. ( defined in openAI)
-    samples = array("h")
-    samples.frombytes(pcm[: len(pcm) - len(pcm) % 2])
-    # a simple check for non-silent audio. Just based on observation form openAI logs.
-    return bool(samples) and max(abs(sample) for sample in samples) >= SILENCE_PEAK
 
 
 # converts seconds to milliseconds
@@ -93,12 +56,25 @@ class CascadeCandidate(Candidate):
         warm_up: bool = False,
         tts_timeout_seconds: float = 10.0,
         tts_speed: float | None = None,
+        segment_pause_ms: float | None = None,
     ) -> None:
         # Load configuration before initializing candidate-specific options.
         _load_env()
         self.warm_up = warm_up
         self.tts_timeout_seconds = tts_timeout_seconds
         self.tts_speed = tts_speed
+        # .env setting CASCADE_SEGMENT_PAUSE_MS, same as the Deepgram cascade.
+        self.segment_pause_ms = (
+            segment_pause_ms
+            if segment_pause_ms is not None
+            else env_float("CASCADE_SEGMENT_PAUSE_MS", 0.0)
+        )
+        if (
+            not math.isfinite(self.segment_pause_ms)
+            or not 0 <= self.segment_pause_ms <= 2000
+        ):
+            raise ValueError("Segment pause must be between 0 and 2000 ms.")
+        self.price_config = load_price_config(self.name)
 
     # runs the whole benchmark for one audio file and returns a CandidateResult
     def translate(
@@ -124,6 +100,8 @@ class CascadeCandidate(Candidate):
         first_segment_at: float | None = None
         last_audio_at: float | None = None
         playback_end = 0.0
+        tts_characters = 0
+        tts_audio_seconds = 0.0
         started_at = 0.0
 
         def receive_chunk(segment: TranslatedSegment, chunk: bytes) -> None:
@@ -138,14 +116,18 @@ class CascadeCandidate(Candidate):
         # runs for every completed synthesized segment. It records the first and last arrival times and stores the audio.
         def receive_audio(segment: SynthesizedSegment) -> None:
             nonlocal first_segment_at, last_audio_at, playback_end
+            nonlocal tts_characters, tts_audio_seconds
             now = time.perf_counter() - started_at
             if first_segment_at is None:
                 first_segment_at = now
             last_audio_at = now
             with wave.open(BytesIO(segment.audio), "rb") as audio:
                 duration = audio.getnframes() / audio.getframerate()
-            playback_end = max(playback_end, now) + duration
+            pause = self.segment_pause_ms / 1000.0 if audio_segments else 0.0
+            playback_end = max(playback_end + pause, now) + duration
             audio_segments.append(segment.audio)
+            tts_characters += len(segment.source.text)
+            tts_audio_seconds += duration
 
         # Keep a record of source segments that the cascade could not process.
         def skip(segment: STTSegment, reason: str) -> None:
@@ -174,7 +156,7 @@ class CascadeCandidate(Candidate):
                 # start the clock
             started_at = time.perf_counter()
             # runs and it returns the translated segments.
-            translated_segments = run_streaming_cascade(
+            translated_segments = run_cascade(
                 audio_path,
                 stt_provider=stt_provider,
                 translation_provider=translation_provider,
@@ -206,7 +188,11 @@ class CascadeCandidate(Candidate):
         completion_lag = _diff(last_audio_at, source_end)
         tail_latency = _diff(playback_end, source_end) if audio_segments else None
 
-        translated_audio = join_wav_segments(audio_segments) if audio_segments else None
+        translated_audio = (
+            join_wav_segments(audio_segments, self.segment_pause_ms)
+            if audio_segments
+            else None
+        )
         output_duration_s = None
         if translated_audio is not None:
             with wave.open(BytesIO(translated_audio), "rb") as audio:
@@ -221,6 +207,20 @@ class CascadeCandidate(Candidate):
             for segment in translated_segments
             if segment.text.strip()
         )
+        # Usage per stage as billed by Google: audio sent to STT, characters sent to
+        # translation and to TTS.
+        usage = {
+            "stt": {"audio_seconds": metadata.audio_duration_seconds},
+            "mt": {
+                "characters": sum(
+                    len(segment.text)
+                    for segment in stt_segments
+                    if segment.is_final and segment.text.strip()
+                )
+            },
+            "tts": {"characters": tts_characters, "audio_seconds": tts_audio_seconds},
+        }
+        costs = calculate_costs(usage, self.price_config) if self.price_config else None
         # Return everything
         return CandidateResult(
             provider=self.provider,
@@ -237,7 +237,7 @@ class CascadeCandidate(Candidate):
             input_audio_duration_s=metadata.audio_duration_seconds,
             output_audio_duration_s=output_duration_s,
             output_sample_rate=SAMPLE_RATE if translated_audio is not None else None,
-            cost_usd=None,
+            cost_usd=total_usd(costs) if costs else None,
             metadata={
                 "ttfa_basis": "input_send_start_to_first_non_silent_tts_chunk",
                 "tts_streaming": tts_provider.supports_streaming,
@@ -258,11 +258,14 @@ class CascadeCandidate(Candidate):
                 "translate_location": translation_provider.location,
                 "tts_voice": tts_provider.voice,
                 "tts_speaking_rate": self.tts_speed,
+                "segment_pause_ms": self.segment_pause_ms,
                 "requested_source_language": source_language,
                 "requested_target_language": target_language,
                 "synthesized_segments": len(audio_segments),
                 "translated_segments": len(translated_segments),
                 "skipped_segments": skipped_segments,
                 "google_request_id": metadata.request_id,
+                "usage": usage,
+                "costs": costs,
             },
         )
