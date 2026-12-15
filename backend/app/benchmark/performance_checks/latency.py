@@ -1,24 +1,42 @@
-"""
-Latency metrics from saved benchmark results.
 
-purpose: median and p95 of time to first audio and completion lag.
+from math import isfinite
 
-used by:
-- performance_checks/score.py
 
-does not contain:
-- runner_wall_time_ms or total_processing_time_ms: they include real-time
-  sending and setup and are not comparable between candidates
-"""
+DEFAULT_GOOD_ANCHOR_MS = 2000.0
+DEFAULT_BAD_ANCHOR_MS = 5000.0
+
+
+def _is_valid_time(value: object) -> bool:
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and isfinite(value)
+        and value >= 0
+    )
+
+
+def normalize_ttfa(
+    ttfa_ms: float,
+    *,
+    good_anchor_ms: float = DEFAULT_GOOD_ANCHOR_MS,
+    bad_anchor_ms: float = DEFAULT_BAD_ANCHOR_MS,
+) -> float:
+    if not _is_valid_time(ttfa_ms):
+        raise ValueError("TTFA must be a finite, non-negative number.")
+
+    if not (
+        _is_valid_time(good_anchor_ms)
+        and _is_valid_time(bad_anchor_ms)
+        and good_anchor_ms < bad_anchor_ms
+    ):
+        raise ValueError("Invalid TTFA anchors.")
+
+    score = 100.0 * (bad_anchor_ms - ttfa_ms) / (
+        bad_anchor_ms - good_anchor_ms
+    )
+
+    return max(0.0, min(100.0, score))
 
 
 def latency(records: list[dict], references: dict[str, dict]) -> dict:
-    """Return median and p95 of time_to_first_audio_ms and completion_lag_ms.
-
-    Comparison endpoint for time_to_first_audio_ms is the first audible audio
-    chunk (peak above SILENCE_PEAK), not the first received one, for all candidates.
-    completion_lag_ms is not a top-level field: for OpenAI it is in
-    metadata.latency; read it per candidate.
-    Failed runs are excluded from the values but counted.
-    """
     raise NotImplementedError
