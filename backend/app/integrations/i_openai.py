@@ -144,10 +144,8 @@ def translate(audio_path: Path, output_path: Path, target_language: str = "en"):
                         )
                     )
                     # Chunk duration in seconds (2 bytes per sample)
-                    deadline += len(chunk) / (SAMPLE_RATE * 2)
-                    # Wait until the next chunk is due, so audio is sent in real time
-                    if stop.wait(max(0, deadline - time.perf_counter())):
-                        return
+                   
+                    
             # Remember when input ended (baseline for completion_lag)
             if not stop.is_set():
                 timing["input_end"] = time.perf_counter()
