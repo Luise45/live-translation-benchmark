@@ -6,6 +6,7 @@ from app.benchmark.performance_checks.latency import (
     normalize_ttfa,
 )
 
+
 @pytest.mark.parametrize(
     ("ttfa_ms", "expected"),
     [

@@ -4,7 +4,6 @@
 from math import isfinite
 from statistics import mean
 
-
 # preliminary scoring thresholds from metrics pdf
 # TTFA of 2 seconds or less receives 100 points
 # TTFA of 5 seconds or more receives 0 points
