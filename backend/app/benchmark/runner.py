@@ -16,6 +16,7 @@ from dotenv import load_dotenv
 
 from app.benchmark.data_prep.audio_io import load_mono, temp_wav
 from app.benchmark.data_prep.degradations import degrade
+from app.benchmark.levels import load_level
 from app.core.interfaces import Candidate
 from app.core.models import BenchmarkCase, BenchmarkConfig, Condition, Level, RunRecord
 
@@ -59,6 +60,7 @@ def run_benchmark(
     conditions: list[Condition] | None = None,
     degrade_speakers: list[str] | None = None,
     keep_degraded: bool = False,
+    level: Level | None = None,
 ) -> list[RunRecord]:
     conditions = conditions or []
     if degrade_speakers is None:
@@ -81,12 +83,22 @@ def run_benchmark(
         ),
         encoding="utf-8",
     )
+    # Store the level actually used, so the run can be traced and repeated.
+    if level is not None:
+        (run_dir / "level.json").write_text(
+            json.dumps(asdict(level), ensure_ascii=False, indent=2, default=str),
+            encoding="utf-8",
+        )
 
     records: list[RunRecord] = []
     for name, candidate in candidates.items():
         for case in config.cases:
             for condition in _conditions_for(case, conditions, degrade_speakers):
-                label = "unmodified" if condition is None else f"{condition.factor}/{condition.level}"
+                label = (
+                    "unmodified"
+                    if condition is None
+                    else f"{condition.factor}/{condition.level}"
+                )
                 for repetition in range(1, config.repetitions + 1):
                     record = _run_one(
                         candidate, case, repetition, run_dir, condition, keep_degraded
@@ -106,7 +118,9 @@ def _conditions_for(
     if not conditions:
         return [None]  # level without conditions, e.g. baseline
     if case.tags.get("speaker") in degrade_speakers:
-        return list(conditions)  # degraded turns: only the conditions, no extra unmodified run
+        return list(
+            conditions
+        )  # degraded turns: only the conditions, no extra unmodified run
     return [None]  # e.g. agent turns: once, unmodified
 
 
@@ -289,6 +303,41 @@ def cases_for_level(level: Level, data_dir: Path) -> list[BenchmarkCase]:
 # end new
 
 
+def run_level(
+    level_name: str,
+    candidates: list[str],
+    output_dir: Path,
+    keep_degraded: bool = False,
+) -> list[RunRecord]:
+    """Run all cases of a level from levels.yaml; config errors are raised before any API call."""
+    level = load_level(level_name)
+    if keep_degraded and level.conditions:
+        print(
+            "Note: degraded copies are kept in results/<run>/degraded/. "
+            "They contain the original voice recordings; "
+            "check consent and license compliance before sharing them."
+        )
+        if any(c.factor == "noise" for c in level.conditions):
+            print(
+                "Warning: noise copies also contain third-party noise recordings; "
+                "check the noise license."
+            )
+    cases = cases_for_level(level, _data_dir())
+    config = BenchmarkConfig(
+        candidates=candidates,
+        cases=cases,
+        repetitions=level.repetitions,
+        output_dir=output_dir,
+    )
+    return run_benchmark(
+        config,
+        conditions=level.conditions,
+        degrade_speakers=level.degrade_speakers,
+        keep_degraded=keep_degraded,
+        level=level,
+    )
+
+
 def main() -> None:
     # new main part. Pasing --metadata is preferred, but --audio with --source and --target is still supported.
     parser = argparse.ArgumentParser(description="Run the live translation benchmark")
@@ -306,35 +355,54 @@ def main() -> None:
     )
     parser.add_argument("--source", help="Source language (with --audio)")
     parser.add_argument("--target", help="Target language (with --audio)")
+    parser.add_argument(
+        "--level",
+        help="Level name from levels.yaml (alternative to --metadata/--audio)",
+    )
+    parser.add_argument(
+        "--keep-degraded",
+        action="store_true",
+        help="Keep a copy of each degraded input in results/<run>/degraded/",
+    )
     parser.add_argument("--repetitions", type=int, default=1)
     parser.add_argument("--output-dir", type=Path, default=Path("results"))
     args = parser.parse_args()
 
-    if args.metadata:
-        cases = [c for m in args.metadata for c in load_cases_from_metadata(m)]
-    elif args.audio and args.source and args.target:
-        cases = [
-            BenchmarkCase(
-                id=p.stem,
-                audio_path=p,
-                source_language=args.source,
-                target_language=args.target,
-            )
-            for p in args.audio
-        ]
-    else:
-        parser.error(
-            "Use either --metadata, or --audio together with --source and --target"
-        )
+    if args.level and (args.metadata or args.audio):
+        parser.error("Use only one of --level, --metadata or --audio")
 
-    records = run_benchmark(
-        BenchmarkConfig(
-            candidates=args.candidates,
-            cases=cases,
-            repetitions=args.repetitions,
-            output_dir=args.output_dir,
+    if args.level:
+        try:
+            records = run_level(
+                args.level, args.candidates, args.output_dir, args.keep_degraded
+            )
+        except ValueError as exc:  # config error, raised before any API call
+            parser.error(str(exc))
+    else:
+        if args.metadata:
+            cases = [c for m in args.metadata for c in load_cases_from_metadata(m)]
+        elif args.audio and args.source and args.target:
+            cases = [
+                BenchmarkCase(
+                    id=p.stem,
+                    audio_path=p,
+                    source_language=args.source,
+                    target_language=args.target,
+                )
+                for p in args.audio
+            ]
+        else:
+            parser.error(
+                "Use --level, --metadata, or --audio together with --source and --target"
+            )
+        records = run_benchmark(
+            BenchmarkConfig(
+                candidates=args.candidates,
+                cases=cases,
+                repetitions=args.repetitions,
+                output_dir=args.output_dir,
+            )
         )
-    )
     failed = sum(1 for r in records if r.error)
     print(f"{len(records)} runs, {failed} failed")
     raise SystemExit(1 if failed else 0)
