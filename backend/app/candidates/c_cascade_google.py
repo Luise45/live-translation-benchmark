@@ -10,16 +10,15 @@ from contextlib import ExitStack
 from io import BytesIO
 from pathlib import Path
 
-from c_deepgram_deepl_elevenlabs import (
+# Uses the Function run streaming cascade provided in the repo
+from app.benchmark.cascade_pipeline import run_cascade
+from app.benchmark.costs import calculate_costs, load_price_config, total_usd
+from app.candidates.c_deepgram_deepl_elevenlabs import (
     _load_env,
     env_float,
     is_audible,
     join_wav_segments,
 )
-
-# Uses the Function run streaming cascade provided in the repo
-from app.benchmark.cascade_pipeline import run_cascade
-from app.benchmark.costs import calculate_costs, load_price_config, total_usd
 from app.core.interfaces import Candidate
 from app.core.models import (
     CandidateResult,
