@@ -192,8 +192,11 @@ def test_conflicting_language_directions_are_detected():
     records = [
         make_record("case_1", 2000, source="de", target="en"),
         make_record(
-            "case_1", 3000,
-            source="en", target="de", repetition=2,
+            "case_1",
+            3000,
+            source="en",
+            target="de",
+            repetition=2,
         ),
     ]
 

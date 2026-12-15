@@ -1,4 +1,3 @@
-
 # Evaluate conversational latency
 
 from math import isfinite
@@ -42,9 +41,7 @@ def normalize_ttfa(
         raise ValueError("Invalid TTFA anchors.")
 
     # linear normalization
-    score = 100.0 * (bad_anchor_ms - ttfa_ms) / (
-        bad_anchor_ms - good_anchor_ms
-    )
+    score = 100.0 * (bad_anchor_ms - ttfa_ms) / (bad_anchor_ms - good_anchor_ms)
 
     # keep the score between 0 and 100
     # measurements outside the anchor range remain valid
@@ -161,20 +158,14 @@ def latency(
         source = result.get("source_language")
         target = result.get("target_language")
 
-        if not all(
-            isinstance(lang, str) and lang
-            for lang in (source, target)
-        ):
+        if not all(isinstance(lang, str) and lang for lang in (source, target)):
             invalid += 1
             continue
 
         direction = (source, target)
 
         # repeated executions of same test case must use same source and target language
-        if (
-            case_id in case_directions
-            and case_directions[case_id] != direction
-        ):
+        if case_id in case_directions and case_directions[case_id] != direction:
             conflicting_cases.add(case_id)
 
         case_directions[case_id] = direction
@@ -186,9 +177,7 @@ def latency(
             bad_anchor_ms=bad_anchor_ms,
         )
 
-        case_scores.setdefault(
-            (case_id, source, target), []
-        ).append(score)
+        case_scores.setdefault((case_id, source, target), []).append(score)
 
         valid_cases.add(case_id)
         valid += 1
@@ -205,9 +194,7 @@ def latency(
     # return unweighted criterion score
     return {
         "conversational_latency": (
-            aggregate_latency_scores(case_scores)
-            if complete
-            else None
+            aggregate_latency_scores(case_scores) if complete else None
         ),
         "status": "VALID" if complete else "INSUFFICIENT_DATA",
         "valid_measurements": valid,
