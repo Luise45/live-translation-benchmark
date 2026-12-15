@@ -35,30 +35,32 @@ from pathlib import Path
 
 import websocket
 
-
 SESSION_URL = "https://api.deepl.com/v3/voice/realtime"
 
-INPUT_SAMPLE_RATE = 16000   # we send PCM s16le, mono, 16 kHz
+INPUT_SAMPLE_RATE = 16000  # we send PCM s16le, mono, 16 kHz
 OUTPUT_SAMPLE_RATE = 24000  # we ask for PCM s16le, mono, 24 kHz
-SAMPLE_WIDTH = 2            # PCM16 = 2 bytes per sample
+SAMPLE_WIDTH = 2  # PCM16 = 2 bytes per sample
 SOURCE_CONTENT_TYPE = f"audio/pcm;encoding=s16le;rate={INPUT_SAMPLE_RATE}"
 TARGET_CONTENT_TYPE = f"audio/pcm;encoding=s16le;rate={OUTPUT_SAMPLE_RATE}"
 
 # DeepL recommends chunks of 50-250 ms; we send 100 ms in real time
 CHUNK_MS = 100
 CHUNK_FRAMES = INPUT_SAMPLE_RATE * CHUNK_MS // 1000
-SESSION_TIMEOUT_S = 15.0          # REST request for the session
-RECV_POLL_S = 0.5                 # how long one recv() waits before we check again
-MAX_WAIT_AFTER_INPUT_S = 30.0     # safety limit if end_of_stream never comes
+SESSION_TIMEOUT_S = 15.0  # REST request for the session
+RECV_POLL_S = 0.5  # how long one recv() waits before we check again
+MAX_WAIT_AFTER_INPUT_S = 30.0  # safety limit if end_of_stream never comes
 
 # A chunk counts as speech if its loudest sample is above this value.
 # Same threshold as SILENCE_PEAK in i_openai.py.
 SPEECH_PEAK = 200
+
+
 def elapsed_ms(end, start):
     """Time between two perf_counter() values in ms, or None if one is missing."""
     if end is None or start is None:
         return None
     return round((end - start) * 1000, 2)
+
 
 def check_input_audio(audio_path: Path) -> float:
     """Checks that the WAV is 16 kHz, mono, PCM16 and not empty.
@@ -66,13 +68,18 @@ def check_input_audio(audio_path: Path) -> float:
     Returns the duration in seconds.
     """
     with wave.open(str(audio_path), "rb") as audio:
-        params = (audio.getnchannels(), audio.getsampwidth(),
-                  audio.getframerate(), audio.getcomptype())
+        params = (
+            audio.getnchannels(),
+            audio.getsampwidth(),
+            audio.getframerate(),
+            audio.getcomptype(),
+        )
         if params != (1, SAMPLE_WIDTH, INPUT_SAMPLE_RATE, "NONE"):
             raise ValueError("Input must be a 16 kHz, mono, PCM16 WAV file")
         if audio.getnframes() == 0:
             raise ValueError("Input recording is empty")
         return audio.getnframes() / INPUT_SAMPLE_RATE
+
 
 def get_api_key() -> str:
     """Reads DEEPL_VOICE_API_KEY, falls back to DEEPL_API_KEY.
@@ -80,7 +87,9 @@ def get_api_key() -> str:
     The cascade uses DEEPL_API_KEY (often a Free key). Voice needs a paid
     API key, so a separate variable lets both work side by side.
     """
-    api_key = (os.getenv("DEEPL_VOICE_API_KEY") or os.getenv("DEEPL_API_KEY") or "").strip()
+    api_key = (
+        os.getenv("DEEPL_VOICE_API_KEY") or os.getenv("DEEPL_API_KEY") or ""
+    ).strip()
     if not api_key:
         raise ValueError("Set DEEPL_VOICE_API_KEY (or DEEPL_API_KEY) in .env")
     if api_key.endswith(":fx"):
@@ -89,6 +98,7 @@ def get_api_key() -> str:
             "The Voice API needs a paid DeepL API subscription."
         )
     return api_key
+
 
 def build_session_request(source_language: str, target_language: str) -> dict:
     """Body for POST /v3/voice/realtime.
@@ -106,6 +116,7 @@ def build_session_request(source_language: str, target_language: str) -> dict:
         "message_format": "json",
     }
 
+
 def request_session(api_key: str, body: dict) -> tuple[str, str]:
     """POST /v3/voice/realtime. Returns (streaming_url, token)."""
     request = urllib.request.Request(
@@ -122,13 +133,17 @@ def request_session(api_key: str, body: dict) -> tuple[str, str]:
             data = json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")
-        raise RuntimeError(f"DeepL session request failed: HTTP {exc.code}: {detail}") from exc
+        raise RuntimeError(
+            f"DeepL session request failed: HTTP {exc.code}: {detail}"
+        ) from exc
     return data["streaming_url"], data["token"]
+
 
 def connect(streaming_url: str, token: str):
     """Opens the WebSocket. The one-time token is a query parameter."""
     url = f"{streaming_url}?token={urllib.parse.quote(token, safe='')}"
     return websocket.create_connection(url, timeout=30)
+
 
 def receive(ws):
     """Reads one message. Returns a dict, or None on a short timeout."""
@@ -144,15 +159,19 @@ def receive(ws):
     if "error" in event:
         error = event["error"] or {}
         raise RuntimeError(
-            f"DeepL: {error.get('error_message')} (code {error.get('error_code')})")
+            f"DeepL: {error.get('error_message')} (code {error.get('error_code')})"
+        )
     return event
+
 
 def audio_message(chunk: bytes) -> dict:
     """One audio chunk as source_media_chunk message (base64 PCM16, 16 kHz)."""
     return {"source_media_chunk": {"data": base64.b64encode(chunk).decode("ascii")}}
 
-def send_audio(ws, audio_path: Path, timing: dict, stop: threading.Event,
-               errors: list) -> None:
+
+def send_audio(
+    ws, audio_path: Path, timing: dict, stop: threading.Event, errors: list
+) -> None:
     """Thread target: sends the WAV in real time, then end_of_source_media.
 
     Writes timing["input_start"] and timing["input_end"].
@@ -177,10 +196,13 @@ def send_audio(ws, audio_path: Path, timing: dict, stop: threading.Event,
     except Exception as exc:
         errors.append(exc)
         stop.set()
+
+
 def has_speech(chunk: bytes) -> bool:
     """True if the PCM16 chunk is louder than SPEECH_PEAK (not only silence)."""
     samples = array("h", chunk[: len(chunk) // 2 * 2])
     return any(abs(sample) > SPEECH_PEAK for sample in samples)
+
 
 def new_collected() -> dict:
     """Empty container for everything we receive.
@@ -193,10 +215,14 @@ def new_collected() -> dict:
 
 def _store_concluded(segments: dict, update: dict) -> None:
     for segment in update.get("concluded") or []:
-        segments[(segment.get("start_time"), segment.get("end_time"))] = segment.get("text", "")
+        segments[(segment.get("start_time"), segment.get("end_time"))] = segment.get(
+            "text", ""
+        )
 
 
-def handle_event(event: dict, received_at: float, timing: dict, collected: dict) -> None:
+def handle_event(
+    event: dict, received_at: float, timing: dict, collected: dict
+) -> None:
     """Takes one server event and stores audio, transcripts and the end signal."""
     media = event.get("target_media_chunk")
     if media:
@@ -214,17 +240,24 @@ def handle_event(event: dict, received_at: float, timing: dict, collected: dict)
                 timing["last_speech_audio"] = received_at
 
     if "source_transcript_update" in event:
-        _store_concluded(collected["source_segments"], event["source_transcript_update"])
+        _store_concluded(
+            collected["source_segments"], event["source_transcript_update"]
+        )
     if "target_transcript_update" in event:
-        _store_concluded(collected["target_segments"], event["target_transcript_update"])
+        _store_concluded(
+            collected["target_segments"], event["target_transcript_update"]
+        )
     if "end_of_stream" in event:
         collected["done"] = True
 
 
 def joined_text(segments: dict) -> str:
     """Segments in time order, joined with spaces."""
-    ordered = sorted(segments.items(), key=lambda item: (item[0][0] or 0, item[0][1] or 0))
+    ordered = sorted(
+        segments.items(), key=lambda item: (item[0][0] or 0, item[0][1] or 0)
+    )
     return " ".join(text.strip() for _, text in ordered if text and text.strip())
+
 
 def hit_max_wait(timing: dict, now: float) -> bool:
     """True when we waited MAX_WAIT_AFTER_INPUT_S after the input ended."""
@@ -235,6 +268,7 @@ def hit_max_wait(timing: dict, now: float) -> bool:
 def is_finished(timing: dict, collected: dict, now: float) -> bool:
     """DeepL sends end_of_stream as last message; MAX_WAIT is only a safety net."""
     return collected["done"] or hit_max_wait(timing, now)
+
 
 def write_output_wav(output_path: Path, chunks: list) -> None:
     """Joins all audio chunks into one 24 kHz mono PCM16 WAV."""
@@ -251,18 +285,23 @@ def build_latency(timing: dict, input_duration_s: float) -> dict:
     completion_lag_ms: end of sending -> last translated speech."""
     return {
         "first_audio_latency_ms": elapsed_ms(
-            timing.get("first_speech_audio"), timing.get("input_start")),
+            timing.get("first_speech_audio"), timing.get("input_start")
+        ),
         "first_any_audio_latency_ms": elapsed_ms(
-            timing.get("first_output_audio"), timing.get("input_start")),
+            timing.get("first_output_audio"), timing.get("input_start")
+        ),
         "completion_lag_ms": elapsed_ms(
-            timing.get("last_speech_audio"), timing.get("input_end")),
+            timing.get("last_speech_audio"), timing.get("input_end")
+        ),
         "input_duration_seconds": round(input_duration_s, 3),
         # True: stopped at MAX_WAIT_AFTER_INPUT_S without end_of_stream
         "timed_out": bool(timing.get("timed_out")),
     }
 
-def translate(audio_path: Path, output_path: Path,
-              source_language: str, target_language: str):
+
+def translate(
+    audio_path: Path, output_path: Path, source_language: str, target_language: str
+):
     """Translates one WAV file (16 kHz mono PCM16) with DeepL Voice.
 
     Returns (source_transcript, translated_transcript, latency_dict).
@@ -276,11 +315,17 @@ def translate(audio_path: Path, output_path: Path,
 
     # step 1: REST session (no audio is sent yet, so this is not billed)
     streaming_url, token = request_session(
-        api_key, build_session_request(source_language, target_language))
+        api_key, build_session_request(source_language, target_language)
+    )
 
-    timing = {"input_start": None, "input_end": None, "first_output_audio": None,
-              "last_output_audio": None, "first_speech_audio": None,
-              "last_speech_audio": None}
+    timing = {
+        "input_start": None,
+        "input_end": None,
+        "first_output_audio": None,
+        "last_output_audio": None,
+        "first_speech_audio": None,
+        "last_speech_audio": None,
+    }
     collected = new_collected()
     stop = threading.Event()
     sender_errors = []
@@ -311,7 +356,8 @@ def translate(audio_path: Path, output_path: Path,
     finally:
         timing["session_end"] = time.perf_counter()
         timing["timed_out"] = not collected["done"] and hit_max_wait(
-            timing, timing["session_end"])
+            timing, timing["session_end"]
+        )
         stop.set()
         ws.close()
         if sender is not None:

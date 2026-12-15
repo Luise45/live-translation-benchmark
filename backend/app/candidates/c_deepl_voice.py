@@ -37,7 +37,6 @@ from app.benchmark.costs import calculate_costs, load_price_config, total_usd
 from app.core.interfaces import Candidate
 from app.core.models import CandidateResult
 
-
 MODEL = "deepl-voice-api"
 
 # Format that i_deepl_voice.translate() expects
@@ -47,23 +46,85 @@ TARGET_SAMPWIDTH = 2  # PCM16 = 2 bytes per sample
 
 # Languages of the DeepL Voice API (source_language list in the docs).
 SUPPORTED_LANGUAGES = {
-    "ar", "bg", "bn", "ca", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr",
-    "ga", "gl", "he", "hi", "hr", "hu", "id", "it", "ja", "ko", "lt", "lv", "ms",
-    "mt", "nb", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sv", "ta", "th", "tl",
-    "tr", "uk", "vi", "zh",
+    "ar",
+    "bg",
+    "bn",
+    "ca",
+    "cs",
+    "da",
+    "de",
+    "el",
+    "en",
+    "es",
+    "et",
+    "fi",
+    "fr",
+    "ga",
+    "gl",
+    "he",
+    "hi",
+    "hr",
+    "hu",
+    "id",
+    "it",
+    "ja",
+    "ko",
+    "lt",
+    "lv",
+    "ms",
+    "mt",
+    "nb",
+    "nl",
+    "pl",
+    "pt",
+    "ro",
+    "ru",
+    "sk",
+    "sl",
+    "sv",
+    "ta",
+    "th",
+    "tl",
+    "tr",
+    "uk",
+    "vi",
+    "zh",
 }
 
 _LANGUAGE_ALIASES = {
-    "deu": "de", "ger": "de", "german": "de", "deutsch": "de",
-    "eng": "en", "english": "en", "englisch": "en",
-    "spa": "es", "spanish": "es", "spanisch": "es",
-    "fra": "fr", "fre": "fr", "french": "fr", "französisch": "fr",
-    "tur": "tr", "turkish": "tr", "türkisch": "tr",
-    "ara": "ar", "arabic": "ar", "arabisch": "ar",
-    "rus": "ru", "russian": "ru", "russisch": "ru",
-    "ben": "bn", "bengali": "bn", "bangla": "bn", "bengalisch": "bn",
-    "est": "et", "estonian": "et", "estnisch": "et",
-    "nor": "nb", "no": "nb", "norwegian": "nb",
+    "deu": "de",
+    "ger": "de",
+    "german": "de",
+    "deutsch": "de",
+    "eng": "en",
+    "english": "en",
+    "englisch": "en",
+    "spa": "es",
+    "spanish": "es",
+    "spanisch": "es",
+    "fra": "fr",
+    "fre": "fr",
+    "french": "fr",
+    "französisch": "fr",
+    "tur": "tr",
+    "turkish": "tr",
+    "türkisch": "tr",
+    "ara": "ar",
+    "arabic": "ar",
+    "arabisch": "ar",
+    "rus": "ru",
+    "russian": "ru",
+    "russisch": "ru",
+    "ben": "bn",
+    "bengali": "bn",
+    "bangla": "bn",
+    "bengalisch": "bn",
+    "est": "et",
+    "estonian": "et",
+    "estnisch": "et",
+    "nor": "nb",
+    "no": "nb",
+    "norwegian": "nb",
 }
 
 
@@ -80,6 +141,7 @@ def to_deepl_language(code: str) -> str:
     if language not in SUPPORTED_LANGUAGES:
         raise ValueError(f"Language not supported by DeepL Voice: {code!r}")
     return language
+
 
 def _read_wav_as_float(path: Path) -> tuple[np.ndarray, int, int]:
     """Reads a 16-bit PCM WAV as float32 in [-1, 1], already mono.
@@ -105,20 +167,28 @@ def _read_wav_as_float(path: Path) -> tuple[np.ndarray, int, int]:
         samples = samples.reshape(-1, channels).mean(axis=1)
     return samples, rate, channels
 
+
 def prepare_audio(input_path: Path, work_dir: Path) -> tuple[Path, dict]:
     """Makes sure DeepL gets a 16 kHz / mono / PCM16 WAV.
 
     Returns (path for DeepL, info about the conversion).
     """
     with wave.open(str(input_path), "rb") as audio:
-        params = (audio.getnchannels(), audio.getsampwidth(),
-                  audio.getframerate(), audio.getcomptype())
+        params = (
+            audio.getnchannels(),
+            audio.getsampwidth(),
+            audio.getframerate(),
+            audio.getcomptype(),
+        )
         if audio.getnframes() == 0:
             raise ValueError("Input recording is empty")
 
     if params == (TARGET_CHANNELS, TARGET_SAMPWIDTH, TARGET_SAMPLE_RATE, "NONE"):
-        return input_path, {"converted": False, "original_sample_rate": TARGET_SAMPLE_RATE,
-                            "original_channels": TARGET_CHANNELS}
+        return input_path, {
+            "converted": False,
+            "original_sample_rate": TARGET_SAMPLE_RATE,
+            "original_channels": TARGET_CHANNELS,
+        }
 
     samples, rate, channels = _read_wav_as_float(input_path)
 
@@ -136,16 +206,22 @@ def prepare_audio(input_path: Path, work_dir: Path) -> tuple[Path, dict]:
         out.setframerate(TARGET_SAMPLE_RATE)
         out.writeframes(pcm16.tobytes())
 
-    return converted_path, {"converted": True, "original_sample_rate": rate,
-                            "original_channels": channels}
+    return converted_path, {
+        "converted": True,
+        "original_sample_rate": rate,
+        "original_channels": channels,
+    }
 
 
-def calculate_candidate_costs(input_duration_s: float, price_config: dict | None) -> dict | None:
+def calculate_candidate_costs(
+    input_duration_s: float, price_config: dict | None
+) -> dict | None:
     """DeepL bills the minutes of source audio (one stage "s2s")."""
     if not price_config:
         return None
     usage = {"s2s": {"audio_seconds": input_duration_s}}
     return calculate_costs(usage, price_config)
+
 
 def _wav_duration_s(path: Path) -> float:
     with wave.open(str(path), "rb") as audio:
@@ -159,6 +235,7 @@ def _load_env() -> None:
         if (directory / ".env").is_file():
             load_dotenv(directory / ".env", override=False)
             return
+
 
 class DeepLVoiceCandidate(Candidate):
     """DeepL Voice API as a Speech-to-Speech candidate."""
@@ -199,7 +276,10 @@ class DeepLVoiceCandidate(Candidate):
             # 3. Call the integration and measure the time
             start = time.perf_counter()
             source_transcript, translated_transcript, latency = i_deepl_voice.translate(
-                prepared_path, output_path, deepl_source, deepl_target,
+                prepared_path,
+                output_path,
+                deepl_source,
+                deepl_target,
             )
             total_ms = (time.perf_counter() - start) * 1000.0
 
