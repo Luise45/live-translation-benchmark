@@ -28,6 +28,7 @@ class FakeSonioxSTT:
     ):
         self.metadata = SimpleNamespace(
             audio_started_at_seconds=0.0,
+            audio_finished_at_seconds=0.0,
             audio_duration_seconds=2.0,
             original_texts={1: "Hallo", 2: "Welt"},
         )
@@ -62,6 +63,39 @@ def test_candidate_speaks_soniox_translations(tmp_path, fake_providers):
     assert result.time_to_first_audio_ms is not None
     assert [s["segment_id"] for s in result.metadata["segments"]] == [1, 2]
     assert [s["segment_id"] for s in result.metadata["audio_segments"]] == [1, 2]
+    last_segment_ms = max(
+        s["completed_at_ms"] for s in result.metadata["audio_segments"]
+    )
+    assert result.metadata["completion_lag_ms"] == pytest.approx(last_segment_ms)
+
+
+def test_completion_lag_is_none_without_input_end(
+    tmp_path, fake_providers, monkeypatch
+):
+    class UnfinishedSTT(FakeSonioxSTT):
+        def stream(self, *args, **kwargs):
+            super().stream(*args, **kwargs)
+            self.metadata.audio_finished_at_seconds = None
+
+    monkeypatch.setattr(c_cascade_soniox, "SonioxTranslatingSTTProvider", UnfinishedSTT)
+    audio_path = tmp_path / "input.wav"
+    audio_path.write_bytes(make_wav(10, rate=16000))
+
+    result = c_cascade_soniox.SonioxCascadeCandidate().translate(audio_path, "de", "en")
+
+    assert result.metadata["completion_lag_ms"] is None
+
+
+def test_result_keeps_requested_target_language(tmp_path, fake_providers):
+    audio_path = tmp_path / "input.wav"
+    audio_path.write_bytes(make_wav(10, rate=16000))
+
+    result = c_cascade_soniox.SonioxCascadeCandidate().translate(
+        audio_path, "de-DE", "en-US"
+    )
+
+    assert result.target_language == "en-US"
+    assert result.metadata["service_target_language"] == "en-us"
 
 
 def test_usage_and_costs_are_recorded_per_stage(tmp_path, fake_providers):

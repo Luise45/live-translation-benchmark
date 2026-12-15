@@ -104,6 +104,7 @@ class SonioxCascadeCandidate(Candidate):
         first_chunk_at: float | None = None
         first_audible_chunk_at: float | None = None
         first_segment_at: float | None = None
+        last_segment_at: float | None = None
         tts_characters = 0
         tts_audio_seconds = 0.0
         started_at = 0.0
@@ -117,9 +118,12 @@ class SonioxCascadeCandidate(Candidate):
                 first_audible_chunk_at = received_at
 
         def receive_audio(segment: SynthesizedSegment) -> None:
-            nonlocal first_segment_at, tts_characters, tts_audio_seconds
+            nonlocal first_segment_at, last_segment_at
+            nonlocal tts_characters, tts_audio_seconds
             if first_segment_at is None:
                 first_segment_at = time.perf_counter() - started_at
+            # Same clock as audio_finished_at_seconds (relative to started_at).
+            last_segment_at = max(last_segment_at or 0.0, segment.completed_at_seconds)
             audio_segments.append(segment.audio)
             tts_characters += len(segment.source.text)
             with wave.open(BytesIO(segment.audio), "rb") as audio:
@@ -176,6 +180,13 @@ class SonioxCascadeCandidate(Candidate):
                 return None
             return seconds - input_start
 
+        input_end = metadata.audio_finished_at_seconds
+        completion_lag_ms = (
+            _ms(last_segment_at - input_end)
+            if last_segment_at is not None and input_end is not None
+            else None
+        )
+
         translated_audio = (
             join_wav_segments(audio_segments, self.segment_pause_ms)
             if audio_segments
@@ -206,7 +217,7 @@ class SonioxCascadeCandidate(Candidate):
             provider=self.provider,
             architecture=self.architecture,
             source_language=source_code,
-            target_language=target_code,
+            target_language=target_language,
             source_transcript=source_transcript or None,
             translated_transcript=translated_transcript or None,
             translated_audio=translated_audio,
@@ -223,6 +234,7 @@ class SonioxCascadeCandidate(Candidate):
                 "silence_peak": SILENCE_PEAK,
                 "time_to_first_chunk_ms": _ms(since_input(first_chunk_at)),
                 "time_to_first_complete_segment_ms": _ms(since_input(first_segment_at)),
+                "completion_lag_ms": completion_lag_ms,
                 "setup_ms": (started_at - preparation_started) * 1000.0,
                 "total_including_setup_ms": (finished_at - preparation_started)
                 * 1000.0,
@@ -232,6 +244,7 @@ class SonioxCascadeCandidate(Candidate):
                 "max_endpoint_delay_ms": self.max_endpoint_delay_ms,
                 "requested_source_language": source_language,
                 "requested_target_language": target_language,
+                "service_target_language": target_code,
                 "synthesized_segments": len(audio_segments),
                 "translated_segments": len(translated_segments),
                 "skipped_segments": skipped_segments,
