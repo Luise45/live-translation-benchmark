@@ -7,7 +7,6 @@ Speech output synthesizes one stream per segment over a second WebSocket.
 """
 
 import base64
-from io import BytesIO
 import json
 import os
 import threading
@@ -15,13 +14,13 @@ import time
 import wave
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from io import BytesIO
 from pathlib import Path
 
 import websocket
 
 from app.core.models import STTSegment
 from app.integrations.i_deepgram import normalize_language, to_mono
-
 
 SONIOX_URL = "wss://stt-rt.soniox.com/transcribe-websocket"
 MODEL = "stt-rt-v6"
@@ -56,7 +55,9 @@ class SonioxTranslatingSTTProvider:
 
     name = "soniox"
 
-    def __init__(self, *, target_language: str, max_endpoint_delay_ms: int = 500) -> None:
+    def __init__(
+        self, *, target_language: str, max_endpoint_delay_ms: int = 500
+    ) -> None:
         if not 500 <= max_endpoint_delay_ms <= 3000:
             raise ValueError("max_endpoint_delay_ms must be between 500 and 3000.")
         self.target_language = base_language(target_language)
@@ -93,22 +94,33 @@ class SonioxTranslatingSTTProvider:
         if channels not in (1, 2):
             raise ValueError("The WAV file must be mono or stereo.")
 
-        metadata = SonioxStreamMetadata(sample_rate=sample_rate, audio_duration_seconds=duration)
+        metadata = SonioxStreamMetadata(
+            sample_rate=sample_rate, audio_duration_seconds=duration
+        )
         self.metadata = metadata
 
         ws = websocket.create_connection(
-            SONIOX_URL, header=[f"Authorization: Bearer {api_key}"], timeout=10,
+            SONIOX_URL,
+            header=[f"Authorization: Bearer {api_key}"],
+            timeout=10,
         )
-        ws.send(json.dumps({
-            "model": MODEL,
-            "audio_format": "pcm_s16le",
-            "sample_rate": sample_rate,
-            "num_channels": 1,
-            "language_hints": [language],
-            "enable_endpoint_detection": True,
-            "max_endpoint_delay_ms": self.max_endpoint_delay_ms,
-            "translation": {"type": "one_way", "target_language": self.target_language},
-        }))
+        ws.send(
+            json.dumps(
+                {
+                    "model": MODEL,
+                    "audio_format": "pcm_s16le",
+                    "sample_rate": sample_rate,
+                    "num_channels": 1,
+                    "language_hints": [language],
+                    "enable_endpoint_detection": True,
+                    "max_endpoint_delay_ms": self.max_endpoint_delay_ms,
+                    "translation": {
+                        "type": "one_way",
+                        "target_language": self.target_language,
+                    },
+                }
+            )
+        )
 
         stop = threading.Event()
         sender_done = threading.Event()
@@ -129,13 +141,20 @@ class SonioxTranslatingSTTProvider:
                             break
                         frames_sent += len(raw_chunk) // (channels * sample_width)
                         # Wait until the chunk has been spoken before sending it, like real-time input.
-                        delay = max(0.0, send_started + frames_sent / sample_rate - time.perf_counter())
+                        delay = max(
+                            0.0,
+                            send_started
+                            + frames_sent / sample_rate
+                            - time.perf_counter(),
+                        )
                         if stop.wait(delay) or cancel_event.is_set():
                             return
                         ws.send_binary(to_mono(raw_chunk, channels))
                         metadata.chunks_sent += 1
                 if not stop.is_set() and not cancel_event.is_set():
-                    metadata.audio_finished_at_seconds = time.perf_counter() - started_at
+                    metadata.audio_finished_at_seconds = (
+                        time.perf_counter() - started_at
+                    )
                     # An empty text frame ends the stream.
                     ws.send("")
             except Exception as error:
@@ -155,20 +174,26 @@ class SonioxTranslatingSTTProvider:
             text = "".join(translated).strip()
             original_text = "".join(token["text"] for token in original).strip()
             if text:
-                starts = [t["start_ms"] for t in original if t.get("start_ms") is not None]
+                starts = [
+                    t["start_ms"] for t in original if t.get("start_ms") is not None
+                ]
                 ends = [t["end_ms"] for t in original if t.get("end_ms") is not None]
                 start = min(starts) / 1000 if starts else None
                 end = max(ends) / 1000 if ends else None
                 metadata.original_texts[segment_id] = original_text
-                on_segment(STTSegment(
-                    segment_id=segment_id,
-                    text=text,
-                    is_final=True,
-                    start_seconds=start,
-                    duration_seconds=(end - start) if start is not None and end is not None else None,
-                    received_at_seconds=time.perf_counter() - started_at,
-                    speech_final=True,
-                ))
+                on_segment(
+                    STTSegment(
+                        segment_id=segment_id,
+                        text=text,
+                        is_final=True,
+                        start_seconds=start,
+                        duration_seconds=(end - start)
+                        if start is not None and end is not None
+                        else None,
+                        received_at_seconds=time.perf_counter() - started_at,
+                        speech_final=True,
+                    )
+                )
                 segment_id += 1
             original, translated = [], []
 
@@ -179,9 +204,16 @@ class SonioxTranslatingSTTProvider:
                 if cancel_event.is_set():
                     break
                 if sender_errors:
-                    raise RuntimeError("Audio transmission failed.") from sender_errors[0]
-                if sender_done.is_set() and time.monotonic() - sender_finished_at > RECEIVE_TIMEOUT:
-                    raise TimeoutError("Soniox did not finish the streaming session in time.")
+                    raise RuntimeError("Audio transmission failed.") from sender_errors[
+                        0
+                    ]
+                if (
+                    sender_done.is_set()
+                    and time.monotonic() - sender_finished_at > RECEIVE_TIMEOUT
+                ):
+                    raise TimeoutError(
+                        "Soniox did not finish the streaming session in time."
+                    )
                 try:
                     message = ws.recv()
                 except websocket.WebSocketTimeoutException:
@@ -232,9 +264,11 @@ def pcm_to_wav(pcm: bytes, sample_rate: int = TTS_SAMPLE_RATE) -> bytes:
 def voice_for(language: str) -> str:
     """Voice for the target language: SONIOX_TTS_VOICE_<LANG>, then SONIOX_TTS_VOICE, then a default voice."""
     code = base_language(language).upper()
-    return ((os.getenv(f"SONIOX_TTS_VOICE_{code}") or "").strip()
-            or (os.getenv("SONIOX_TTS_VOICE") or "").strip()
-            or DEFAULT_VOICE)
+    return (
+        (os.getenv(f"SONIOX_TTS_VOICE_{code}") or "").strip()
+        or (os.getenv("SONIOX_TTS_VOICE") or "").strip()
+        or DEFAULT_VOICE
+    )
 
 
 class SonioxTTSProvider:
@@ -243,7 +277,9 @@ class SonioxTTSProvider:
     name = "soniox"
     audio_format = "wav"
 
-    def __init__(self, *, target_language: str, speed: float = 1.0, timeout_seconds: float = 10.0) -> None:
+    def __init__(
+        self, *, target_language: str, speed: float = 1.0, timeout_seconds: float = 10.0
+    ) -> None:
         if not 0.7 <= speed <= 1.3:
             raise ValueError("Soniox TTS speed must be between 0.7 and 1.3.")
         api_key = (os.getenv("SONIOX_API_KEY") or "").strip()
@@ -260,14 +296,18 @@ class SonioxTTSProvider:
     def _connection(self):
         if self._ws is None:
             self._ws = websocket.create_connection(
-                TTS_URL, header=[f"Authorization: Bearer {self._api_key}"], timeout=self._timeout,
+                TTS_URL,
+                header=[f"Authorization: Bearer {self._api_key}"],
+                timeout=self._timeout,
             )
         return self._ws
 
     def synthesize(self, text: str) -> bytes:
         return self.synthesize_stream(text, on_chunk=lambda chunk: None)
 
-    def synthesize_stream(self, text: str, *, on_chunk: Callable[[bytes], None]) -> bytes:
+    def synthesize_stream(
+        self, text: str, *, on_chunk: Callable[[bytes], None]
+    ) -> bytes:
         """Send the text as one stream, pass PCM16 chunks to on_chunk and return the complete WAV."""
         if not text.strip():
             raise ValueError("Text must not be empty.")

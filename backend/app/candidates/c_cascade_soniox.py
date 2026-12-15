@@ -5,19 +5,30 @@ goes to Soniox TTS as soon as Soniox detects an endpoint. Timing, TTFA basis and
 cost recording follow the Deepgram cascade.
 """
 
-from contextlib import ExitStack
-from io import BytesIO
 import math
-from pathlib import Path
 import time
 import wave
+from contextlib import ExitStack
+from io import BytesIO
+from pathlib import Path
 
 from app.benchmark.cascade_metrics import segment_metrics_ms
 from app.benchmark.cascade_pipeline import run_cascade
 from app.benchmark.costs import calculate_costs, load_price_config, total_usd
-from app.candidates.c_deepgram_deepl_elevenlabs import _load_env, _ms, env_float, is_audible, join_wav_segments
+from app.candidates.c_deepgram_deepl_elevenlabs import (
+    _load_env,
+    _ms,
+    env_float,
+    is_audible,
+    join_wav_segments,
+)
 from app.core.interfaces import Candidate
-from app.core.models import CandidateResult, STTSegment, SynthesizedSegment, TranslatedSegment
+from app.core.models import (
+    CandidateResult,
+    STTSegment,
+    SynthesizedSegment,
+    TranslatedSegment,
+)
 from app.integrations.i_deepgram import normalize_language
 from app.integrations.i_openai import SILENCE_PEAK
 from app.integrations.i_soniox import MODEL as STT_MODEL_ID
@@ -31,7 +42,9 @@ class PassThroughTranslation:
 
     name = "soniox"
 
-    def translate(self, text: str, *, source_language: str, target_language: str) -> str:
+    def translate(
+        self, text: str, *, source_language: str, target_language: str
+    ) -> str:
         return text
 
     def close(self) -> None:
@@ -43,18 +56,31 @@ class SonioxCascadeCandidate(Candidate):
     provider = "soniox"
     architecture = "cascade"
 
-    def __init__(self, *, tts_timeout_seconds: float = 10.0, tts_speed: float | None = None,
-                 segment_pause_ms: float | None = None, max_endpoint_delay_ms: int = 500) -> None:
+    def __init__(
+        self,
+        *,
+        tts_timeout_seconds: float = 10.0,
+        tts_speed: float | None = None,
+        segment_pause_ms: float | None = None,
+        max_endpoint_delay_ms: int = 500,
+    ) -> None:
         _load_env()
         self.tts_timeout_seconds = tts_timeout_seconds
         # Optional .env settings: SONIOX_TTS_SPEED (0.7-1.3) and CASCADE_SEGMENT_PAUSE_MS.
-        self.tts_speed = (tts_speed if tts_speed is not None
-                          else env_float("SONIOX_TTS_SPEED", 1.0))
+        self.tts_speed = (
+            tts_speed if tts_speed is not None else env_float("SONIOX_TTS_SPEED", 1.0)
+        )
         if not math.isfinite(self.tts_speed) or not 0.7 <= self.tts_speed <= 1.3:
             raise ValueError("TTS speed must be between 0.7 and 1.3.")
-        self.segment_pause_ms = (segment_pause_ms if segment_pause_ms is not None
-                                 else env_float("CASCADE_SEGMENT_PAUSE_MS", 0.0))
-        if not math.isfinite(self.segment_pause_ms) or not 0 <= self.segment_pause_ms <= 2000:
+        self.segment_pause_ms = (
+            segment_pause_ms
+            if segment_pause_ms is not None
+            else env_float("CASCADE_SEGMENT_PAUSE_MS", 0.0)
+        )
+        if (
+            not math.isfinite(self.segment_pause_ms)
+            or not 0 <= self.segment_pause_ms <= 2000
+        ):
             raise ValueError("Segment pause must be between 0 and 2000 ms.")
         self.max_endpoint_delay_ms = max_endpoint_delay_ms
         self.price_config = load_price_config(self.name)
@@ -98,24 +124,30 @@ class SonioxCascadeCandidate(Candidate):
             tts_characters += len(segment.source.text)
             with wave.open(BytesIO(segment.audio), "rb") as audio:
                 tts_audio_seconds += audio.getnframes() / audio.getframerate()
-            audio_timings.append({
-                "segment_id": segment.source.source.segment_id,
-                "queue_wait_ms": _ms(segment.queue_wait_seconds),
-                "synthesis_ms": _ms(segment.synthesis_seconds),
-                "completed_at_ms": _ms(segment.completed_at_seconds),
-            })
+            audio_timings.append(
+                {
+                    "segment_id": segment.source.source.segment_id,
+                    "queue_wait_ms": _ms(segment.queue_wait_seconds),
+                    "synthesis_ms": _ms(segment.synthesis_seconds),
+                    "completed_at_ms": _ms(segment.completed_at_seconds),
+                }
+            )
 
         def skip(segment: STTSegment, reason: str) -> None:
-            skipped_segments.append({"segment_id": segment.segment_id, "reason": reason})
+            skipped_segments.append(
+                {"segment_id": segment.segment_id, "reason": reason}
+            )
 
         stt_provider = SonioxTranslatingSTTProvider(
-            target_language=target_code, max_endpoint_delay_ms=self.max_endpoint_delay_ms,
+            target_language=target_code,
+            max_endpoint_delay_ms=self.max_endpoint_delay_ms,
         )
         preparation_started = time.perf_counter()
         with ExitStack() as resources:
             # Create TTS first so a missing key fails before any API call.
             tts_provider = SonioxTTSProvider(
-                target_language=target_code, timeout_seconds=self.tts_timeout_seconds,
+                target_language=target_code,
+                timeout_seconds=self.tts_timeout_seconds,
                 speed=self.tts_speed,
             )
             resources.callback(tts_provider.close)
@@ -144,7 +176,11 @@ class SonioxCascadeCandidate(Candidate):
                 return None
             return seconds - input_start
 
-        translated_audio = join_wav_segments(audio_segments, self.segment_pause_ms) if audio_segments else None
+        translated_audio = (
+            join_wav_segments(audio_segments, self.segment_pause_ms)
+            if audio_segments
+            else None
+        )
         output_duration_s = None
         if translated_audio is not None:
             with wave.open(BytesIO(translated_audio), "rb") as audio:
@@ -154,7 +190,9 @@ class SonioxCascadeCandidate(Candidate):
             text for _, text in sorted(metadata.original_texts.items()) if text
         )
         translated_transcript = " ".join(
-            segment.text.strip() for segment in translated_segments if segment.text.strip()
+            segment.text.strip()
+            for segment in translated_segments
+            if segment.text.strip()
         )
 
         # Usage as billed: audio sent to recognition and translation, and generated speech.
@@ -186,7 +224,8 @@ class SonioxCascadeCandidate(Candidate):
                 "time_to_first_chunk_ms": _ms(since_input(first_chunk_at)),
                 "time_to_first_complete_segment_ms": _ms(since_input(first_segment_at)),
                 "setup_ms": (started_at - preparation_started) * 1000.0,
-                "total_including_setup_ms": (finished_at - preparation_started) * 1000.0,
+                "total_including_setup_ms": (finished_at - preparation_started)
+                * 1000.0,
                 "tts_speed": self.tts_speed,
                 "tts_voice": tts_provider.voice,
                 "segment_pause_ms": self.segment_pause_ms,

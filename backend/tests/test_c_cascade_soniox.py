@@ -1,8 +1,8 @@
 """Soniox cascade candidate tests with fake providers; no external API calls."""
 
+import wave
 from io import BytesIO
 from types import SimpleNamespace
-import wave
 
 import pytest
 
@@ -23,9 +23,12 @@ class FakeSonioxSTT:
         FakeSonioxSTT.init_kwargs = kwargs
         self.metadata = None
 
-    def stream(self, audio_path, on_segment, *, started_at, source_language, cancel_event):
+    def stream(
+        self, audio_path, on_segment, *, started_at, source_language, cancel_event
+    ):
         self.metadata = SimpleNamespace(
-            audio_started_at_seconds=0.0, audio_duration_seconds=2.0,
+            audio_started_at_seconds=0.0,
+            audio_duration_seconds=2.0,
             original_texts={1: "Hallo", 2: "Welt"},
         )
         on_segment(STTSegment(1, "Hello", True, 0.0, 0.5))
@@ -74,12 +77,17 @@ def test_usage_and_costs_are_recorded_per_stage(tmp_path, fake_providers):
     stages = result.metadata["costs"]["stages"]
     assert stages["stt_mt"]["cost"] == pytest.approx(2.0 / 3600 * 0.12)
     assert stages["tts"]["cost"] == pytest.approx(0.02 / 3600 * 0.70)
-    assert result.cost_usd == pytest.approx(stages["stt_mt"]["cost"] + stages["tts"]["cost"])
+    assert result.cost_usd == pytest.approx(
+        stages["stt_mt"]["cost"] + stages["tts"]["cost"]
+    )
 
 
 def test_pass_through_translation_returns_text_unchanged():
     translator = c_cascade_soniox.PassThroughTranslation()
-    assert translator.translate(" Hello ", source_language="de", target_language="en") == " Hello "
+    assert (
+        translator.translate(" Hello ", source_language="de", target_language="en")
+        == " Hello "
+    )
 
 
 @pytest.mark.parametrize("name", ["SONIOX_TTS_SPEED", "CASCADE_SEGMENT_PAUSE_MS"])
@@ -99,4 +107,6 @@ def test_soniox_cascade_is_registered_in_runner():
     from app.benchmark import runner
 
     assert runner.CANDIDATES["cascade_soniox"] == (
-        "app.candidates.c_cascade_soniox", "SonioxCascadeCandidate")
+        "app.candidates.c_cascade_soniox",
+        "SonioxCascadeCandidate",
+    )

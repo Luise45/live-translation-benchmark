@@ -1,12 +1,12 @@
 """Soniox provider tests with a simulated WebSocket; no API calls."""
 
 import base64
-from io import BytesIO
-from threading import Event
 import json
 import queue
 import time
 import wave
+from io import BytesIO
+from threading import Event
 
 import pytest
 
@@ -64,29 +64,78 @@ def test_provider_delivers_one_translated_segment_per_endpoint(monkeypatch, tmp_
     monkeypatch.setenv("SONIOX_API_KEY", "test-key")
     audio_path = tmp_path / "input.wav"
     write_wav(audio_path)
-    socket = FakeWebSocket([
-        {"tokens": [{"text": "Hal", "is_final": False, "translation_status": "original"}]},
-        {"tokens": [
-            {"text": "Hallo", "start_ms": 0, "end_ms": 400, "is_final": True, "translation_status": "original"},
-            {"text": " Welt", "start_ms": 400, "end_ms": 800, "is_final": True, "translation_status": "original"},
-            {"text": "Hello", "is_final": True, "translation_status": "translation"},
-            {"text": " world", "is_final": True, "translation_status": "translation"},
-            {"text": "<end>", "is_final": True},
-        ]},
-        {"tokens": [
-            {"text": "Wie", "start_ms": 1000, "end_ms": 1300, "is_final": True, "translation_status": "original"},
-            {"text": "How", "is_final": True, "translation_status": "translation"},
-        ], "finished": True},
-    ])
+    socket = FakeWebSocket(
+        [
+            {
+                "tokens": [
+                    {"text": "Hal", "is_final": False, "translation_status": "original"}
+                ]
+            },
+            {
+                "tokens": [
+                    {
+                        "text": "Hallo",
+                        "start_ms": 0,
+                        "end_ms": 400,
+                        "is_final": True,
+                        "translation_status": "original",
+                    },
+                    {
+                        "text": " Welt",
+                        "start_ms": 400,
+                        "end_ms": 800,
+                        "is_final": True,
+                        "translation_status": "original",
+                    },
+                    {
+                        "text": "Hello",
+                        "is_final": True,
+                        "translation_status": "translation",
+                    },
+                    {
+                        "text": " world",
+                        "is_final": True,
+                        "translation_status": "translation",
+                    },
+                    {"text": "<end>", "is_final": True},
+                ]
+            },
+            {
+                "tokens": [
+                    {
+                        "text": "Wie",
+                        "start_ms": 1000,
+                        "end_ms": 1300,
+                        "is_final": True,
+                        "translation_status": "original",
+                    },
+                    {
+                        "text": "How",
+                        "is_final": True,
+                        "translation_status": "translation",
+                    },
+                ],
+                "finished": True,
+            },
+        ]
+    )
     calls = []
     connect_with(monkeypatch, socket, calls)
     segments = []
 
     provider = i_soniox.SonioxTranslatingSTTProvider(target_language="en-US")
-    provider.stream(audio_path, segments.append, started_at=time.perf_counter(),
-                    source_language="de", cancel_event=Event())
+    provider.stream(
+        audio_path,
+        segments.append,
+        started_at=time.perf_counter(),
+        source_language="de",
+        cancel_event=Event(),
+    )
 
-    assert [(s.segment_id, s.text) for s in segments] == [(1, "Hello world"), (2, "How")]
+    assert [(s.segment_id, s.text) for s in segments] == [
+        (1, "Hello world"),
+        (2, "How"),
+    ]
     assert all(s.is_final for s in segments)
     assert segments[0].start_seconds == 0.0
     assert segments[0].duration_seconds == pytest.approx(0.8)
@@ -109,14 +158,25 @@ def test_provider_error_keeps_only_error_type(monkeypatch, tmp_path):
     monkeypatch.setenv("SONIOX_API_KEY", "test-key")
     audio_path = tmp_path / "input.wav"
     write_wav(audio_path, frames=160)
-    socket = FakeWebSocket([{"error_code": 401, "error_type": "unauthenticated",
-                             "error_message": "private detail"}])
+    socket = FakeWebSocket(
+        [
+            {
+                "error_code": 401,
+                "error_type": "unauthenticated",
+                "error_message": "private detail",
+            }
+        ]
+    )
     connect_with(monkeypatch, socket)
 
     with pytest.raises(RuntimeError) as caught:
         i_soniox.SonioxTranslatingSTTProvider(target_language="de").stream(
-            audio_path, lambda segment: None, started_at=time.perf_counter(),
-            source_language="en", cancel_event=Event())
+            audio_path,
+            lambda segment: None,
+            started_at=time.perf_counter(),
+            source_language="en",
+            cancel_event=Event(),
+        )
     assert "unauthenticated" in str(caught.value)
     assert "private" not in str(caught.value)
 
@@ -125,13 +185,19 @@ def test_provider_requires_api_key(monkeypatch, tmp_path):
     monkeypatch.delenv("SONIOX_API_KEY", raising=False)
     with pytest.raises(RuntimeError, match="SONIOX_API_KEY"):
         i_soniox.SonioxTranslatingSTTProvider(target_language="de").stream(
-            tmp_path / "unused.wav", lambda segment: None, started_at=0,
-            source_language="en", cancel_event=Event())
+            tmp_path / "unused.wav",
+            lambda segment: None,
+            started_at=0,
+            source_language="en",
+            cancel_event=Event(),
+        )
 
 
 def test_invalid_endpoint_delay_is_rejected():
     with pytest.raises(ValueError, match="max_endpoint_delay_ms"):
-        i_soniox.SonioxTranslatingSTTProvider(target_language="de", max_endpoint_delay_ms=100)
+        i_soniox.SonioxTranslatingSTTProvider(
+            target_language="de", max_endpoint_delay_ms=100
+        )
 
 
 class FakeTTSWebSocket:
@@ -152,8 +218,15 @@ class FakeTTSWebSocket:
             if self.error:
                 self.messages.put(json.dumps({"stream_id": stream_id, **self.error}))
             for block in self.blocks:
-                self.messages.put(json.dumps({"stream_id": stream_id, "audio_end": False,
-                                              "audio": base64.b64encode(block).decode()}))
+                self.messages.put(
+                    json.dumps(
+                        {
+                            "stream_id": stream_id,
+                            "audio_end": False,
+                            "audio": base64.b64encode(block).decode(),
+                        }
+                    )
+                )
             self.messages.put(json.dumps({"stream_id": stream_id, "terminated": True}))
 
     def recv(self):
@@ -178,10 +251,18 @@ def test_tts_streams_pcm_chunks_and_returns_wav(monkeypatch):
 
     assert chunks == [b"\x01\x00", b"\x02\x00\x03\x00"]
     with wave.open(BytesIO(audio), "rb") as wav:
-        assert (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()) == (1, 2, 24000)
+        assert (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()) == (
+            1,
+            2,
+            24000,
+        )
         assert wav.readframes(wav.getnframes()) == b"\x01\x00\x02\x00\x03\x00"
     config, text = socket.sent[0], socket.sent[1]
-    assert config["model"] == "tts-rt-v2" and config["language"] == "de" and config["voice"] == "Daniel"
+    assert (
+        config["model"] == "tts-rt-v2"
+        and config["language"] == "de"
+        and config["voice"] == "Daniel"
+    )
     assert config["audio_format"] == "pcm_s16le" and config["sample_rate"] == 24000
     assert config["speed"] == 0.9
     assert text == {"text": "Hallo", "text_end": True, "stream_id": config["stream_id"]}
@@ -193,8 +274,14 @@ def test_tts_streams_pcm_chunks_and_returns_wav(monkeypatch):
 
 def test_tts_error_keeps_only_error_type(monkeypatch):
     monkeypatch.setenv("SONIOX_API_KEY", "test-key")
-    socket = FakeTTSWebSocket([], error={"error_code": 400, "error_type": "invalid_request",
-                                         "error_message": "private detail"})
+    socket = FakeTTSWebSocket(
+        [],
+        error={
+            "error_code": 400,
+            "error_type": "invalid_request",
+            "error_message": "private detail",
+        },
+    )
     connect_with(monkeypatch, socket)
     with pytest.raises(RuntimeError) as caught:
         i_soniox.SonioxTTSProvider(target_language="en").synthesize("Hello")
@@ -211,7 +298,9 @@ def test_tts_requires_api_key_and_valid_speed(monkeypatch):
 
 
 def test_tts_voice_per_target_language(monkeypatch):
-    for name in [n for n in __import__("os").environ if n.startswith("SONIOX_TTS_VOICE")]:
+    for name in [
+        n for n in __import__("os").environ if n.startswith("SONIOX_TTS_VOICE")
+    ]:
         monkeypatch.delenv(name)
     assert i_soniox.voice_for("de") == i_soniox.DEFAULT_VOICE
     monkeypatch.setenv("SONIOX_TTS_VOICE", "Maya")
