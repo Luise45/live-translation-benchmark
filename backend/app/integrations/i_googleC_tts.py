@@ -7,12 +7,13 @@
 """! Voice: Chirp 3 HD Only these voices can stream. The voice name (e.g. "Kore") exists in all
 project languages, so the same voice is used across all langSuage directions."""
 
-from google.cloud import texttospeech
 import os
 import wave
 from collections.abc import Callable, Iterator
 from io import BytesIO
+
 from google.cloud import texttospeech
+
 from app.integrations.i_google_common import close_client, to_bcp47
 
 SAMPLE_RATE = 24000

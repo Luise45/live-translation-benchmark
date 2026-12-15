@@ -6,21 +6,19 @@ import os
 import threading
 import time
 import wave
-from google.api_core.client_options import ClientOptions
-from google.cloud.speech_v2 import SpeechClient
-from google.cloud.speech_v2.types import cloud_speech
-import google.auth
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
-import numpy as np
 
+import numpy as np
+from google.api_core.client_options import ClientOptions
+from google.cloud.speech_v2 import SpeechClient
+from google.cloud.speech_v2.types import cloud_speech
 
 from app.core.models import STTSegment
 from app.integrations.i_google_common import (
     close_client,
     default_project,
-    normalize_language,
     to_bcp47,
 )
 

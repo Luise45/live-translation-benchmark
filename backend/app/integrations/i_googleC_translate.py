@@ -4,8 +4,10 @@
 # language codes are done without region (de-DE → de). Defined in google_common.
 
 import os
+
 from google.api_core.client_options import ClientOptions
 from google.cloud import translate_v3 as translate
+
 from app.integrations.i_google_common import close_client, default_project, short_code
 
 

@@ -3,12 +3,12 @@
 
 # Cost use is still None! Cost is not calculated yet
 
+import time
+import wave
 from array import array
 from contextlib import ExitStack
 from io import BytesIO
 from pathlib import Path
-import time
-import wave
 
 from dotenv import load_dotenv
 
