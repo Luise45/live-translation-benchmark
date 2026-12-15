@@ -28,6 +28,7 @@ CANDIDATES: dict[str, tuple[str, str]] = {
         "AzureLiveInterpreterCandidate",
     ),
     "gemini_s2s": ("app.candidates.c_gemini", "GeminiCandidate"),
+    "gemini_4_live_translate": ("app.candidates.c_gemini_4", "Gemini4Candidate"),
     "cascade_google": ("app.candidates.c_cascade_google", "CascadeCandidate"),
     # "soniox": ("app.candidates.c_soniox", "<KLASSENNAME>"),
 }
