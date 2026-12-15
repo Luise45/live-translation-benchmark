@@ -1,6 +1,9 @@
 import pytest
 
-from app.benchmark.performance_checks.latency import normalize_ttfa
+from app.benchmark.performance_checks.latency import (
+    aggregate_latency_scores,
+    normalize_ttfa,
+)
 
 
 @pytest.mark.parametrize(
@@ -49,3 +52,36 @@ def test_invalid_anchors_are_rejected(good_anchor_ms, bad_anchor_ms):
             good_anchor_ms=good_anchor_ms,
             bad_anchor_ms=bad_anchor_ms,
         )
+
+
+def test_repetitions_do_not_increase_case_weight():
+    case_scores = {
+        ("case_1", "de", "en"): [100, 100, 100],
+        ("case_2", "de", "en"): [0],
+    }
+
+    assert aggregate_latency_scores(case_scores) == pytest.approx(50)
+
+
+def test_language_directions_have_equal_weight():
+    case_scores = {
+        ("case_1", "de", "en"): [100],
+        ("case_2", "de", "en"): [100],
+        ("case_3", "en", "de"): [0],
+    }
+
+    assert aggregate_latency_scores(case_scores) == pytest.approx(50)
+
+
+def test_language_pairs_have_equal_weight():
+    case_scores = {
+        ("case_1", "de", "en"): [100],
+        ("case_2", "en", "de"): [100],
+        ("case_3", "de", "es"): [0],
+    }
+
+    assert aggregate_latency_scores(case_scores) == pytest.approx(50)
+
+
+def test_empty_case_scores():
+    assert aggregate_latency_scores({}) is None
