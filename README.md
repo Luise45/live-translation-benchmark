@@ -1,4 +1,6 @@
+# Live Translation Benchmark
 
+[![CI](https://github.com/Luise45/live-translation-benchmark/actions/workflows/ci.yml/badge.svg)](https://github.com/Luise45/live-translation-benchmark/actions/workflows/ci.yml)
 
 
 
@@ -37,6 +39,40 @@ See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for documented third-party 
 Third-party libraries, SDKs, APIs, models, and datasets may be subject
 to their own licenses and terms.
 
+## CI Pipeline
+
+This project uses GitHub Actions for Continuous Integration. On every Pull Request targeting main, and on direct pushes to main, the pipeline automatically runs checks for both the backend and frontend in parallel:
+
+### Backend (`backend-ci`)
+- **Dependencies:** Synced via `uv sync --locked` to ensure lockfile consistency.
+- **Ruff** for linting and formatting checks
+- **Import/Compile Smoke Test** (`python -m compileall app tests`) to catch syntax errors early (skips the `venv/` directory)
+- **Pytest** for unit tests (located in `backend/tests/`). Integration tests (marked with `@pytest.mark.integration`) are explicitly excluded.
+
+### Frontend (`frontend-ci`)
+- **Prettier** for formatting checks
+- **Angular Build** as a compile smoke test
+- **Vitest** for unit tests
+
+### Security
+- **Secret Scanning** and **Push Protection** are enabled in the repository settings to prevent credential leaks.
+
+The pipeline configuration is located in `.github/workflows/ci.yml`. To extend it with additional checks (e.g., benchmark checks), add new steps to the respective job.
+
+> **Note:**
+> - **Integration tests:** Tests marked with `@pytest.mark.integration` are excluded from CI to avoid real API calls and credit usage.
+> - **OpenAI bugs:** 4 pre-existing test failures in `backend/tests/test_c_openai.py` and `backend/tests/test_c_openai_unit.py` are marked with `@pytest.mark.xfail(strict=True)`. They still run in CI and are expected to fail. Once the bugs are fixed, the CI will flag that the `xfail` marker needs to be removed.
+
+### Local Git Setup (Optional but recommended)
+
+To keep `git blame` readable and ignore the mass-formatting commits from this CI setup, run the following command once after cloning the repository:
+
+
+```bash
+git config blame.ignoreRevsFile .git-blame-ignore-revs
+```
+
+(Note: This works automatically in the GitHub web UI, but needs to be configured locally for your terminal/VS Code.)
 
 ## Backend development
 
@@ -91,7 +127,7 @@ closes both after worker shutdown, including initialization, warm-up and process
 failures. Client construction is outside segment latency but inside total run time.
 No automatic retries are made for synthesis requests.
 
-DeepL warm-up is opt-in (`CascadeCandidate(warm_up=True)`): a `get_usage()` request
+DeepL warm-up is opt-in (`DeepgramDeepLElevenLabsCascadeCandidate(warm_up=True)`): a `get_usage()` request
 runs before the measurement clock starts, without translating text. The result
 metadata records whether it ran. This attempts to establish a reusable connection but
 cannot guarantee that a later request reuses the same network connection.
@@ -102,7 +138,7 @@ Do not combine cold and warmed results in the same comparison.
 
 | File | Role |
 | --- | --- |
-| `app/candidates/c_cascade_deepgram.py` | Candidate `cascade_deepgram_deepl_elevenlabs` for the runner |
+| `app/candidates/c_deepgram_deepl_elevenlabs.py` | Candidate `cascade_deepgram_deepl_elevenlabs` for the runner |
 | `app/benchmark/cascade_pipeline.py` | `run_cascade`: STT, translation and TTS workers |
 | `app/benchmark/cascade_metrics.py` | Segment timings in milliseconds |
 | `app/integrations/i_deepgram.py` | `DeepgramSTTProvider` (Deepgram Nova-3 over WebSocket) |
@@ -143,7 +179,7 @@ in seconds. Translation and TTS run in separate workers, each preserving segment
 order. Slow synthesis does not block translation.
 
 `smart_format` stays on by default. Disable it with
-`CascadeCandidate(smart_format=False)` for a controlled comparison. Use the same documented text
+`DeepgramDeepLElevenLabsCascadeCandidate(smart_format=False)` for a controlled comparison. Use the same documented text
 normalization policy for reference and hypothesis when evaluating WER/entities;
 do not adapt references to the generated output.
 
@@ -151,7 +187,7 @@ Run the cascade tests without external API calls:
 
 ```sh
 cd backend
-uv run --locked python -m pytest tests/test_cascade_pipeline.py tests/test_deepgram.py tests/test_deepl.py tests/test_cascade_metrics.py tests/test_runner_optional_audio.py tests/test_elevenlabs.py tests/test_c_cascade_deepgram.py -q
+uv run --locked python -m pytest tests/test_cascade_pipeline.py tests/test_deepgram.py tests/test_deepl.py tests/test_cascade_metrics.py tests/test_runner_optional_audio.py tests/test_elevenlabs.py tests/test_c_deepgram_deepl_elevenlabs.py -q
 ```
 
 
@@ -168,15 +204,17 @@ Set `ELEVEN_API_KEY` and `ELEVENLABS_VOICE_ID` in `.env` or the terminal. `VOICE
 a fallback for existing setups; a nonempty `ELEVENLABS_VOICE_ID` takes precedence.
 A voice per target language can be set with `ELEVENLABS_VOICE_ID_<LANG>`, for example
 `ELEVENLABS_VOICE_ID_DE` and `ELEVENLABS_VOICE_ID_EN`; it takes precedence over the default voice.
+Accounts with data residency use their own API host; set it with `ELEVENLABS_API_URL`
+(for example `https://api.eu.residency.elevenlabs.io`). Without it, `https://api.elevenlabs.io` is used.
 Provider keys are checked
 when clients are created. The TTS timeout defaults to 10 seconds and controls
 connection/read inactivity; it is not an absolute end-to-end deadline.
 
 ### ElevenLabs HTTP streaming
 
-The cascade detects the optional `StreamingTTSProvider.synthesize_stream()`
-capability and receives audio through `on_audio_chunk` while the HTTPS response
-is still arriving. ElevenLabs uses `/text-to-speech/{voice_id}/stream` with
+Every TTS provider implements `TTSProvider.synthesize_stream()`; the cascade
+receives audio through `on_audio_chunk` while the HTTPS response is still
+arriving. ElevenLabs uses `/text-to-speech/{voice_id}/stream` with
 `stream=True`; chunks are read incrementally, not via `response.content`.
 The ordinary `synthesize()` method remains available.
 The model, target language and existing voice configuration are unchanged.
@@ -217,7 +255,7 @@ uv run --locked python -m app.benchmark.runner --candidates cascade_deepgram_dee
   --audio ../testdata/de_Kunde_001_test.wav --source de --target en
 ```
 
-`app/candidates/c_cascade_deepgram.py` wraps `run_cascade`, joins the segment
+`app/candidates/c_deepgram_deepl_elevenlabs.py` wraps `run_cascade`, joins the segment
 WAVs into one `translated_audio` (mono PCM16, 24 kHz) and joins the segment texts.
 `time_to_first_audio_ms` is input send start to the first received ElevenLabs
 chunk that is not silent, using the OpenAI candidate's threshold
@@ -225,7 +263,10 @@ chunk that is not silent, using the OpenAI candidate's threshold
 non-silent chunk received; neither measures actual playback. Use this value
 when comparing candidates. The first chunk of any content and the first complete
 segment are kept in `metadata.time_to_first_chunk_ms` and
-`metadata.time_to_first_complete_segment_ms`. `total_processing_time_ms` starts
+`metadata.time_to_first_complete_segment_ms`. `metadata.completion_lag_ms` is the
+time from the end of input sending to the end of the last TTS segment, as for the
+Azure and OpenAI candidates. `target_language` is the requested language; the
+normalized code is in `metadata.service_target_language`. `total_processing_time_ms` starts
 after client setup and optional warm-up, like OpenAI's timing around
 `i_openai.translate()`; `metadata.total_including_setup_ms` includes setup.
 Costs are recorded per pipeline stage (see "Cascade costs per stage").
@@ -255,17 +296,19 @@ minute is part of the central cost calculation.
 
 `azure_live_interpreter` (`app/candidates/c_azure_live_interpreter.py`) runs Azure AI
 Speech Live Interpreter as a speech-to-speech candidate. The source language is
-detected automatically; the target language comes from the case. Input is converted
+detected automatically (Live Interpreter has no option to set it); the target language
+comes from the case. `metadata.source_language_mismatch` is `true` when a detected
+language differs from the case's source language, so these runs can be filtered. Input is converted
 to 16 kHz mono PCM16 and pushed in real time in 100 ms chunks. `time_to_first_audio_ms`
 ends at the first non-silent synthesized chunk, using the OpenAI threshold.
 
 Set `AZURE_SPEECH_KEY` and `AZURE_SPEECH_ENDPOINT`
 (`wss://<resource>.cognitiveservices.azure.com/stt/speech/universal/v2`) in `.env`.
 The voice is chosen per target language: `AZURE_SPEECH_VOICE_<LANG>` (for example
-`AZURE_SPEECH_VOICE_DE=de-DE-KatjaNeural`), then `AZURE_SPEECH_VOICE`, then `personal-voice`.
-`personal-voice` keeps the speaker's voice but requires approved Personal Voice access;
-without it, Azure rejects the request ("Personal voice is not enabled"). A standard voice
-works without that approval. The candidate needs the `azure-cognitiveservices-speech` package.
+`AZURE_SPEECH_VOICE_DE=de-DE-KatjaNeural`), then `AZURE_SPEECH_VOICE`. Without a voice the
+candidate stops with an error. Only standard voices are used, because the price config uses
+the standard voice output price; `personal-voice` is rejected. The candidate needs the
+`azure-cognitiveservices-speech` package.
 Costs are calculated from the audio sent and received (`metadata.usage`, `metadata.costs`,
 `cost_usd`) with the prices in `app/benchmark/configs/prices/azure_live_interpreter.yaml`.
 

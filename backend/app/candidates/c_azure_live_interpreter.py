@@ -5,12 +5,12 @@ translated speech as a WAV file. time_to_first_audio_ms ends at the first
 non-silent audio chunk, like the OpenAI candidate.
 """
 
-from io import BytesIO
-from math import gcd
 import os
-from pathlib import Path
 import time
 import wave
+from io import BytesIO
+from math import gcd
+from pathlib import Path
 
 import numpy as np
 from dotenv import load_dotenv
@@ -54,12 +54,36 @@ def pcm_to_wav(pcm: bytes, sample_rate: int) -> bytes:
     return buffer.getvalue()
 
 
+def _primary_language(language: str) -> str:
+    return language.strip().replace("_", "-").split("-")[0].lower()
+
+
 def voice_for(target_language: str) -> str:
-    """Voice for the target language: AZURE_SPEECH_VOICE_<LANG>, then AZURE_SPEECH_VOICE, then personal-voice."""
-    language = target_language.strip().replace("_", "-").split("-")[0].upper()
-    return ((os.getenv(f"AZURE_SPEECH_VOICE_{language}") or "").strip()
-            or (os.getenv("AZURE_SPEECH_VOICE") or "").strip()
-            or "personal-voice")
+    """Standard voice for the target language: AZURE_SPEECH_VOICE_<LANG>, then AZURE_SPEECH_VOICE."""
+    variable = f"AZURE_SPEECH_VOICE_{_primary_language(target_language).upper()}"
+    voice = (os.getenv(variable) or "").strip() or (
+        os.getenv("AZURE_SPEECH_VOICE") or ""
+    ).strip()
+    if not voice:
+        raise RuntimeError(
+            f"Missing environment variable: {variable} or AZURE_SPEECH_VOICE"
+        )
+    if voice == "personal-voice":
+        # The price config uses the standard voice output price; personal voice is billed higher.
+        raise RuntimeError(
+            "personal-voice is not supported; set a standard voice such as de-DE-KatjaNeural."
+        )
+    return voice
+
+
+def source_language_mismatch(requested: str, detected: list[str]) -> bool | None:
+    """True if any detected language differs from the requested one; None if nothing was detected."""
+    if not detected:
+        return None
+    return any(
+        _primary_language(language) != _primary_language(requested)
+        for language in detected
+    )
 
 
 class AzureLiveInterpreterCandidate(Candidate):
@@ -93,7 +117,11 @@ class AzureLiveInterpreterCandidate(Candidate):
         pcm, input_duration_s = to_pcm16_16k(audio_path)
         start = time.perf_counter()
         raw = i_azure_live_interpreter.translate(
-            pcm, target_language, key=key, endpoint=endpoint, voice_name=voice,
+            pcm,
+            target_language,
+            key=key,
+            endpoint=endpoint,
+            voice_name=voice,
         )
         total_ms = (time.perf_counter() - start) * 1000.0
 
@@ -105,8 +133,12 @@ class AzureLiveInterpreterCandidate(Candidate):
             return (timing[event] - timing["input_start"]) * 1000.0
 
         rate = raw["output_sample_rate"]
-        translated_audio = pcm_to_wav(raw["audio_pcm16"], rate) if raw["audio_pcm16"] else None
-        output_duration_s = len(raw["audio_pcm16"]) / 2 / rate if translated_audio else None
+        translated_audio = (
+            pcm_to_wav(raw["audio_pcm16"], rate) if raw["audio_pcm16"] else None
+        )
+        output_duration_s = (
+            len(raw["audio_pcm16"]) / 2 / rate if translated_audio else None
+        )
 
         # Usage as billed by Azure: audio sent to and audio received from the service.
         usage = {
@@ -119,7 +151,7 @@ class AzureLiveInterpreterCandidate(Candidate):
             provider=self.provider,
             architecture=self.architecture,
             source_language=source_language,
-            target_language=raw["target_language"],
+            target_language=target_language,
             source_transcript=raw["source_transcript"].strip() or None,
             translated_transcript=raw["translated_transcript"].strip() or None,
             translated_audio=translated_audio,
@@ -136,13 +168,21 @@ class AzureLiveInterpreterCandidate(Candidate):
                 "time_to_first_chunk_ms": since_input("first_audio"),
                 "completion_lag_ms": (
                     (timing["last_audio"] - timing["input_end"]) * 1000.0
-                    if timing["last_audio"] is not None and timing["input_end"] is not None else None
+                    if timing["last_audio"] is not None
+                    and timing["input_end"] is not None
+                    else None
                 ),
                 "detected_source_languages": raw["detected_source_languages"],
                 "requested_source_language": source_language,
+                "source_language_mismatch": source_language_mismatch(
+                    source_language, raw["detected_source_languages"]
+                ),
                 "requested_target_language": target_language,
+                "service_target_language": raw["target_language"],
                 "voice": voice,
                 "audio_chunks": raw["audio_chunks"],
+                "audio_chunks_after_stop": raw["audio_chunks_after_stop"],
+                "output_chunk_formats": raw["output_chunk_formats"],
                 "usage": usage,
                 "costs": costs,
             },

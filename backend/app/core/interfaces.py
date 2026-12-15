@@ -1,4 +1,3 @@
-
 """Shared interfaces for benchmark candidates and streaming providers."""
 
 from collections.abc import Callable
@@ -8,8 +7,8 @@ from typing import Protocol
 
 from app.core.models import CandidateResult, STTSegment
 
-
 # Interface for complete benchmark candidates
+
 
 class Candidate(Protocol):
     """Shared interface for S2S and cascade candidates."""
@@ -35,6 +34,7 @@ class Candidate(Protocol):
 
 
 # Cascade provider interfaces
+
 
 class STTProvider(Protocol):
     name: str
@@ -84,23 +84,18 @@ class TTSProvider(Protocol):
         """Release connections; safe to call more than once."""
         ...
 
-    def synthesize(self, text: str) -> bytes:
-        """Generate audio; report failures as exceptions."""
+    def synthesize_stream(
+        self, text: str, *, on_chunk: Callable[[bytes], None]
+    ) -> bytes:
+        """Call on_chunk for each received audio block, then return the complete audio file.
+
+        Chunk encoding is provider-specific (ElevenLabs WAV mode: PCM16 mono,
+        24 kHz). An exception raised in on_chunk stops reception. Report
+        failures as exceptions.
+        """
         ...
 
     @property
     def audio_format(self) -> str:
-        """Output audio format, for example mp3. Read-only implementations are allowed."""
-        ...
-
-
-class StreamingTTSProvider(TTSProvider, Protocol):
-    """Optional chunk delivery in the TTS worker; complete output remains compatible."""
-
-    def synthesize_stream(self, text: str, *, on_chunk: Callable[[bytes], None]) -> bytes:
-        """Call on_chunk for each received block, then return the complete audio file.
-
-        Chunk encoding is provider-specific (ElevenLabs WAV mode: PCM16 mono,
-        24 kHz). An exception raised in on_chunk stops reception.
-        """
+        """Output audio format, for example wav. Read-only implementations are allowed."""
         ...

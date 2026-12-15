@@ -8,7 +8,7 @@ import pytest
 
 from app.candidates import c_cascade_soniox
 from app.core.models import STTSegment
-from tests.test_c_cascade_deepgram import FakeTTS, make_wav
+from tests.test_c_deepgram_deepl_elevenlabs import FakeTTS, make_wav
 
 
 class FakeSonioxTTS(FakeTTS):

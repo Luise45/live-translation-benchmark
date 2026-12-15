@@ -1,9 +1,4 @@
-
-export type CandidateArchitecture =
-  | 'direct_s2s'
-  | 'full_cascade'
-  | 'hybrid'
-  | 'opaque_integrated';
+export type CandidateArchitecture = 'direct_s2s' | 'full_cascade' | 'hybrid' | 'opaque_integrated';
 
 export type CandidateComponentRole =
   | 'speech_to_speech'

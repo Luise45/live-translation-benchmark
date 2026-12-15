@@ -1,0 +1,64 @@
+# Test level definitions ("recipe cards"), read by app/benchmark/levels.py.
+# Fields: cases (required), checks (required), speakers, repetitions, conditions.
+# The unmodified recording always runs in addition to the listed conditions.
+# Candidates are not set here; choose them on the command line (--candidates).
+# Quote level names that look like numbers ("02"), otherwise YAML reads them as 2.
+#
+# Paths in cases are relative to backend/.
+# Status: paths, checks and conditions are placeholders until the test corpus
+# and the checks are final. Factor and level names must match make_variants.py.
+
+baseline:
+  cases:
+    - TODO/metadata_d01.json # add actual path to baseline turns
+    - TODO/metadata_d02.json
+  speakers: [client]
+  repetitions: 1
+  conditions: []
+  checks: [latency]                   # proposal
+
+quick_robustness:                     # from apply_stress.py (XY-151)
+  cases:
+    - TODO/metadata_d01.json # add actual path to files
+  speakers: [client]
+  repetitions: 1
+  conditions:
+    - {factor: noise,      level: moderate, params: {snr_db: 10, noise_path: TODO}}
+    - {factor: narrowband, level: "8k",     params: {}}
+  checks: [latency]                   # proposal
+
+single_factor:                        # from make_variants.py
+  cases:
+    - TODO/metadata_d01.json # add actual path to files
+  speakers: [client]
+  repetitions: 1
+  conditions:
+    - {factor: volume,      level: quiet,      params: {gain_db: -20}}
+    - {factor: volume,      level: very_quiet, params: {gain_db: -35}}
+    - {factor: clipping,    level: light,      params: {clip_fraction: 0.01}}
+    - {factor: clipping,    level: heavy,      params: {clip_fraction: 0.10}}
+    - {factor: reverb,      level: low,        params: {rt60_s: 0.3, drr_db: 6}}
+    - {factor: reverb,      level: high,       params: {rt60_s: 0.9, drr_db: -2}}
+    - {factor: packet_loss, level: "02",       params: {loss_rate: 0.02, packet_ms: 20}}
+    - {factor: packet_loss, level: "10",       params: {loss_rate: 0.10, packet_ms: 20}}
+    - {factor: noise,       level: moderate,   params: {snr_db: 10, noise_path: TODO}}
+    - {factor: noise,       level: strong,     params: {snr_db: 0,  noise_path: TODO}}
+  checks: [latency]                   # proposal
+
+scenarios:
+  cases:
+    - TODO/dialogue_02_de_es_cafe/metadata.json # add actual path to files
+    - TODO/dialogue_02_de_es_outdoor/metadata.json
+  speakers: [client]
+  repetitions: 1
+  conditions: []                      # noise is already in the recording
+  checks: [latency]                   # proposal
+
+repetition_test:                      # only for the 2 final candidates
+  cases:
+    - TODO/dialogue_02_de_es_cafe/metadata.json
+    - TODO/dialogue_02_de_es_outdoor/metadata.json
+  speakers: [client]
+  repetitions: 10
+  conditions: []
+  checks: [latency, stability]

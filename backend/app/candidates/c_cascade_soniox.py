@@ -15,7 +15,7 @@ import wave
 from app.benchmark.cascade_metrics import segment_metrics_ms
 from app.benchmark.cascade_pipeline import run_cascade
 from app.benchmark.costs import calculate_costs, load_price_config, total_usd
-from app.candidates.c_cascade_deepgram import _load_env, _ms, env_float, is_audible, join_wav_segments
+from app.candidates.c_deepgram_deepl_elevenlabs import _load_env, _ms, env_float, is_audible, join_wav_segments
 from app.core.interfaces import Candidate
 from app.core.models import CandidateResult, STTSegment, SynthesizedSegment, TranslatedSegment
 from app.integrations.i_deepgram import normalize_language

@@ -5,12 +5,12 @@ Input is 16 kHz mono PCM16, pushed in real time. Translated audio arrives throug
 the synthesizing event and is collected as PCM16.
 """
 
-from array import array
-from collections.abc import Callable
-from io import BytesIO
 import threading
 import time
 import wave
+from array import array
+from collections.abc import Callable
+from io import BytesIO
 
 from app.integrations.i_openai import SILENCE_PEAK
 
@@ -23,6 +23,7 @@ TARGET_LANGUAGE_MAP = {"zh": "zh-Hans"}
 def _sdk():
     """Import the Speech SDK only when a translation runs."""
     import azure.cognitiveservices.speech as speechsdk
+
     return speechsdk
 
 
@@ -53,7 +54,7 @@ def translate(
     *,
     key: str,
     endpoint: str,
-    voice_name: str = "personal-voice",
+    voice_name: str,
     timeout_seconds: float = 30.0,
     sleep: Callable[[float], None] = time.sleep,
 ) -> dict:
@@ -63,12 +64,15 @@ def translate(
     speechsdk = _sdk()
     target = target_language_code(target_language)
 
-    config = speechsdk.translation.SpeechTranslationConfig(subscription=key, endpoint=endpoint)
+    config = speechsdk.translation.SpeechTranslationConfig(
+        subscription=key, endpoint=endpoint
+    )
     config.add_target_language(target)
     config.voice_name = voice_name
     auto_detect = speechsdk.languageconfig.AutoDetectSourceLanguageConfig()
     stream_format = speechsdk.audio.AudioStreamFormat(
-        samples_per_second=INPUT_SAMPLE_RATE, bits_per_sample=16, channels=1)
+        samples_per_second=INPUT_SAMPLE_RATE, bits_per_sample=16, channels=1
+    )
     stream = speechsdk.audio.PushAudioInputStream(stream_format=stream_format)
     recognizer = speechsdk.translation.TranslationRecognizer(
         translation_config=config,
@@ -81,8 +85,15 @@ def translate(
     detected_languages: list[str] = []
     audio_parts: list[bytes] = []
     output_rates: set[int] = set()
-    timing = {"input_start": None, "input_end": None, "first_audio": None,
-              "first_audible_audio": None, "last_audio": None}
+    chunk_formats: set[str] = set()
+    chunks_after_stop = 0
+    timing = {
+        "input_start": None,
+        "input_end": None,
+        "first_audio": None,
+        "first_audible_audio": None,
+        "last_audio": None,
+    }
     errors: list[str] = []
     stopped = threading.Event()
 
@@ -96,11 +107,13 @@ def translate(
         if translated:
             target_parts.append(translated)
         detected = result.properties.get(
-            speechsdk.PropertyId.SpeechServiceConnection_AutoDetectSourceLanguageResult)
+            speechsdk.PropertyId.SpeechServiceConnection_AutoDetectSourceLanguageResult
+        )
         if detected:
             detected_languages.append(detected)
 
     def on_synthesizing(event) -> None:
+        nonlocal chunks_after_stop
         chunk = event.result.audio
         if not chunk:
             return
@@ -108,6 +121,11 @@ def translate(
         pcm, rate = _pcm_from_chunk(chunk)
         if not pcm:
             return
+        # Audio that arrives after the session end signal shows whether the output may be cut off.
+        # Chunks after stop_continuous_recognition are not received, so this is a lower bound.
+        if stopped.is_set():
+            chunks_after_stop += 1
+        chunk_formats.add("wav" if chunk[:4] == b"RIFF" else "raw")
         output_rates.add(rate)
         audio_parts.append(pcm)
         if timing["first_audio"] is None:
@@ -135,7 +153,7 @@ def translate(
         for offset in range(0, len(pcm16_16k), chunk_bytes):
             if stopped.is_set():
                 break
-            chunk = pcm16_16k[offset:offset + chunk_bytes]
+            chunk = pcm16_16k[offset : offset + chunk_bytes]
             # Wait until the chunk has been spoken before sending it, like real-time input.
             deadline += len(chunk) / (INPUT_SAMPLE_RATE * 2)
             sleep(max(0.0, deadline - time.perf_counter()))
@@ -160,5 +178,7 @@ def translate(
         "audio_pcm16": b"".join(audio_parts),
         "output_sample_rate": output_rates.pop() if output_rates else None,
         "audio_chunks": len(audio_parts),
+        "audio_chunks_after_stop": chunks_after_stop,
+        "output_chunk_formats": sorted(chunk_formats),
         "timing": timing,
     }

@@ -9,7 +9,7 @@ from app.benchmark.runner import run_benchmark
 from app.benchmark.summarize_run import summarize
 from app.candidates import c_cascade_soniox
 from app.core.models import BenchmarkCase, BenchmarkConfig
-from tests.test_c_cascade_deepgram import make_wav
+from tests.test_c_deepgram_deepl_elevenlabs import make_wav
 from tests.test_c_cascade_soniox import FakeSonioxSTT, FakeSonioxTTS
 
 
