@@ -326,8 +326,9 @@ Soniox real-time text-to-speech (`tts-rt-v2`). Soniox detects endpoints and retu
 translation of each segment; the segment is synthesized right away as its own TTS stream.
 Recognition and translation come from the same call, so they share one stage (`stt_mt`);
 the translation stage of the shared pipeline only forwards the text and `translation_ms`
-is close to zero. Input is paced in real time like the Deepgram cascade, and TTFA is
-measured the same way.
+is close to zero. Input is paced in real time like the Deepgram cascade, and TTFA and
+`metadata.completion_lag_ms` are measured the same way. `target_language` is the requested
+language; the normalized code is in `metadata.service_target_language`.
 
 Set `SONIOX_API_KEY` in `.env`. Optional: `SONIOX_TTS_VOICE_<LANG>` (for example
 `SONIOX_TTS_VOICE_DE`) or `SONIOX_TTS_VOICE` selects a built-in voice (default `Adrian`),
