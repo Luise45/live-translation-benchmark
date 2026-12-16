@@ -469,30 +469,41 @@
         </nav>
 
         <div class="page-size-select-group">
-          <label for="entriesPerPage"> Einträge pro Seite </label>
+          <span>Einträge pro Seite</span>
 
-          <div class="select-wrapper page-size-select-wrapper">
-            <select
-              id="entriesPerPage"
-              [value]="entriesPerPage"
-              (change)="updateEntriesPerPage($any($event.target).value)"
+          <details
+            #pageSizeDropdown
+            class="configuration-dropdown page-size-dropdown"
+            appCloseDropdown
+          >
+            <summary
+              class="configuration-dropdown-toggle"
+              [attr.aria-label]="'Einträge pro Seite: ' + entriesPerPage"
             >
-              <option *ngFor="let entryCount of entriesPerPageOptions" [value]="entryCount">
-                {{ entryCount }}
-              </option>
-            </select>
+              <span>{{ entriesPerPage }}</span>
 
-            <svg class="select-chevron" viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                d="m7 10 5 5 5-5"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.9"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              ></path>
-            </svg>
-          </div>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m6 9 6 6 6-6"></path>
+              </svg>
+            </summary>
+
+            <div class="configuration-dropdown-options" role="group" aria-label="Einträge pro Seite">
+              <button
+                *ngFor="let entryCount of entriesPerPageOptions"
+                type="button"
+                class="configuration-dropdown-option"
+                [class.selected]="entriesPerPage === entryCount"
+                [attr.aria-pressed]="entriesPerPage === entryCount"
+                (click)="updateEntriesPerPage(entryCount.toString()); pageSizeDropdown.open = false"
+              >
+                <span>{{ entryCount }}</span>
+
+                <svg *ngIf="entriesPerPage === entryCount" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m5 12 4 4L19 6"></path>
+                </svg>
+              </button>
+            </div>
+          </details>
         </div>
       </div>
     </div>
