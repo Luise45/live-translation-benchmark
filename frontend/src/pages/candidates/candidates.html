@@ -162,7 +162,7 @@
     }
   </div>
 
-  @if (candidateView === 'grid' && gridPageCount > 1) {
+  @if (candidateView === 'grid' && filteredCandidates.length > 0) {
     <nav class="candidate-pagination" aria-label="Kandidatenseiten">
       <button
         type="button"
