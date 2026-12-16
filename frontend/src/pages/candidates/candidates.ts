@@ -5,11 +5,13 @@ import type {
   CandidateComponentRole,
 } from '../../models/candidate.model';
 import { mockCandidates } from '../../mock-data/candidate.mock-data';
+import { CloseDropdownDirective } from '../../shared/directives/close-dropdown.directive';
 
 type CandidateView = 'carousel' | 'grid';
 
 @Component({
   selector: 'app-candidates',
+  imports: [CloseDropdownDirective],
   templateUrl: './candidates.html',
   styleUrl: './candidates.scss',
 })
