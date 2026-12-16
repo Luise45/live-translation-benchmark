@@ -132,13 +132,20 @@ def connect(api_key: str):
 
 
 def start_session(
-    ws, target_language: str, *, model: str = MODEL, voice: str | None = None
+    ws,
+    target_language: str,
+    *,
+    model: str = MODEL,
+    voice: str | None = None,
+    system_instruction: str | None = None,
 ) -> None:
     """Sends the setup and waits until Gemini answers with setupComplete.
 
     Raises TimeoutError if setupComplete does not come within SETUP_TIMEOUT_S.
     """
     setup = build_setup_message(target_language, model=model)
+    if system_instruction:
+        setup["setup"]["systemInstruction"] = {"parts": [{"text": system_instruction}]}
     if voice:
         setup["setup"]["generationConfig"]["speechConfig"] = {
             "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}
@@ -166,7 +173,12 @@ def audio_message(chunk: bytes) -> dict:
 
 
 def send_audio(
-    ws, audio_path: Path, timing: dict, stop: threading.Event, errors: list
+    ws,
+    audio_path: Path,
+    timing: dict,
+    stop: threading.Event,
+    errors: list,
+    tail_s: int = 0,
 ) -> None:
     """Thread target: sends the WAV in real time, then audioStreamEnd.
 
@@ -187,6 +199,17 @@ def send_audio(
                 if stop.wait(max(0, deadline - time.perf_counter())):
                     return
         if not stop.is_set():
+            if tail_s:
+                # Keep the original recording boundary separate from the stream end.
+                timing["recording_end"] = time.perf_counter()
+                silence = json.dumps(audio_message(bytes(CHUNK_FRAMES * SAMPLE_WIDTH)))
+                for _ in range(tail_s * 1000 // CHUNK_MS):
+                    if stop.is_set():
+                        return
+                    ws.send(silence)
+                    deadline += CHUNK_MS / 1000
+                    if stop.wait(max(0, deadline - time.perf_counter())):
+                        return
             timing["input_end"] = time.perf_counter()
             ws.send(json.dumps({"realtimeInput": {"audioStreamEnd": True}}))
     except Exception as exc:
@@ -226,7 +249,16 @@ def handle_event(
             if timing.get("first_output_audio") is None:
                 timing["first_output_audio"] = received_at
             timing["last_output_audio"] = received_at
-            if has_speech(data):
+            speech = has_speech(data)
+            if "chunks" in collected:
+                collected["chunks"].append(
+                    {
+                        "received_at_s": received_at,
+                        "frames": len(data) // SAMPLE_WIDTH,
+                        "speech": speech,
+                    }
+                )
+            if speech:
                 if timing.get("first_speech_audio") is None:
                     timing["first_speech_audio"] = received_at
                 timing["last_speech_audio"] = received_at
@@ -304,7 +336,10 @@ def translate(
     *,
     model: str = MODEL,
     voice: str | None = None,
+    system_instruction: str | None = None,
     raw_timestamps_s: dict | None = None,
+    tail_s: int = 0,
+    diagnostics_dir: Path | None = None,
 ):
     """Translates one WAV file (16 kHz mono PCM16) with Gemini Live Translate.
 
@@ -326,19 +361,28 @@ def translate(
         "last_speech_audio": None,
     }
     collected = new_collected()
+    if diagnostics_dir is not None:
+        diagnostics_dir.mkdir(parents=True, exist_ok=False)
+        collected["chunks"] = []
     stop = threading.Event()
     sender_errors = []
     sender = None
 
     ws = connect(api_key)
     try:
-        start_session(ws, target_language, model=model, voice=voice)
+        start_session(
+            ws,
+            target_language,
+            model=model,
+            voice=voice,
+            system_instruction=system_instruction,
+        )
 
         # from now on recv() waits only a short time, so we can check the end
         ws.settimeout(RECV_POLL_S)
         sender = threading.Thread(
             target=send_audio,
-            args=(ws, audio_path, timing, stop, sender_errors),
+            args=(ws, audio_path, timing, stop, sender_errors, tail_s),
             daemon=True,
         )
         sender.start()
@@ -361,6 +405,14 @@ def translate(
         ws.close()
         if sender is not None:
             sender.join(timeout=5)
+        if diagnostics_dir is not None:
+            # Preserve even quiet chunks discarded by the benchmark speech threshold.
+            if collected["audio"]:
+                write_output_wav(diagnostics_dir / "received.wav", collected["audio"])
+            (diagnostics_dir / "chunks.json").write_text(
+                json.dumps({"timing": timing, "chunks": collected["chunks"]}, indent=2),
+                encoding="utf-8",
+            )
 
     if sender_errors:
         raise RuntimeError("Audio sending failed") from sender_errors[0]
@@ -373,6 +425,14 @@ def translate(
     # the translation (but Gemini bills it, see received_output_seconds)
     write_output_wav(output_path, collected["audio"][: collected["speech_chunks"]])
     latency = build_latency(timing, input_duration_s)
+    if tail_s:
+        latency["completion_lag_after_stream_ms"] = latency["completion_lag_ms"]
+        latency["completion_lag_ms"] = elapsed_ms(
+            _last_speech(timing), timing["recording_end"]
+        )
+        latency["idle_wait_ms"] = elapsed_ms(
+            timing["session_end"], max(timing["input_end"], _last_speech(timing))
+        )
     if raw_timestamps_s is not None:
         raw_timestamps_s.update(
             {key: value for key, value in timing.items() if key != "timed_out"}
