@@ -61,8 +61,8 @@ class BenchmarkConfig:
 class Condition:
     """One audio change applied to an unmodified turn, e.g. noise at 10 dB SNR."""
 
-    factor: str                     # key in data_prep.degradations.FACTORS
-    level: str                      # level name, e.g. "moderate" or "02"
+    factor: str  # key in data_prep.degradations.FACTORS
+    level: str  # level name, e.g. "moderate" or "02"
     params: dict[str, Any] = field(default_factory=dict)
 
 
@@ -71,12 +71,20 @@ class Level:
     """One test level from configs/levels.yaml."""
 
     name: str
-    cases: list[str]                # metadata files of the dialogues to run
-    speakers: list[str] = field(default_factory=lambda: ["client", "agent"]) # turns sent to candidate
-    degrade_speakers: list[str] = field(default_factory=lambda: ["client"]) # turns changed by conditions
+    cases: list[str]  # metadata files of the dialogues to run
+    speakers: list[str] = field(
+        default_factory=lambda: ["client", "agent"]
+    )  # turns sent to candidate
+    degrade_speakers: list[str] = field(
+        default_factory=lambda: ["client"]
+    )  # turns changed by conditions
     repetitions: int = 1
-    conditions: list[Condition] = field(default_factory=list)  # unmodified baseline always runs too
-    checks: list[str] = field(default_factory=list)            # keys in performance_checks.score.CHECKS
+    conditions: list[Condition] = field(
+        default_factory=list
+    )  # unmodified baseline always runs too
+    checks: list[str] = field(
+        default_factory=list
+    )  # keys in performance_checks.score.CHECKS
 
 
 @dataclass
@@ -91,7 +99,7 @@ class RunRecord:
     result: CandidateResult | None
     error: str | None
     audio_file: str | None
-    condition: Condition | None = None   # None = unmodified input
+    condition: Condition | None = None  # None = unmodified input
     seed: int | None = None
 
 

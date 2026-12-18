@@ -39,7 +39,10 @@ def test_valid_level_loads(tmp_path):
 
 
 def test_speakers_from_config(tmp_path):
-    config = VALID.replace("  repetitions: 1", "  repetitions: 1\n  speakers: [agent]\n  degrade_speakers: [client, agent]")
+    config = VALID.replace(
+        "  repetitions: 1",
+        "  repetitions: 1\n  speakers: [agent]\n  degrade_speakers: [client, agent]",
+    )
     level = load_level("single_factor", write_config(tmp_path, config))
     assert level.speakers == ["agent"]
     assert level.degrade_speakers == ["client", "agent"]
@@ -73,11 +76,13 @@ def test_missing_field(tmp_path):
     with pytest.raises(ValueError, match="missing: checks"):
         load_level("x", write_config(tmp_path, config))
 
+
 @pytest.mark.parametrize("repetitions", ["0", "true"])
 def test_invalid_repetitions(tmp_path, repetitions):
     config = VALID.replace("repetitions: 1", f"repetitions: {repetitions}")
     with pytest.raises(ValueError, match="repetitions"):
         load_level("single_factor", write_config(tmp_path, config))
+
 
 @pytest.mark.parametrize("cases", ["[data/d01]", "[d01.json]"])
 def test_paths_instead_of_ids(tmp_path, cases):
@@ -90,6 +95,7 @@ def test_unquoted_numeric_level(tmp_path):
     config = VALID.replace("level: moderate", "level: 02")
     with pytest.raises(ValueError, match="quotes"):
         load_level("single_factor", write_config(tmp_path, config))
+
 
 @pytest.mark.parametrize("field", ["speakers", "degrade_speakers"])
 @pytest.mark.parametrize("speakers", ["", "client", "[]", "[kunde]"])
