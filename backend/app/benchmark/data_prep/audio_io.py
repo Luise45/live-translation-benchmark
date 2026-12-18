@@ -19,6 +19,7 @@ from pathlib import Path
 
 import numpy as np
 import soundfile as sf
+from scipy.signal import resample_poly
 
 TARGET_SR = 24_000  # sample rate of the prepared turn files (mono PCM16)
 
@@ -34,7 +35,10 @@ def load_mono(path: Path) -> tuple[np.ndarray, int]:
 
 def resample(audio: np.ndarray, sr_from: int, sr_to: int) -> np.ndarray:
     """Change the sample rate with polyphase resampling (e.g. 48 kHz noise -> 24 kHz)."""
-    raise NotImplementedError
+    if sr_from == sr_to:
+        return audio
+    gcd = np.gcd(sr_from, sr_to)
+    return resample_poly(audio, sr_to // gcd, sr_from // gcd)
 
 
 @contextmanager
