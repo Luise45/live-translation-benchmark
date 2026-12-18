@@ -72,7 +72,12 @@ class Level:
 
     name: str
     cases: list[str]  # metadata files of the dialogues to run
-    speakers: list[str] = field(default_factory=lambda: ["client"])
+    speakers: list[str] = field(
+        default_factory=lambda: ["client", "agent"]
+    )  # turns sent to candidate
+    degrade_speakers: list[str] = field(
+        default_factory=lambda: ["client"]
+    )  # turns changed by conditions
     repetitions: int = 1
     conditions: list[Condition] = field(
         default_factory=list

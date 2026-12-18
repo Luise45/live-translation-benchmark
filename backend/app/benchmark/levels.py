@@ -15,6 +15,7 @@ uses:
 
 does not contain:
 - running candidates
+- resolving case paths (done by the runner)
 - scoring
 """
 
@@ -30,7 +31,15 @@ from app.core.models import Condition, Level
 DEFAULT_CONFIG = Path(__file__).parent / "configs" / "levels.yaml"
 
 REQUIRED_FIELDS = ("cases", "checks")
-ALLOWED_FIELDS = {"cases", "speakers", "repetitions", "conditions", "checks"}
+ALLOWED_FIELDS = {
+    "cases",
+    "speakers",
+    "degrade_speakers",
+    "repetitions",
+    "conditions",
+    "checks",
+}
+SPEAKERS = {"client", "agent"}
 
 
 def load_level(name: str, config_path: Path = DEFAULT_CONFIG) -> Level:
@@ -48,7 +57,7 @@ def load_level(name: str, config_path: Path = DEFAULT_CONFIG) -> Level:
 
     raw = config[name]
     if not isinstance(raw, dict):
-        raise ValueError(f"Level {name!r} must be a mapping of fields.")
+        raise ValueError(f"Level {name!r} must be a mapping of fields.")  # noqa: TRY004 quiets Ruff preference of TypeError
 
     missing = [field for field in REQUIRED_FIELDS if field not in raw]
     if missing:
@@ -63,9 +72,20 @@ def load_level(name: str, config_path: Path = DEFAULT_CONFIG) -> Level:
     cases = raw["cases"]
     if not isinstance(cases, list) or not cases:
         raise ValueError(f"Level {name!r}: cases must be a non-empty list.")
+    bad = [
+        c for c in cases if not isinstance(c, str) or "/" in c or c.endswith(".json")
+    ]
+    if bad:
+        raise ValueError(
+            f"Level {name!r}: cases must be dialogue IDs like d01, not paths: {bad}"
+        )
 
     repetitions = raw.get("repetitions", 1)
-    if not isinstance(repetitions, int) or repetitions < 1:
+    if (
+        isinstance(repetitions, bool)
+        or not isinstance(repetitions, int)
+        or repetitions < 1
+    ):
         raise ValueError(f"Level {name!r}: repetitions must be an integer >= 1.")
 
     checks = raw["checks"] or []
@@ -73,13 +93,11 @@ def load_level(name: str, config_path: Path = DEFAULT_CONFIG) -> Level:
     if unknown_checks:
         raise ValueError(f"Level {name!r}: unknown checks: {', '.join(unknown_checks)}")
 
-    speakers = raw.get("speakers", ["client"])
-    if (
-        not isinstance(speakers, list)
-        or not speakers
-        or not all(isinstance(s, str) and s for s in speakers)
-    ):
-        raise ValueError(f"Level {name!r}: speakers must be a non-empty list of names.")
+    defaults = Level(name=name, cases=[])
+    speakers = _parse_speakers(raw.get("speakers", defaults.speakers), name, "speakers")
+    degrade_speakers = _parse_speakers(
+        raw.get("degrade_speakers", defaults.degrade_speakers), name, "degrade_speakers"
+    )
 
     conditions = [_parse_condition(item, name) for item in raw.get("conditions") or []]
 
@@ -87,10 +105,29 @@ def load_level(name: str, config_path: Path = DEFAULT_CONFIG) -> Level:
         name=name,
         cases=[str(case) for case in cases],
         speakers=list(speakers),
+        degrade_speakers=list(degrade_speakers),
         repetitions=repetitions,
         conditions=conditions,
         checks=list(checks),
     )
+
+
+def _parse_speakers(value: Any, level_name: str, field_name: str) -> list[str]:
+    """Check a speaker list; only client and agent are allowed."""
+    if not isinstance(value, list) or not value or not set(value) <= SPEAKERS:
+        raise ValueError(
+            f"Level {level_name!r}: {field_name} must be a non-empty list of {sorted(SPEAKERS)}."
+        )
+    return list(value)
+
+
+def _parse_speakers(value: Any, level_name: str, field_name: str) -> list[str]:
+    """Check a speaker list; only client and agent are allowed."""
+    if not isinstance(value, list) or not value or not set(value) <= SPEAKERS:
+        raise ValueError(
+            f"Level {level_name!r}: {field_name} must be a non-empty list of {sorted(SPEAKERS)}."
+        )
+    return list(value)
 
 
 def _parse_condition(item: Any, level_name: str) -> Condition:
@@ -101,6 +138,10 @@ def _parse_condition(item: Any, level_name: str) -> Condition:
         )
     if item["factor"] not in FACTORS:
         raise ValueError(f"Level {level_name!r}: unknown factor {item['factor']!r}")
+    if not isinstance(item["level"], str):
+        raise ValueError(  # noqa: TRY004 --> quiets Ruff preference of TypeError
+            f'Level {level_name!r}: write level in quotes, e.g. level: "02"'
+        )
     return Condition(
         factor=item["factor"],
         level=str(item["level"]),
