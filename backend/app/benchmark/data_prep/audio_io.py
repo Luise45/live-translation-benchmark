@@ -18,6 +18,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
+import soundfile as sf
 
 TARGET_SR = 24_000  # sample rate of the prepared turn files (mono PCM16)
 
@@ -27,7 +28,8 @@ def load_mono(path: Path) -> tuple[np.ndarray, int]:
 
     Audio is returned as float in the range -1..1.
     """
-    raise NotImplementedError
+    audio, sr = sf.read(path, dtype="float64", always_2d=True)
+    return audio.mean(axis=1), sr
 
 
 def resample(audio: np.ndarray, sr_from: int, sr_to: int) -> np.ndarray:
