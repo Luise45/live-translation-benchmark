@@ -19,12 +19,25 @@ import pytest
 from app.candidates import c_gemini
 
 
-@pytest.mark.parametrize("code, expected", [
-    ("de", "de"), ("de-DE", "de"), ("en_US", "en"), ("deu", "de"),
-    ("German", "de"), ("Englisch", "en"), ("tr", "tr"),
-    ("rus", "ru"), ("Russian", "ru"), ("ben", "bn"), ("Bengali", "bn"),
-    ("est", "et"), ("Estonian", "et"), ("et-EE", "et"),
-])
+@pytest.mark.parametrize(
+    "code, expected",
+    [
+        ("de", "de"),
+        ("de-DE", "de"),
+        ("en_US", "en"),
+        ("deu", "de"),
+        ("German", "de"),
+        ("Englisch", "en"),
+        ("tr", "tr"),
+        ("rus", "ru"),
+        ("Russian", "ru"),
+        ("ben", "bn"),
+        ("Bengali", "bn"),
+        ("est", "et"),
+        ("Estonian", "et"),
+        ("et-EE", "et"),
+    ],
+)
 def test_language_codes(code, expected):
     assert c_gemini.to_gemini_language(code) == expected
 
@@ -54,8 +67,11 @@ def test_audio_becomes_16k_mono(tmp_path, rate, channels):
     with wave.open(str(prepared)) as w:
         assert (w.getnchannels(), w.getsampwidth(), w.getframerate()) == (1, 2, 16000)
         assert abs(w.getnframes() - 16000) <= 1  # still 1 second long
-    assert info == {"converted": True, "original_sample_rate": rate,
-                    "original_channels": channels}
+    assert info == {
+        "converted": True,
+        "original_sample_rate": rate,
+        "original_channels": channels,
+    }
 
 
 def test_16k_mono_is_not_converted(tmp_path):
@@ -78,23 +94,36 @@ def fake_i_gemini(monkeypatch):
     fake_ws = types.ModuleType("websocket")
     fake_ws.WebSocketTimeoutException = type("FakeTimeout", (Exception,), {})
     fake_ws.WebSocketConnectionClosedException = type("FakeClosed", (Exception,), {})
-    monkeypatch.setitem(sys.modules, "websocket", fake_ws)  # if websocket-client is missing
+    monkeypatch.setitem(
+        sys.modules, "websocket", fake_ws
+    )  # if websocket-client is missing
     i_gemini = importlib.import_module("app.integrations.i_gemini")
     calls = []
 
     def fake_translate(audio_path, output_path, target_language):
         with wave.open(str(audio_path)) as w:
-            calls.append({"rate": w.getframerate(), "channels": w.getnchannels(),
-                          "target": target_language})
+            calls.append(
+                {
+                    "rate": w.getframerate(),
+                    "channels": w.getnchannels(),
+                    "target": target_language,
+                }
+            )
         # 0.5 s translated "audio" at 24 kHz
         with wave.open(str(output_path), "wb") as w:
             w.setnchannels(1)
             w.setsampwidth(2)
             w.setframerate(24000)
             w.writeframes(b"\x00\x00" * 12000)
-        return " Guten Tag ", " Good afternoon ", {"first_audio_latency_ms": 640.0,
-                                                    "idle_wait_ms": 10_000_000.0,
-                                                    "received_output_seconds": 2.0}
+        return (
+            " Guten Tag ",
+            " Good afternoon ",
+            {
+                "first_audio_latency_ms": 640.0,
+                "idle_wait_ms": 10_000_000.0,
+                "received_output_seconds": 2.0,
+            },
+        )
 
     monkeypatch.setattr(i_gemini, "translate", fake_translate)
     return calls
@@ -142,5 +171,6 @@ def test_invalid_language_stops_before_api(fake_i_gemini, tmp_path):
 
 def test_runner_knows_gemini():
     from app.benchmark.runner import available_candidates, load_candidate
+
     assert "gemini_s2s" in available_candidates()
     assert isinstance(load_candidate("gemini_s2s"), c_gemini.GeminiCandidate)

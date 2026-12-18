@@ -1,15 +1,9 @@
 <section class="runs-page">
-
   <!-- benchmark konfiguration -->
   <details #configurationPanel class="configuration-panel" open>
-
     <summary class="configuration-toggle">
       <span class="configuration-heading">
-        <svg
-          class="configuration-heading-icon"
-          viewBox="0 0 24 24"
-          aria-hidden="true"
-        >
+        <svg class="configuration-heading-icon" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M4 7h9"></path>
           <path d="M17 7h3"></path>
           <circle cx="15" cy="7" r="2"></circle>
@@ -21,17 +15,12 @@
         <span>Benchmark-Konfiguration</span>
       </span>
 
-      <svg
-        class="collapse-chevron"
-        viewBox="0 0 24 24"
-        aria-hidden="true"
-      >
+      <svg class="collapse-chevron" viewBox="0 0 24 24" aria-hidden="true">
         <path d="m6 9 6 6 6-6"></path>
       </svg>
     </summary>
 
     <div class="configuration-content">
-
       <!-- 1. Kandidaten auswählen -->
       <div class="selection-heading">
         <h3>1. Candidates auswählen</h3>
@@ -44,16 +33,11 @@
 
       <!-- suche, filter, aktionen -->
       <div class="candidate-toolbar">
-
         <!-- kandidatensuche -->
         <label class="candidate-search">
           <span class="visually-hidden">Kandidaten suchen</span>
 
-          <svg
-            class="candidate-search-icon"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          >
+          <svg class="candidate-search-icon" viewBox="0 0 24 24" aria-hidden="true">
             <circle cx="11" cy="11" r="7"></circle>
             <path d="M20 20l-4-4"></path>
           </svg>
@@ -68,10 +52,7 @@
         </label>
 
         <!-- architekturtyp dropdown z.b S2S -->
-        <details
-          class="configuration-dropdown"
-          #architectureDropdown
-        >
+        <details class="configuration-dropdown" #architectureDropdown>
           <summary class="configuration-dropdown-toggle">
             <span>Architekturtyp: {{ selectedArchitecture }}</span>
 
@@ -80,15 +61,8 @@
             </svg>
           </summary>
 
-          <div
-            class="configuration-dropdown-options"
-            role="group"
-            aria-label="Architekturtypen"
-          >
-            @for (
-              architecture of availableArchitectureTypes;
-              track architecture
-            ) {
+          <div class="configuration-dropdown-options" role="group" aria-label="Architekturtypen">
+            @for (architecture of availableArchitectureTypes; track architecture) {
               <button
                 type="button"
                 class="configuration-dropdown-option"
@@ -109,29 +83,16 @@
         </details>
 
         <!-- auswahlaktionen -->
-        <button
-          type="button"
-          class="secondary-button"
-          (click)="selectAllFilteredCandidates()"
-        >
+        <button type="button" class="secondary-button" (click)="selectAllFilteredCandidates()">
           Alle auswählen
         </button>
 
-        <button
-          type="button"
-          class="secondary-button"
-          (click)="clearCandidateSelection()"
-        >
+        <button type="button" class="secondary-button" (click)="clearCandidateSelection()">
           Auswahl zurücksetzen
         </button>
 
         <!-- ansicht der provide -->
-        <div
-          class="view-switch"
-          role="group"
-          aria-label="Kandidatenansicht auswählen"
-        >
-
+        <div class="view-switch" role="group" aria-label="Kandidatenansicht auswählen">
           <!-- karussellansicht -->
           <button
             type="button"
@@ -166,16 +127,11 @@
               <rect x="14" y="14" width="7" height="7" rx="1"></rect>
             </svg>
           </button>
-
         </div>
       </div>
 
       <!-- provider karten -->
-      <div
-        class="candidate-display"
-        [class.carousel-layout]="candidateView === 'carousel'"
-      >
-
+      <div class="candidate-display" [class.carousel-layout]="candidateView === 'carousel'">
         <!-- karussell zurück -->
         @if (candidateView === 'carousel') {
           <button
@@ -198,20 +154,14 @@
           [class.grid-view]="candidateView === 'grid'"
         >
           @for (candidate of visibleCandidates; track candidate.id) {
-            <label
-              class="candidate-card"
-              [class.selected]="isCandidateSelected(candidate.id)"
-            >
+            <label class="candidate-card" [class.selected]="isCandidateSelected(candidate.id)">
               <input
                 type="checkbox"
                 [checked]="isCandidateSelected(candidate.id)"
                 (change)="toggleCandidateSelection(candidate.id)"
               />
 
-              <span
-                class="candidate-symbol"
-                aria-hidden="true"
-              >
+              <span class="candidate-symbol" aria-hidden="true">
                 {{ candidate.symbol }}
               </span>
 
@@ -228,9 +178,7 @@
               </span>
             </label>
           } @empty {
-            <p class="no-candidates">
-              Keine passenden Kandidaten gefunden.
-            </p>
+            <p class="no-candidates">Keine passenden Kandidaten gefunden.</p>
           }
         </div>
 
@@ -252,10 +200,7 @@
 
       <!-- paginator umblättern seite 1von2 -->
       @if (candidateView === 'grid' && gridPageCount > 1) {
-        <nav
-          class="candidate-pagination"
-          aria-label="Kandidatenseiten"
-        >
+        <nav class="candidate-pagination" aria-label="Kandidatenseiten">
           <button
             type="button"
             class="pagination-button"
@@ -288,20 +233,14 @@
 
       <!-- sprachen, testsets, run starten -->
       <div class="configuration-bottom-row">
-
         <!-- 2. Sprachen -->
         <div class="language-selection">
           <h3>2. Sprachen</h3>
 
           <details class="configuration-dropdown language-dropdown">
-            <summary
-              class="configuration-dropdown-toggle language-dropdown-toggle"
-            >
+            <summary class="configuration-dropdown-toggle language-dropdown-toggle">
               <span class="language-summary-chips">
-                @for (
-                  direction of selectedLanguageDirections;
-                  track direction
-                ) {
+                @for (direction of selectedLanguageDirections; track direction) {
                   <span class="language-chip">
                     {{ direction }}
                   </span>
@@ -317,10 +256,7 @@
 
             <!-- sprachen anzeigen -->
             <div class="configuration-dropdown-options language-dropdown-options">
-              @for (
-                direction of selectedLanguageDirections;
-                track direction
-              ) {
+              @for (direction of selectedLanguageDirections; track direction) {
                 <div class="language-dropdown-option">
                   {{ direction }}
                 </div>
@@ -335,10 +271,7 @@
         <div class="testset-selection">
           <h3>3. Testsets</h3>
 
-          <details
-            class="configuration-dropdown"
-            #testsetDropdown
-          >
+          <details class="configuration-dropdown" #testsetDropdown>
             <summary class="configuration-dropdown-toggle">
               <span>{{ selectedTestsetName }}</span>
 
@@ -352,10 +285,7 @@
               role="group"
               aria-label="Verfügbare Testsets"
             >
-              @for (
-                testset of availableTestsets;
-                track testset.id
-              ) {
+              @for (testset of availableTestsets; track testset.id) {
                 <button
                   type="button"
                   class="configuration-dropdown-option"
@@ -383,17 +313,12 @@
           disabled
           title="Benchmark-Ausführung wird später implementiert"
         >
-          <svg
-            class="start-run-icon"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          >
+          <svg class="start-run-icon" viewBox="0 0 24 24" aria-hidden="true">
             <path d="m8 5 11 7-11 7V5Z"></path>
           </svg>
 
           Run starten
         </button>
-
       </div>
     </div>
   </details>

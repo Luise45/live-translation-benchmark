@@ -39,6 +39,7 @@ missing_dialogue:
   checks: []
 """
 
+
 @pytest.fixture
 def data_dir(tmp_path, monkeypatch):
     """Mini dialogue with one client and one agent turn; BENCHMARK_DATA_DIR points to it."""
@@ -49,10 +50,20 @@ def data_dir(tmp_path, monkeypatch):
     meta = {
         "dialogue_id": "dtest",
         "turns": [
-            {"turn_id": "t01", "speaker": "client", "source_language": "es",
-             "target_language": "de", "audio_file": "t01_client.wav"},
-            {"turn_id": "t02", "speaker": "agent", "source_language": "de",
-             "target_language": "es", "audio_file": "t02_agent.wav"},
+            {
+                "turn_id": "t01",
+                "speaker": "client",
+                "source_language": "es",
+                "target_language": "de",
+                "audio_file": "t01_client.wav",
+            },
+            {
+                "turn_id": "t02",
+                "speaker": "agent",
+                "source_language": "de",
+                "target_language": "es",
+                "audio_file": "t02_agent.wav",
+            },
         ],
     }
     (folder / "dtest.json").write_text(json.dumps(meta), encoding="utf-8")
@@ -94,7 +105,9 @@ def _run_dir(results_dir):
     return run_dir
 
 
-def test_level_degrades_only_client_turns(data_dir, mini_levels, fake_degradation, tmp_path):
+def test_level_degrades_only_client_turns(
+    data_dir, mini_levels, fake_degradation, tmp_path
+):
     records = runner.run_level("mini", ["mock_s2s"], tmp_path / "results")
 
     client = [r for r in records if r.case_id == "dtest_t01"]
@@ -110,7 +123,9 @@ def test_level_degrades_only_client_turns(data_dir, mini_levels, fake_degradatio
     assert level_json["name"] == "mini"
 
 
-def test_temp_file_deleted_and_copy_kept(data_dir, mini_levels, fake_degradation, tmp_path):
+def test_temp_file_deleted_and_copy_kept(
+    data_dir, mini_levels, fake_degradation, tmp_path
+):
     runner.run_level("mini", ["mock_s2s"], tmp_path / "results", keep_degraded=True)
 
     assert len(fake_degradation) == 2
@@ -143,7 +158,9 @@ def test_old_path_without_level(data_dir, tmp_path):
         source_language="es",
         target_language="de",
     )
-    config = BenchmarkConfig(candidates=["mock_s2s"], cases=[case], output_dir=tmp_path / "results")
+    config = BenchmarkConfig(
+        candidates=["mock_s2s"], cases=[case], output_dir=tmp_path / "results"
+    )
 
     records = runner.run_benchmark(config)
 
@@ -156,8 +173,12 @@ def test_old_path_without_level(data_dir, tmp_path):
 def test_mock_rejects_stereo_like_a_provider(tmp_path):
     stereo = tmp_path / "stereo.wav"
     _write_wav(stereo, channels=2)
-    case = BenchmarkCase(id="stereo", audio_path=stereo, source_language="es", target_language="de")
-    config = BenchmarkConfig(candidates=["mock_s2s"], cases=[case], output_dir=tmp_path / "results")
+    case = BenchmarkCase(
+        id="stereo", audio_path=stereo, source_language="es", target_language="de"
+    )
+    config = BenchmarkConfig(
+        candidates=["mock_s2s"], cases=[case], output_dir=tmp_path / "results"
+    )
 
     (record,) = runner.run_benchmark(config)
 

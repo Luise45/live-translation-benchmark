@@ -23,12 +23,17 @@ class DeepLTranslationProvider:
         self._client = deepl.DeepLClient(api_key, timeout_s=10, max_retries=0)
 
     def translate(
-        self, text: str, *, target_language: str, source_language: str,
+        self,
+        text: str,
+        *,
+        target_language: str,
+        source_language: str,
     ) -> str:
         if self._client is None:
             raise RuntimeError("DeepL translator is closed.")
         result = self._client.translate_text(
-            text, source_lang=source_language.replace("_", "-").split("-")[0].upper(),
+            text,
+            source_lang=source_language.replace("_", "-").split("-")[0].upper(),
             target_lang=target_language,
         )
         return result.text

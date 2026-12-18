@@ -31,11 +31,15 @@ def cascade_with_fakes(monkeypatch):
     monkeypatch.delenv("ELEVENLABS_SPEED", raising=False)
     monkeypatch.delenv("CASCADE_SEGMENT_PAUSE_MS", raising=False)
     monkeypatch.setattr(c_deepgram_deepl_elevenlabs, "DeepgramSTTProvider", FakeSTT)
-    monkeypatch.setattr(c_deepgram_deepl_elevenlabs, "DeepLTranslationProvider", Translator)
+    monkeypatch.setattr(
+        c_deepgram_deepl_elevenlabs, "DeepLTranslationProvider", Translator
+    )
     monkeypatch.setattr(c_deepgram_deepl_elevenlabs, "ElevenLabsTTSProvider", FakeTTS)
 
 
-def test_runner_executes_cascade_in_both_directions_with_repetitions_and_errors(tmp_path, cascade_with_fakes):
+def test_runner_executes_cascade_in_both_directions_with_repetitions_and_errors(
+    tmp_path, cascade_with_fakes
+):
     client = tmp_path / "client.wav"
     agent = tmp_path / "agent.wav"
     client.write_bytes(make_wav(10, rate=16000))
@@ -43,20 +47,29 @@ def test_runner_executes_cascade_in_both_directions_with_repetitions_and_errors(
     cases = [
         BenchmarkCase("d1_t01", client, "en", "de", tags={"speaker": "client"}),
         BenchmarkCase("d1_t02", agent, "de", "en", tags={"speaker": "agent"}),
-        BenchmarkCase("d1_t03", tmp_path / "missing.wav", "en", "de", tags={"speaker": "client"}),
+        BenchmarkCase(
+            "d1_t03", tmp_path / "missing.wav", "en", "de", tags={"speaker": "client"}
+        ),
     ]
 
-    records = run_benchmark(BenchmarkConfig(
-        candidates=["cascade_deepgram_deepl_elevenlabs"], cases=cases,
-        repetitions=2, output_dir=tmp_path / "results",
-    ))
+    records = run_benchmark(
+        BenchmarkConfig(
+            candidates=["cascade_deepgram_deepl_elevenlabs"],
+            cases=cases,
+            repetitions=2,
+            output_dir=tmp_path / "results",
+        )
+    )
 
     assert len(records) == 6
     assert [r.error is None for r in records] == [True, True, True, True, False, False]
     assert all("FileNotFoundError" in r.error for r in records if r.error)
 
     (run_dir,) = (tmp_path / "results").iterdir()
-    saved = [json.loads(line) for line in (run_dir / "results.jsonl").read_text().splitlines()]
+    saved = [
+        json.loads(line)
+        for line in (run_dir / "results.jsonl").read_text().splitlines()
+    ]
     assert len(saved) == 6
     assert all("translated_audio" not in (row["result"] or {}) for row in saved)
     first = saved[0]["result"]
@@ -74,19 +87,26 @@ def test_runner_executes_cascade_in_both_directions_with_repetitions_and_errors(
     assert summary["de->en"]["speakers"] == ["agent"]
 
 
-def test_processing_failure_names_stage_in_runner_error(tmp_path, cascade_with_fakes, monkeypatch):
+def test_processing_failure_names_stage_in_runner_error(
+    tmp_path, cascade_with_fakes, monkeypatch
+):
     class FailingTranslator(Translator):
         def translate(self, text, *, source_language, target_language):
             raise ValueError("provider detail")
 
-    monkeypatch.setattr(c_deepgram_deepl_elevenlabs, "DeepLTranslationProvider", FailingTranslator)
+    monkeypatch.setattr(
+        c_deepgram_deepl_elevenlabs, "DeepLTranslationProvider", FailingTranslator
+    )
     audio = tmp_path / "input.wav"
     audio.write_bytes(make_wav(10, rate=16000))
 
-    (record,) = run_benchmark(BenchmarkConfig(
-        candidates=["cascade_deepgram_deepl_elevenlabs"],
-        cases=[BenchmarkCase("case", audio, "de", "en")], output_dir=tmp_path,
-    ))
+    (record,) = run_benchmark(
+        BenchmarkConfig(
+            candidates=["cascade_deepgram_deepl_elevenlabs"],
+            cases=[BenchmarkCase("case", audio, "de", "en")],
+            output_dir=tmp_path,
+        )
+    )
 
     assert "stage=translation" in record.error
     assert "segment_id=1" in record.error

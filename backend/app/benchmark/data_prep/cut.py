@@ -14,6 +14,7 @@ does not contain:
 - degradations
 - anything the runner calls during a benchmark run
 """
+
 from pathlib import Path
 
 

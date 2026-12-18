@@ -73,10 +73,8 @@ def load_level(name: str, config_path: Path = DEFAULT_CONFIG) -> Level:
     if not isinstance(cases, list) or not cases:
         raise ValueError(f"Level {name!r}: cases must be a non-empty list.")
     bad = [
-            c
-            for c in cases
-            if not isinstance(c, str) or "/" in c or c.endswith(".json")
-        ]
+        c for c in cases if not isinstance(c, str) or "/" in c or c.endswith(".json")
+    ]
     if bad:
         raise ValueError(
             f"Level {name!r}: cases must be dialogue IDs like d01, not paths: {bad}"

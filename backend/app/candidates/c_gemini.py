@@ -34,7 +34,6 @@ from scipy.signal import resample_poly
 
 from app.core.interfaces import Candidate, CandidateResult
 
-
 MODEL = "gemini-3.5-live-translate-preview"
 
 # Format that i_gemini.translate() expects
@@ -57,15 +56,36 @@ PRICING = {
 # Benchmark code / name -> BCP-47 code. Gemini supports 70+ languages,
 # so we only normalise here and do not keep a fixed list.
 _LANGUAGE_ALIASES = {
-    "deu": "de", "ger": "de", "german": "de", "deutsch": "de",
-    "eng": "en", "english": "en", "englisch": "en",
-    "spa": "es", "spanish": "es", "spanisch": "es",
-    "fra": "fr", "fre": "fr", "french": "fr", "französisch": "fr",
-    "tur": "tr", "turkish": "tr", "türkisch": "tr",
-    "ara": "ar", "arabic": "ar", "arabisch": "ar",
-    "rus": "ru", "russian": "ru", "russisch": "ru",
-    "ben": "bn", "bengali": "bn", "bangla": "bn", "bengalisch": "bn",
-    "est": "et", "estonian": "et", "estnisch": "et",
+    "deu": "de",
+    "ger": "de",
+    "german": "de",
+    "deutsch": "de",
+    "eng": "en",
+    "english": "en",
+    "englisch": "en",
+    "spa": "es",
+    "spanish": "es",
+    "spanisch": "es",
+    "fra": "fr",
+    "fre": "fr",
+    "french": "fr",
+    "französisch": "fr",
+    "tur": "tr",
+    "turkish": "tr",
+    "türkisch": "tr",
+    "ara": "ar",
+    "arabic": "ar",
+    "arabisch": "ar",
+    "rus": "ru",
+    "russian": "ru",
+    "russisch": "ru",
+    "ben": "bn",
+    "bengali": "bn",
+    "bangla": "bn",
+    "bengalisch": "bn",
+    "est": "et",
+    "estonian": "et",
+    "estnisch": "et",
 }
 
 
@@ -114,14 +134,21 @@ def prepare_audio(input_path: Path, work_dir: Path) -> tuple[Path, dict]:
     Returns (path for Gemini, info about the conversion).
     """
     with wave.open(str(input_path), "rb") as audio:
-        params = (audio.getnchannels(), audio.getsampwidth(),
-                  audio.getframerate(), audio.getcomptype())
+        params = (
+            audio.getnchannels(),
+            audio.getsampwidth(),
+            audio.getframerate(),
+            audio.getcomptype(),
+        )
         if audio.getnframes() == 0:
             raise ValueError("Input recording is empty")
 
     if params == (TARGET_CHANNELS, TARGET_SAMPWIDTH, TARGET_SAMPLE_RATE, "NONE"):
-        return input_path, {"converted": False, "original_sample_rate": TARGET_SAMPLE_RATE,
-                            "original_channels": TARGET_CHANNELS}
+        return input_path, {
+            "converted": False,
+            "original_sample_rate": TARGET_SAMPLE_RATE,
+            "original_channels": TARGET_CHANNELS,
+        }
 
     samples, rate, channels = _read_wav_as_float(input_path)
 
@@ -139,15 +166,22 @@ def prepare_audio(input_path: Path, work_dir: Path) -> tuple[Path, dict]:
         out.setframerate(TARGET_SAMPLE_RATE)
         out.writeframes(pcm16.tobytes())
 
-    return converted_path, {"converted": True, "original_sample_rate": rate,
-                            "original_channels": channels}
+    return converted_path, {
+        "converted": True,
+        "original_sample_rate": rate,
+        "original_channels": channels,
+    }
 
 
 def estimate_cost_usd(input_duration_s: float, output_duration_s: float) -> float:
     """Input and output audio are billed as tokens (25 tokens per second)."""
     tokens_per_s = PRICING["audio_tokens_per_second"]
-    input_cost = input_duration_s * tokens_per_s * PRICING["input_usd_per_1m_tokens"] / 1e6
-    output_cost = output_duration_s * tokens_per_s * PRICING["output_usd_per_1m_tokens"] / 1e6
+    input_cost = (
+        input_duration_s * tokens_per_s * PRICING["input_usd_per_1m_tokens"] / 1e6
+    )
+    output_cost = (
+        output_duration_s * tokens_per_s * PRICING["output_usd_per_1m_tokens"] / 1e6
+    )
     return round(input_cost + output_cost, 6)
 
 
@@ -203,7 +237,9 @@ class GeminiCandidate(Candidate):
             # 3. Call the integration and measure the time
             start = time.perf_counter()
             source_transcript, translated_transcript, latency = i_gemini.translate(
-                prepared_path, output_path, gemini_target,
+                prepared_path,
+                output_path,
+                gemini_target,
             )
             total_ms = (time.perf_counter() - start) * 1000.0
             # fair comparison: do not count the idle wait at the end
