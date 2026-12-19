@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-from app.benchmark.data_prep.audio_io import TARGET_SR, load_mono
+from app.benchmark.data_prep.audio_io import TARGET_SR, load_mono, resample
 
 SR = 24_000
 
@@ -42,3 +42,26 @@ def test_load_mono_returns_float_range(tmp_path):
     audio, _ = load_mono(path)
 
     assert np.all(np.abs(audio) <= 1.0)
+
+
+# --- resample ---------------------------------------------------------------
+
+def test_resample_halves_length():
+    """48 kHz -> 24 kHz should halve the number of samples."""
+    audio = tone(1, sr=48_000)
+    result = resample(audio, 48_000, 24_000)
+    assert len(result) == 24_000
+
+
+def test_resample_same_rate_is_identity():
+    """Same input and output rate should return the array unchanged."""
+    audio = tone(1)
+    result = resample(audio, SR, SR)
+    assert np.array_equal(result, audio)
+
+
+def test_resample_upsampling():
+    """24 kHz -> 48 kHz should double the number of samples."""
+    audio = tone(1)
+    result = resample(audio, 24_000, 48_000)
+    assert len(result) == 48_000  
