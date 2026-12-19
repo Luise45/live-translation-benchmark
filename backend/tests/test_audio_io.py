@@ -5,7 +5,8 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-from app.benchmark.data_prep.audio_io import TARGET_SR, load_mono, resample
+import pytest
+from app.benchmark.data_prep.audio_io import TARGET_SR, load_mono, resample, temp_wav
 
 SR = 24_000
 
@@ -65,3 +66,34 @@ def test_resample_upsampling():
     audio = tone(1)
     result = resample(audio, 24_000, 48_000)
     assert len(result) == 48_000  
+
+
+# --- temp_wav ---------------------------------------------------------------
+
+def test_temp_wav_creates_valid_file():
+    """temp_wav should write a valid WAV with correct sample rate and mono."""
+    audio = tone(1)
+    with temp_wav(audio, SR) as path:
+        assert Path(path).exists()
+        info = sf.info(path)
+        assert info.samplerate == SR
+        assert info.channels == 1
+
+
+def test_temp_wav_deletes_after_context():
+    """The temporary file must be gone after exiting the with-block."""
+    audio = tone(1)
+    with temp_wav(audio, SR) as path:
+        captured = path
+    assert not Path(captured).exists()
+
+
+def test_temp_wav_deletes_on_exception():
+    """The file must be cleaned up even if an exception occurs inside the block."""
+    audio = tone(1)
+    captured = None
+    with pytest.raises(RuntimeError):
+        with temp_wav(audio, SR) as path:
+            captured = path
+            raise RuntimeError("simulated candidate failure")
+    assert not Path(captured).exists()
