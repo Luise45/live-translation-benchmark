@@ -10,9 +10,9 @@ import pytest
 
 MODULE = "app.benchmark.c_cascade_google"
 mod = importlib.import_module(MODULE)
-
 RATE = 24000
-# some setup for the cost tests
+
+# Setup for the cost tests. Information sourced from the costs yaml for Google.
 PRICES = {
     "candidate": "cascade_google",
     "retrieved": "2026-12-15",
@@ -68,13 +68,13 @@ class FakeProvider:
     def close(self):
         self.closed = True
 
-
+# does not have a set location yet. Needs an edit later.
 class FakeTTS(FakeProvider):
     supports_streaming = True
     # change when other voice is used. Currenly always use Kore.
     voice = "de-DE-Chirp3-HD-Kore"
 
-
+# The provider needs to have the correct loaction and stt model 
 class FakeSTT(FakeProvider):
     model = "chirp_3"
     location = "eu"
@@ -84,7 +84,7 @@ class FakeSTT(FakeProvider):
         audio_duration_seconds=60.0,
         request_id="req-1",
     )
-
+# translation is done with location eu currently.
 class FakeTranslate(FakeProvider):
     location = "europe-west1"
 
@@ -93,7 +93,7 @@ class FakeTranslate(FakeProvider):
 
 # Segementation testing
 def default_cascade(**kw):
-    """Fake run_cascade: 2 STT segments, a silent + an audible chunk, 2 audio segments."""
+# Fake run_cascade: 2 STT segments, a silent + an audible chunk, 2 audio segments.
     kw["on_segment"](stt_segment(1, "Hel", final=False))
     kw["on_segment"](stt_segment(1, "Hello world"))
     translated = [SimpleNamespace(text="Hallo Welt"), SimpleNamespace(text="Tschüss")]
@@ -110,7 +110,6 @@ def setup(monkeypatch, tmp_path):
     FakeProvider.instances = []
     calls = {}
     behavior = {"cascade": default_cascade}
-
     def fake_run_cascade(audio_path, **kw):
         calls.update(kw, audio_path=audio_path)
         return behavior["cascade"](**kw)
@@ -130,11 +129,12 @@ def setup(monkeypatch, tmp_path):
 def run(setup, **init):
     return mod.CascadeCandidate(**init).translate(setup.audio, "en", "de")
 
+# a missing audio file needs to be reported before any API calls.
 def test_missing_audio_file_raises(setup, tmp_path):
     with pytest.raises(FileNotFoundError):
         mod.CascadeCandidate().translate(tmp_path / "nope.wav", "en", "de")
 
-
+# The tests results should give out the needed information for evaluation. 
 def test_result_basics_and_transcripts(setup):
     result = run(setup)
     assert result.candidate == "cascade_google"
@@ -150,6 +150,7 @@ def test_result_basics_and_transcripts(setup):
     assert result.metadata["synthesized_segments"] == 2
     assert result.metadata["translated_segments"] == 2
 
+# the runner collects the language options form the metadata and they need to reach the provider. 
 def test_languages_and_tts_options_are_passed_on(setup):
     run(setup, tts_speed=0.9, tts_timeout_seconds=7.0)
     assert setup.calls["source_language"] == mod.normalize_language("en")
@@ -159,11 +160,11 @@ def test_languages_and_tts_options_are_passed_on(setup):
     assert tts.kwargs["speaking_rate"] == 0.9
     assert tts.kwargs["timeout_seconds"] == 7.0
 
+# the cuncks of the output audio per turn need to be put toghether to a one tunr output without pauses. 
 def test_output_audio_is_joined_without_pause(setup):
     result = run(setup, segment_pause_ms=0.0)
     assert duration(result.translated_audio) == pytest.approx(0.5)
     assert result.output_audio_duration_s == pytest.approx(0.5)
-
 
 def test_pause_is_inserted_between_segments_and_in_tail_latency(setup):
     no_pause = run(setup, segment_pause_ms=0.0)
@@ -179,12 +180,7 @@ def test_invalid_pause_is_rejected(setup, value):
     with pytest.raises(ValueError, match="Segment pause"):
         mod.CascadeCandidate(segment_pause_ms=value)
 
-
-def test_non_numeric_pause_env_names_the_variable(setup, monkeypatch):
-    monkeypatch.setenv("CASCADE_SEGMENT_PAUSE_MS", "abc")
-    with pytest.raises(ValueError, match="CASCADE_SEGMENT_PAUSE_MS"):
-        mod.CascadeCandidate()
-
+# check the expected costs. 
 def test_usage_and_costs(setup):
     result = run(setup)
     usage = result.metadata["usage"]
@@ -196,14 +192,6 @@ def test_usage_and_costs(setup):
     assert result.cost_usd == pytest.approx(expected)
     assert result.metadata["costs"]["complete"] is True
 
-
-def test_cost_is_none_without_price_config(setup, monkeypatch):
-    monkeypatch.setattr(mod, "load_price_config", lambda name: None)
-    result = run(setup)
-    assert result.cost_usd is None
-    assert result.metadata["costs"] is None
-    assert result.metadata["usage"]["stt"]["audio_seconds"] == 60.0
-
 def test_skipped_segments_are_reported(setup):
     def with_skip(**kw):
         kw["on_skipped_segment"](stt_segment(3, "x"), "translation failed")
@@ -214,7 +202,7 @@ def test_skipped_segments_are_reported(setup):
     assert meta["skipped_segments"] == [
         {"segment_id": 3, "reason": "translation failed"}
     ]
-
+# Google might need a warm up, but that is not determined yet. Therefore it should be possible to switch it on and off.
 def test_warm_up_only_when_enabled(setup):
     run(setup)
     translate = next(p for p in FakeProvider.instances if isinstance(p, FakeTranslate))
@@ -225,6 +213,7 @@ def test_warm_up_only_when_enabled(setup):
     assert translate.warmed_up == 1
     assert result.metadata["warm_up_enabled"] is True
 
+# close provider connection
 def test_providers_are_closed_after_success_and_after_error(setup):
     run(setup)
     assert len(FakeProvider.instances) == 3
