@@ -30,6 +30,7 @@ def _require_credentials():
     if not _has_credentials():
         pytest.skip("no Google credentials (ADC / GOOGLE_APPLICATION_CREDENTIALS)")
 
+
 @pytest.fixture(scope="module")
 def english_wav(tmp_path_factory):
     # short english test(24 kHz, mono, PCM16).
@@ -46,6 +47,7 @@ def english_wav(tmp_path_factory):
     path = tmp_path_factory.mktemp("google_it") / "en.wav"
     path.write_bytes(wav)
     return path
+
 
 # testing translation together with the following tts.
 def test_translate_then_streaming_tts():
