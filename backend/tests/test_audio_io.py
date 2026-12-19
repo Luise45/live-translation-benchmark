@@ -3,10 +3,10 @@
 from pathlib import Path
 
 import numpy as np
+import pytest
 import soundfile as sf
 
-import pytest
-from app.benchmark.data_prep.audio_io import TARGET_SR, load_mono, resample, temp_wav
+from app.benchmark.data_prep.audio_io import load_mono, resample, temp_wav
 
 SR = 24_000
 
@@ -17,6 +17,7 @@ def tone(seconds, freq=440, amp=0.5, sr=SR):
 
 
 # --- load_mono --------------------------------------------------------------
+
 
 def test_load_mono_stereo_to_mono(tmp_path):
     """Stereo input should be averaged down to a single channel."""
@@ -47,6 +48,7 @@ def test_load_mono_returns_float_range(tmp_path):
 
 # --- resample ---------------------------------------------------------------
 
+
 def test_resample_halves_length():
     """48 kHz -> 24 kHz should halve the number of samples."""
     audio = tone(1, sr=48_000)
@@ -65,10 +67,11 @@ def test_resample_upsampling():
     """24 kHz -> 48 kHz should double the number of samples."""
     audio = tone(1)
     result = resample(audio, 24_000, 48_000)
-    assert len(result) == 48_000  
+    assert len(result) == 48_000
 
 
 # --- temp_wav ---------------------------------------------------------------
+
 
 def test_temp_wav_creates_valid_file():
     """temp_wav should write a valid WAV with correct sample rate and mono."""
