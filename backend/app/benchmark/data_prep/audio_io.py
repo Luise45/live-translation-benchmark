@@ -13,6 +13,8 @@ does not contain:
 - permanent file output
 """
 
+import os
+import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -48,5 +50,11 @@ def temp_wav(audio: np.ndarray, sr: int) -> Iterator[Path]:
     Needed because candidates expect a file path, not audio in memory.
     The file is removed even if the candidate call fails.
     """
-    raise NotImplementedError
-    yield  # pragma: no cover
+    tmp = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
+    tmp.close()  # close immediately so soundfile can open the file
+    try:
+        sf.write(tmp.name, audio, sr, subtype="PCM_16")
+        yield Path(tmp.name)
+    finally:
+        if os.path.exists(tmp.name):
+            os.unlink(tmp.name)
