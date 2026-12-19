@@ -1,13 +1,13 @@
 # Minimal integration tests against the real Google APIs.
 
-# Run with: uv run pytest -m integration tests/test_google_integration.py
+# Run with: uv run pytest -m tests/test_google_integration.py
 
 import importlib
 import os
 import pytest
 
 pytestmark = pytest.mark.integration
-CANDIDATE_MODULE = "app.benchmark.c_cascade_google"
+CANDIDATE_MODULE = "app.candidates.c_cascade_google"
 TEXT_EN = "Good morning. This is a short test."
 
 # Only call the API if the google authentication was succesful. 

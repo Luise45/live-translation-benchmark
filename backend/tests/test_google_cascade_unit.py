@@ -8,7 +8,7 @@ from io import BytesIO
 from types import SimpleNamespace
 import pytest
 
-MODULE = "app.benchmark.c_cascade_google"
+MODULE = "app.candidates.c_cascade_google"
 mod = importlib.import_module(MODULE)
 RATE = 24000
 
