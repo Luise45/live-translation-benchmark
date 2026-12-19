@@ -150,7 +150,6 @@ def test_result_basics_and_transcripts(setup):
     assert result.metadata["synthesized_segments"] == 2
     assert result.metadata["translated_segments"] == 2
 
-
 def test_languages_and_tts_options_are_passed_on(setup):
     run(setup, tts_speed=0.9, tts_timeout_seconds=7.0)
     assert setup.calls["source_language"] == mod.normalize_language("en")
@@ -186,7 +185,6 @@ def test_non_numeric_pause_env_names_the_variable(setup, monkeypatch):
     with pytest.raises(ValueError, match="CASCADE_SEGMENT_PAUSE_MS"):
         mod.CascadeCandidate()
 
-# test
 def test_usage_and_costs(setup):
     result = run(setup)
     usage = result.metadata["usage"]
