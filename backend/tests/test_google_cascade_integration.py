@@ -4,27 +4,48 @@
 
 import importlib
 import os
+
 import pytest
 
 pytestmark = pytest.mark.integration
 CANDIDATE_MODULE = "app.candidates.c_cascade_google"
 TEXT_EN = "Good morning. This is a short test."
 
-# Only call the API if the google authentication was succesful. 
+
+# Only call the API if the google authentication was succesful.
 def _has_credentials() -> bool:
     if os.getenv("GOOGLE_APPLICATION_CREDENTIALS"):
         return True
     try:
         import google.auth
+
         google.auth.default()
         return True
     except Exception:
         return False
 
+
 @pytest.fixture(autouse=True, scope="module")
 def _require_credentials():
     if not _has_credentials():
         pytest.skip("no Google credentials (ADC / GOOGLE_APPLICATION_CREDENTIALS)")
+
+@pytest.fixture(scope="module")
+def english_wav(tmp_path_factory):
+    # short english test(24 kHz, mono, PCM16).
+    from app.integrations.i_googleC_tts import GoogleTTSProvider
+
+    # not streaming option:
+    tts = GoogleTTSProvider(target_language="en")
+    try:
+        wav = tts.synthesize(TEXT_EN)
+    finally:
+        # close client at error
+        tts.close()
+
+    path = tmp_path_factory.mktemp("google_it") / "en.wav"
+    path.write_bytes(wav)
+    return path
 
 # testing translation together with the following tts.
 def test_translate_then_streaming_tts():
@@ -46,11 +67,14 @@ def test_translate_then_streaming_tts():
         translator.close()
         tts.close()
 
+
 def test_streaming_stt_recognizes_speech(english_wav):
     import threading
     import time
+
     from app.integrations.i_googleC_stt import GoogleStreamingSTTProvider
-   # speech to text is also streaming. Optional is non streaming. Perf counter for latency.
+
+    # speech to text is also streaming. Optional is non streaming. Perf counter for latency.
     stt = GoogleStreamingSTTProvider()
     segments = []
     try:
@@ -70,6 +94,7 @@ def test_streaming_stt_recognizes_speech(english_wav):
     assert stt.metadata.audio_finished_at_seconds is not None
     assert stt.metadata.request_id
 
+
 def test_cascade_candidate_end_to_end(english_wav):
     import wave
     from io import BytesIO
@@ -85,10 +110,10 @@ def test_cascade_candidate_end_to_end(english_wav):
     assert result.time_to_first_audio_ms is not None
     assert result.time_to_first_audio_ms > 0
     assert result.metadata["tts_streaming"] is True
-    # determine the metadata output 
+    # determine the metadata output
     usage = result.metadata["usage"]
     assert usage["stt"]["audio_seconds"] > 0
     assert usage["mt"]["characters"] > 0
     assert usage["tts"]["characters"] > 0
-    if result.metadata["costs"]: 
+    if result.metadata["costs"]:
         assert result.cost_usd is not None and result.cost_usd > 0
