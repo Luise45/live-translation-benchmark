@@ -15,7 +15,7 @@ does not contain:
 
 import os
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -44,7 +44,7 @@ def resample(audio: np.ndarray, sr_from: int, sr_to: int) -> np.ndarray:
 
 
 @contextmanager
-def temp_wav(audio: np.ndarray, sr: int) -> Iterator[Path]:
+def temp_wav(audio: np.ndarray, sr: int) -> Generator[Path, None, None]:
     """Write audio to a temporary 24 kHz mono PCM16 WAV, yield its path, delete it afterwards.
 
     Needed because candidates expect a file path, not audio in memory.
