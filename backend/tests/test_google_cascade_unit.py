@@ -184,6 +184,15 @@ def test_output_audio_is_joined_without_pause(setup):
     assert result.output_audio_duration_s == pytest.approx(0.5)
 
 
+def test_ttfa_uses_first_audible_chunk_not_first_chunk(setup):
+    result = run(setup)
+    assert result.metadata["time_to_first_chunk_ms"] is not None
+    assert result.time_to_first_audio_ms > result.metadata["time_to_first_chunk_ms"]
+    assert (
+        result.time_to_first_audio_ms - result.metadata["time_to_first_chunk_ms"] >= 15
+    )
+
+
 def test_pause_is_inserted_between_segments_and_in_tail_latency(setup):
     no_pause = run(setup, segment_pause_ms=0.0)
     pause = run(setup, segment_pause_ms=100.0)
@@ -210,6 +219,14 @@ def test_usage_and_costs(setup):
     expected = 0.016 + 11 * 20 / 1e6 + 17 * 30 / 1e6
     assert result.cost_usd == pytest.approx(expected)
     assert result.metadata["costs"]["complete"] is True
+
+
+def test_cost_is_none_without_price_config(setup, monkeypatch):
+    monkeypatch.setattr(mod, "load_price_config", lambda name: None)
+    result = run(setup)
+    assert result.cost_usd is None
+    assert result.metadata["costs"] is None
+    assert result.metadata["usage"]["stt"]["audio_seconds"] == 60.0
 
 
 def test_skipped_segments_are_reported(setup):
