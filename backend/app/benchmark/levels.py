@@ -121,15 +121,6 @@ def _parse_speakers(value: Any, level_name: str, field_name: str) -> list[str]:
     return list(value)
 
 
-def _parse_speakers(value: Any, level_name: str, field_name: str) -> list[str]:
-    """Check a speaker list; only client and agent are allowed."""
-    if not isinstance(value, list) or not value or not set(value) <= SPEAKERS:
-        raise ValueError(
-            f"Level {level_name!r}: {field_name} must be a non-empty list of {sorted(SPEAKERS)}."
-        )
-    return list(value)
-
-
 def _parse_condition(item: Any, level_name: str) -> Condition:
     """Turn one YAML condition entry into a Condition; check the factor name."""
     """Parse and validate the conditions list of a level.

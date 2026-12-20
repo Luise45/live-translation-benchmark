@@ -122,7 +122,7 @@ def _conditions_for(
     if case.tags.get("speaker") in degrade_speakers:
         return list(
             conditions
-        )  # degraded turns: only the conditions, no extra unmodified run
+        )  # degraded turns: only the conditions applied to baseline, no extra unmodified run
     return [None]  # e.g. agent turns: once, unmodified
 
 
