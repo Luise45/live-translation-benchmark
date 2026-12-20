@@ -79,9 +79,7 @@ class Level:
         default_factory=lambda: ["client"]
     )  # turns changed by conditions
     repetitions: int = 1
-    conditions: list[Condition] = field(
-        default_factory=list
-    )  # unmodified baseline always runs too
+    conditions: list[Condition] = field(default_factory=list)
     checks: list[str] = field(
         default_factory=list
     )  # keys in performance_checks.score.CHECKS

@@ -366,12 +366,38 @@ def main() -> None:
         action="store_true",
         help="Keep a copy of each degraded input in results/<run>/degraded/",
     )
-    parser.add_argument("--repetitions", type=int, default=1)
+    parser.add_argument(
+        "--repetitions", type=int, default=None
+    )  # None = not passed; lets main() reject it with --level. Defaults to 1 below.
     parser.add_argument("--output-dir", type=Path, default=Path("results"))
     args = parser.parse_args()
 
     if args.level and (args.metadata or args.audio):
         parser.error("Use only one of --level, --metadata or --audio")
+
+    if args.level:
+        ignored = [
+            flag
+            for flag, value in (
+                ("--repetitions", args.repetitions),
+                ("--source", args.source),
+                ("--target", args.target),
+            )
+            if value is not None
+        ]
+        if ignored:
+            parser.error(
+                f"{', '.join(ignored)} cannot be used with --level; "
+                "repetitions come from levels.yaml, languages from the metadata"
+            )
+
+    # --metadata reads languages per turn from the metadata file,
+    # so --source/--target would be silently ignored.
+    if args.metadata and (args.source or args.target):
+        parser.error(
+            "--source/--target cannot be used with --metadata; "
+            "languages are read per turn from the metadata"
+        )
 
     if args.level:
         try:
@@ -395,13 +421,14 @@ def main() -> None:
             ]
         else:
             parser.error(
-                "Use --level, --metadata, or --audio together with --source and --target"
+                "Use one of: --level, --metadata, or --audio with --source and --target"
             )
         records = run_benchmark(
             BenchmarkConfig(
                 candidates=args.candidates,
                 cases=cases,
-                repetitions=args.repetitions,
+                repetitions=args.repetitions
+                or 1,  # default 1 if --repetitions was not passed
                 output_dir=args.output_dir,
             )
         )

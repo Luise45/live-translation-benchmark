@@ -2,7 +2,6 @@
 # Fields: cases (required), checks (required), speakers, degrade_speakers, repetitions, conditions.
 # speakers:         turns sent to the candidate (default [client, agent])
 # degrade_speakers: turns changed by the conditions (default [client])
-# The unmodified recording always runs in addition to the listed conditions.
 # Candidates are not set here; choose them on the command line (--candidates).
 # Quote condition levels that look like numbers ("02"), otherwise YAML reads them as 2.
 #

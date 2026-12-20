@@ -132,6 +132,15 @@ def _parse_speakers(value: Any, level_name: str, field_name: str) -> list[str]:
 
 def _parse_condition(item: Any, level_name: str) -> Condition:
     """Turn one YAML condition entry into a Condition; check the factor name."""
+    """Parse and validate the conditions list of a level.
+
+    Checks the structure only: each entry is a mapping with 'factor'
+    and 'level', the factor exists in FACTORS, the level is a string,
+    and there are no duplicates. The contents of 'params' are NOT
+    validated (types, required keys, file paths); errors there only
+    show up during the run. Param validation per factor is planned
+    in ticket A (data_prep).
+    """
     if not isinstance(item, dict) or "factor" not in item or "level" not in item:
         raise ValueError(
             f"Level {level_name!r}: each condition needs factor and level."
