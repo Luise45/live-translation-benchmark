@@ -45,12 +45,14 @@ TURN = {
 REFERENCES = {"d01_t03": TURN}
 
 
-def _record(text, case_id="d01_t03", error=None, condition=None, repetition=1):
+def _record(
+    text, case_id="d01_t03", error=None, condition=None, repetition=1, target="de"
+):
     result = None
     if error is None:
         result = {
             "source_language": "es",
-            "target_language": "de",
+            "target_language": target,
             "translated_transcript": text,
         }
     return {
@@ -207,7 +209,7 @@ def _single_fact_refs(expected, variants=(), target="de"):
 
 
 def _found(expected, text, variants=(), target="de"):
-    record = _record(text, case_id="d01_t01")
+    record = _record(text, case_id="d01_t01", target=target)
     output = entities([record], _single_fact_refs(expected, variants, target))
     return output["per_turn"][0]["missed"] == []
 
@@ -233,3 +235,27 @@ def test_number_inside_longer_number_is_not_found():
 
 def test_wrong_digit_is_not_found():
     assert not _found("583174", "die Nummer ist 583147")
+
+
+# Layer B2: number words
+
+
+@pytest.mark.parametrize(
+    "expected, text, target",
+    [
+        ("583174", "Die Nummer ist fünf, acht, drei, eins, sieben, vier.", "de"),
+        ("24,90 €", "Die Rechnung über vierundzwanzig Euro neunzig.", "de"),
+        ("189,50 €", "dos cargos de ciento ochenta y nueve euros con cincuenta", "es"),
+        ("20 GB", "Mobil Flex veinte con veinte GB", "es"),
+    ],
+)
+def test_number_words_are_found(expected, text, target):
+    assert _found(expected, text, target=target)
+
+
+def test_number_words_flag_per_language():
+    output = entities(
+        [_record("x", case_id="d01_t01", target="et")],
+        _single_fact_refs("5", target="et"),
+    )
+    assert output["aggregated"][0]["number_words_supported"] is False

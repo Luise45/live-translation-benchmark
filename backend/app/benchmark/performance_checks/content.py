@@ -11,12 +11,20 @@ used by:
 import re
 import unicodedata
 
+from text_to_num import alpha2digit
+
 # Minimum number of expected items per group for status VALID (decision E5).
 MIN_ITEMS = 3
 
 
 # Languages written in Latin script; accents are removed only for these.
 LATIN_SCRIPT_LANGUAGES = {"de", "en", "es", "et", "fr", "tr"}
+
+# Languages for which number words are converted to digits (library text2num).
+# text2num 3.x supports da, de, en, es, fr, it, nl, pt; of our languages
+# ar, bn, et, ru, tr are not supported, there only digits are matched
+# (decision E3). Later option: LLM judge or own word lists.
+NUMBER_WORD_LANGUAGES = {"de", "en", "es", "fr"}
 
 # Currency words in the client languages, normalised to "eur".
 CURRENCY_PATTERN = re.compile(r"(?<!\w)(?:euros?|eurot?|eur|avro|евро|يورو|ইউরো)(?!\w)")
@@ -41,6 +49,8 @@ def _strip_accents(text: str) -> str:
 def _normalize(text: str, language: str) -> str:
     """Bring text into a comparable form (decision E3a).
 
+    - number words converted to digits for NUMBER_WORD_LANGUAGES:
+      "vierundzwanzig" -> "24", "cinco, ocho" -> "5, 8"
     - lower case, whitespace collapsed
     - accents removed for Latin-script languages only (other scripts use
       combining marks for letters)
@@ -49,7 +59,10 @@ def _normalize(text: str, language: str) -> str:
       "5, 8, 3" -> "583", "DE00 4826" -> "de004826"
     - spoken amounts: "24 eur 90" / "24 eur con 90" -> "2490 eur"
     """
-    text = unicodedata.normalize("NFC", text).casefold()
+    text = unicodedata.normalize("NFC", text)
+    if language in NUMBER_WORD_LANGUAGES:
+        text = alpha2digit(text, language)
+    text = text.casefold()
     if language in LATIN_SCRIPT_LANGUAGES:
         text = _strip_accents(text)
     text = text.replace("€", " eur ")
@@ -190,6 +203,7 @@ def entities(records: list[dict], references: dict[str, dict]) -> dict:
                 "condition": key[1],
                 "direction": key[2],
                 "text_source": "candidate",
+                "number_words_supported": target in NUMBER_WORD_LANGUAGES,
                 "turns_scored": 0,
                 "turns_failed": 0,
                 "turns_no_text": 0,
