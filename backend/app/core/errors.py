@@ -409,9 +409,14 @@ def log_benchmark_error(
     logger: logging.Logger,
     benchmark_error: BenchmarkError,
 ) -> None:
-
+    """Log status, category and retry rule; detail is already free of secrets."""
     logger.warning(
-        "Benchmark error: error_type=%s retry_allowed=%s",
+        "Benchmark error: error_type=%s status=%s category=%s retry_allowed=%s "
+        "request_started=%s detail=%s",
         type(benchmark_error).__name__,
+        benchmark_error.status,
+        benchmark_error.failure_category,
         benchmark_error.retry_allowed,
+        benchmark_error.request_started,
+        benchmark_error.detail,
     )
