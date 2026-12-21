@@ -1,0 +1,30 @@
+# Unit prices for Gemini 3.5 Live Translate (speech-to-speech); input and output audio are billed separately.
+# unit_price is used for the calculation; null means the price is not configured yet.
+candidate: gemini_s2s
+retrieved: 2026-12-10
+stages:
+  input_audio:
+    provider: google
+    model: gemini-3.5-live-translate-preview
+    plan: Gemini API, paid tier
+    billing: tokens_per_million
+    unit_price: 3.50
+    currency: USD
+    vat_included: false
+    audio_tokens_per_second: 25
+    note: Audio sent to the model; 25 audio tokens per second.
+    source: https://ai.google.dev/gemini-api/docs/pricing
+  output_audio:
+    provider: google
+    model: gemini-3.5-live-translate-preview
+    plan: Gemini API, paid tier
+    billing: tokens_per_million
+    unit_price: 21.00
+    currency: USD
+    vat_included: false
+    audio_tokens_per_second: 25
+    note: >-
+      All audio received from the model, also the silence it keeps sending
+      after the translation (billed by Google); 25 audio tokens per second.
+      Preview model, prices may change; please check before the final report.
+    source: https://ai.google.dev/gemini-api/docs/pricing
