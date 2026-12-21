@@ -5,7 +5,7 @@ import logging
 
 class BenchmarkError(Exception):
     user_message = "Bei der Benchmark-Ausführung ist ein Fehler aufgetreten."
-    """retry_allowed = False/True"""
+    retry_allowed = False  # was only a comment, log_benchmark_error() needs it
 
     def __init__(self) -> None:
         super().__init__(self.user_message)
