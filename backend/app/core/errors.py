@@ -226,6 +226,57 @@ _SDK_CLASSES: dict[str, type[BenchmarkError]] = {
     "ReadTimeout": ProviderTimeoutError,
 }
 
+# (text part, class). Checked in this order.
+_TEXT_RULES: list[tuple[str, type[BenchmarkError]]] = [
+    # our configuration
+    ("missing environment variable", BenchmarkInfrastructureError),
+    ("in .env", BenchmarkInfrastructureError),
+    ("no project id", BenchmarkInfrastructureError),
+    ("audio file not found", BenchmarkInfrastructureError),
+    # input that we prepared (our side)
+    ("input recording is empty", BenchmarkInfrastructureError),
+    ("input must be", BenchmarkInfrastructureError),
+    ("only 16-bit", BenchmarkInfrastructureError),
+    ("only uncompressed", BenchmarkInfrastructureError),
+    ("compressed wav", BenchmarkInfrastructureError),
+    ("input and output paths", BenchmarkInfrastructureError),
+    # unsupported language or function
+    ("unknown language code", UnsupportedCapabilityError),
+    ("language not supported", UnsupportedCapabilityError),
+    ("unsupported tts language", UnsupportedCapabilityError),
+    ("is not supported by", UnsupportedCapabilityError),
+    ("is not supported", UnsupportedCapabilityError),
+    # provider limits and access (also inside provider error events)
+    ("resource_exhausted", RateLimitError),
+    ("rate limit", RateLimitError),
+    ("too many requests", RateLimitError),
+    ("quota", RateLimitError),
+    ("permission_denied", ProviderAccessError),
+    ("unauthenticated", ProviderAccessError),
+    ("invalid api key", ProviderAccessError),
+    # missing or invalid output
+    ("only silence", InvalidProviderOutputError),
+    ("without translated audio", InvalidProviderOutputError),
+    ("without audible", InvalidProviderOutputError),
+    ("returned no audio", InvalidProviderOutputError),
+    ("returned no wav", InvalidProviderOutputError),
+    ("unexpected audio format", InvalidProviderOutputError),
+    ("different sample rates", InvalidProviderOutputError),
+    ("incomplete pcm16", InvalidProviderOutputError),
+    ("did not provide session metadata", InvalidProviderOutputError),
+    # setup did not finish: nothing was processed yet
+    ("no setupcomplete", ProviderTimeoutError),
+    ("did not finish within", ProviderTimeoutError),
+    ("closed the connection", ProviderConnectionError),
+    ("connection ended", ProviderConnectionError),
+]
+
+# Errors before the provider received any audio: retry cannot cause double processing.
+_NOT_STARTED_TEXT = (
+    "no setupcomplete",
+    "session request failed",
+)
+
 
 def _class_for_http_status(code: int) -> type[BenchmarkError] | None:
     if code in (401, 403):
@@ -259,7 +310,9 @@ def classify_error(exc: BaseException) -> BenchmarkError:
         return exc
 
     detail = f"{type(exc).__name__}: {exc}"
-    request_started = None
+    text = str(exc).lower()
+    # False = the provider surely did not start processing; None = unknown
+    request_started = False if any(t in text for t in _NOT_STARTED_TEXT) else None
 
     def make(cls: type[BenchmarkError]) -> BenchmarkError:
         if cls is RateLimitError:
@@ -276,6 +329,11 @@ def classify_error(exc: BaseException) -> BenchmarkError:
     if code is not None:
         cls = _class_for_http_status(code)
         if cls is not None:
+            return make(cls)
+
+    # 3. known messages
+    for part, cls in _TEXT_RULES:
+        if part in text:
             return make(cls)
 
     # 4. built-in exception types
