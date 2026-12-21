@@ -3,6 +3,7 @@
 import argparse
 import importlib
 import json
+import logging
 import os
 import shutil
 import time
@@ -17,10 +18,18 @@ from dotenv import load_dotenv
 from app.benchmark.data_prep.audio_io import load_mono, temp_wav
 from app.benchmark.data_prep.degradations import degrade
 from app.benchmark.levels import load_level
+from app.core.errors import (
+    SUCCESS,
+    classify_error,
+    log_benchmark_error,
+    sanitize_detail,
+)
 from app.core.interfaces import Candidate
 from app.core.models import BenchmarkCase, BenchmarkConfig, Condition, Level, RunRecord
 
 DEFAULT_SEED = 42  # same base seed as make_variants.py
+
+logger = logging.getLogger(__name__)
 
 # Candidate modules are imported only when a candidate is loaded.
 CANDIDATES: dict[str, tuple[str, str]] = {
@@ -108,9 +117,8 @@ def run_benchmark(
                     )
                     records.append(record)
                     _append_record(record, run_dir)
-                    print(
-                        f"[{'ERROR' if record.error else 'ok'}] {name} | {case.id} | {label} | rep {repetition}"
-                    )
+                    status = f"ERROR {record.error_category}" if record.error else "ok"
+                    print(f"[{status}] {name} | {case.id} | {label} | rep {repetition}")
     return records
 
 
@@ -154,11 +162,15 @@ def _run_one(
     condition: Condition | None = None,
     keep_degraded: bool = False,
 ) -> RunRecord:
+    """Run one case. Every error is classified (core/errors.py)."""
     seed = None if condition is None else DEFAULT_SEED + repetition - 1
     started_at = datetime.now(timezone.utc).isoformat()
     result, error, audio_file, wall_ms = _attempt_once(
         candidate, case, repetition, run_dir, condition, seed, keep_degraded
     )
+    if error is not None:
+        log_benchmark_error(logger, error)
+
     return RunRecord(
         candidate=candidate.name,
         case_id=case.id,
@@ -166,15 +178,18 @@ def _run_one(
         started_at=started_at,
         runner_wall_time_ms=round(wall_ms, 1),
         result=result,
-        error=error,
+        error=None if error is None else error.detail,
         audio_file=audio_file,
         condition=condition,
         seed=seed,
+        status=SUCCESS if error is None else error.status,
+        error_category=None if error is None else type(error).__name__,
+        failure_category=None if error is None else error.failure_category,
     )
 
 
 def _attempt_once(candidate, case, repetition, run_dir, condition, seed, keep_degraded):
-    """One call of the candidate. Returns (result, error text or None, audio_file, wall_ms)."""
+    """One call of the candidate. Returns (result, classified error or None, audio_file, wall_ms)."""
     result, error, audio_file = None, None, None
     start, wall_ms = None, None
     try:
@@ -202,7 +217,10 @@ def _attempt_once(candidate, case, repetition, run_dir, condition, seed, keep_de
             (run_dir / destination).write_bytes(result.translated_audio)
             audio_file = destination
     except Exception as exc:  # Keep a failed case from stopping other cases.
-        error = f"{type(exc).__name__}: {exc}"
+        error = classify_error(exc)
+        if not error.detail:
+            error.detail = sanitize_detail(f"{type(exc).__name__}: {exc}")
+        result, audio_file = None, None
     if wall_ms is None:
         wall_ms = 0.0 if start is None else (time.perf_counter() - start) * 1000.0
     return result, error, audio_file, wall_ms
