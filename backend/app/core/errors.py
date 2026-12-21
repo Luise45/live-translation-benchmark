@@ -132,6 +132,15 @@ class BenchmarkInfrastructureError(BenchmarkError):
     failure_category = "BENCHMARK_ERROR"
 
 
+class UnclassifiedError(BenchmarkError):
+    """An error we cannot assign. It is NOT counted as a provider failure;
+    the cause has to be checked and a rule added to classify_error()."""
+
+    user_message = "Unbekannter Fehler, Ursache prüfen."
+    status = BENCHMARK_ERROR
+    failure_category = "UNCLASSIFIED"
+
+
 class EvaluationError(BenchmarkError):
     user_message = "Die automatische Auswertung konnte nicht abgeschlossen werden."
     status = EVALUATION_ERROR
