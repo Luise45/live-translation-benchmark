@@ -30,7 +30,8 @@ CHUNK_MS = 100
 RECEIVE_TIMEOUT = 20
 # response while the text does not change, so we cannot wait for responses).
 POLL_SECONDS = 0.05
-
+# the text end are tolerated before the pause must start.
+END_TOLERANCE_CHUNKS = 2
 
 # helper to convert to mono if needed.
 def to_mono(pcm_data: bytes, channels: int) -> bytes:
@@ -106,6 +107,7 @@ class PauseSegmenter:
         self.sent_words: list[str] = []  # normalised words already sent as final
         self.text = ""  # latest interim text of the running utterance
         self.text_changed_at = 0.0
+        self.text_end: float | None = None
         self.promoted = 0
         self.mismatches = 0
 
@@ -116,10 +118,13 @@ class PauseSegmenter:
         return " ".join(text.split()[len(self.sent_words) :])
 
     # remember the newest interim and when its text last changed.
-    def observe(self, text: str, now: float) -> None:
+    def observe(self, text: str, now: float, end: float | None = None) -> None:
         if text != self.text:
             self.text = text
             self.text_changed_at = now
+            self.text_end = end
+        elif end:
+            self.text_end = end
 
     # returns the new words to send as final, or None if no promotion yet.
     def poll(self, now: float, trailing_silence: float) -> str | None:
@@ -143,6 +148,7 @@ class PauseSegmenter:
         remaining = self.remainder(text)
         self.sent_words = []
         self.text = ""
+        self.text_end = None
         return remaining
     
 # It defines the GCloud project, Eu location, chrip 3 Model. Uses the global Endpoint or other region. Opens a gRPC stream.
@@ -321,7 +327,6 @@ class GoogleStreamingSTTProvider:
             nonlocal previous_end
             has_end = end is not None and end > previous_end
             on_segment(
-
                 STTSegment(
                     segment_id=next_segment_id,
                     text=text,
@@ -330,12 +335,12 @@ class GoogleStreamingSTTProvider:
                     duration_seconds=(end - previous_end) if has_end else None,
                     received_at_seconds=time.perf_counter() - started_at,
                     # there is no separate speech_final in Google STT v2; final segments are marked with is_final is true
-                    speech_final==is_final,
+                    speech_final=is_final,
                 )
             )
             if is_final and has_end:
                 previous_end = end
-    try:
+        try:
             while not cancel_event.is_set():
                 try:
                     item = inbox.get(timeout=POLL_SECONDS)
@@ -384,10 +389,13 @@ class GoogleStreamingSTTProvider:
 
                 # pause rule by time: runs also when Google sends nothing new.
                 if segmenter is not None:
-                    promoted_text = segmenter.poll(
-                        time.perf_counter(), activity.trailing_silence()
+                     pause = (
+                        activity.silence_after(segmenter.text_end)
+                        if segmenter.text_end
+                        else activity.trailing_silence()
                     )
-                    if promoted_text:
+                     promoted_text = segmenter.poll(time.perf_counter(), pause)
+                     if promoted_text:
                         emit(promoted_text, is_final=True, end=latest_end)
                         metadata.promoted_segments += 1
                         next_segment_id += 1
@@ -397,7 +405,7 @@ class GoogleStreamingSTTProvider:
 
 
                    
-    finally:
+        finally:
             # Stop the sender and end the gRPC call, also after errors or cancel.
             stop.set()
             cancel = getattr(responses, "cancel", None)

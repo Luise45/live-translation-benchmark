@@ -52,7 +52,7 @@ class CascadeCandidate(Candidate):
     def __init__(
         self,
         *,
-        warm_up: bool = False,
+        warm_up: bool = True,
         tts_timeout_seconds: float = 10.0,
         tts_speed: float | None = None,
         segment_pause_ms: float | None = None,
@@ -274,6 +274,37 @@ class CascadeCandidate(Candidate):
                 "stt_pause_ms": stt_provider.pause_ms,
                 "stt_stable_ms": stt_provider.stable_ms,
                 "stt_voice_rms": stt_provider.voice_rms,
+                 # Diagnostic: when did the first interim text arrive (ms after input start)?
+                "stt_first_interim_ms": _ms(
+                    since_input(
+                        next(
+                            (
+                                s.received_at_seconds
+                                for s in stt_segments
+                                if not s.is_final
+                            ),
+                            None,
+                        )
+                    )
+                ),
+                # Diagnostic: one entry per final segment. end_audio_s is the audio
+                # position where the segment ends, received_ms is when it arrived,
+                # so received_ms/1000 - end_audio_s is the STT lag of that segment.
+                "stt_final_timeline": [
+                    {
+                        "segment_id": s.segment_id,
+                        "start_audio_s": s.start_seconds,
+                        "end_audio_s": (
+                            None
+                            if s.duration_seconds is None
+                            else s.start_seconds + s.duration_seconds
+                        ),
+                        "received_ms": _ms(since_input(s.received_at_seconds)),
+                        "text": s.text,
+                    }
+                    for s in stt_segments
+                    if s.is_final
+                ],
                 "usage": usage,
                 "costs": costs,
             },
