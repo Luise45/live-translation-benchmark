@@ -25,15 +25,26 @@ EVALUATION_ERROR = "EVALUATION_ERROR"
 
 
 class BenchmarkError(Exception):
-    """Base class. Every error carries status, category and a retry rule."""
+    """Base class. Every error carries status, category and a retry rule.
+
+    detail: short technical cause.
+    request_started: False = the provider did not start processing (safe to retry),
+        True = processing started, None = unknown. Retries are only allowed when it
+        is False, so a request is never processed (and billed) twice.
+    """
 
     user_message = "Bei der Benchmark-Ausführung ist ein Fehler aufgetreten."
     status = BENCHMARK_ERROR
     failure_category = "BENCHMARK_ERROR"
     retry_allowed = False
 
-    def __init__(self) -> None:
-        super().__init__(self.user_message)
+    def __init__(self, detail: str = "", *, request_started: bool | None = None):
+        self.detail = " ".join(str(detail or "").split())
+        self.request_started = request_started
+        message = self.user_message
+        if self.detail:
+            message = f"{message} ({self.detail})"
+        super().__init__(message)
 
 
 # --- provider errors: count as reliability failures (FAILED) ---------------
@@ -44,6 +55,10 @@ class RateLimitError(BenchmarkError):
     status = FAILED
     failure_category = "RATE_LIMIT"
     retry_allowed = True
+
+    def __init__(self, detail: str = "", *, request_started: bool | None = False):
+        # The provider rejected the request, so it was not processed.
+        super().__init__(detail, request_started=request_started)
 
 
 class ProviderTimeoutError(BenchmarkError):
