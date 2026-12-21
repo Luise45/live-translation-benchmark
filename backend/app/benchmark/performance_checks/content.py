@@ -11,6 +11,7 @@ used by:
 import re
 import unicodedata
 
+from babel.dates import get_month_names
 from text_to_num import alpha2digit
 
 # Minimum number of expected items per group for status VALID (decision E5).
@@ -29,13 +30,37 @@ NUMBER_WORD_LANGUAGES = {"de", "en", "es", "fr"}
 # Currency words in the client languages, normalised to "eur".
 CURRENCY_PATTERN = re.compile(r"(?<!\w)(?:euros?|eurot?|eur|avro|евро|يورو|ইউরো)(?!\w)")
 
-# Spaces, dots, commas, apostrophes or hyphens between two digits.
-DIGIT_SEPARATOR_PATTERN = re.compile(r"(?<=\d)[\s.,'\-]+(?=\d)")
+# Spaces, dots, commas, apostrophes, hyphens or Arabic separators between two digits.
+DIGIT_SEPARATOR_PATTERN = re.compile(r"(?<=\d)[\s.,'\-\u066b\u066c]+(?=\d)")
 
 # Amount spoken as "<euros> eur [con|und|and|et|ja] <cents>".
 SPOKEN_AMOUNT_PATTERN = re.compile(
     r"(?<!\d)(\d+) eur (?:(?:con|und|and|et|ja|ve) )?(\d{2})(?!\d)"
 )
+
+# All client languages plus German; month names come from Babel (CLDR data).
+# Arabic also gets the Levantine month names (e.g. "تشرين الثاني" for November).
+MONTH_NAME_LOCALES = {
+    "ar": ["ar", "ar_SY"],
+    "bn": ["bn"],
+    "de": ["de"],
+    "en": ["en"],
+    "es": ["es"],
+    "et": ["et"],
+    "fr": ["fr"],
+    "ru": ["ru"],
+    "tr": ["tr"],
+}
+
+# Ordinal or case endings directly after the day: "1.", "1º", "1er", "1st", "1-го".
+DAY_SUFFIX = r"(?:\.|º|ª|er|re|st|nd|rd|th|-?го|-?е|-?ого)?"
+
+# Words allowed between day and month: "1 de noviembre", "1st of November".
+DAY_MONTH_LINK = r"(?:\s*(?:de|of|the|من)\s+|\s*)"
+
+# Numeric dates, always read as day.month.year (decision B3).
+NUMERIC_DATE_PATTERN = re.compile(r"(?<![\d.,])(\d{1,2})[./](\d{1,2})[./](\d{4})(?!\d)")
+NUMERIC_DATE_NO_YEAR_PATTERN = re.compile(r"(?<![\d.,])(\d{1,2})\.(\d{1,2})\.(?!\d)")
 
 
 def _strip_accents(text: str) -> str:
@@ -46,25 +71,161 @@ def _strip_accents(text: str) -> str:
     )
 
 
+def _to_ascii_digits(text: str) -> str:
+    """Replace digits of other scripts with 0-9, e.g. Arabic "٢٠٢٥" -> "2025"."""
+    return "".join(
+        str(unicodedata.decimal(c)) if c.isdecimal() and not c.isascii() else c
+        for c in text
+    )
+
+
+def _normalize_month_name(name: str, language: str) -> str:
+    name = name.casefold().rstrip(".")
+    return _strip_accents(name) if language in LATIN_SCRIPT_LANGUAGES else name
+
+
+def _month_names(language: str) -> dict[str, int]:
+    """Map every month name and abbreviation of a language to its number."""
+    names = {}
+    for locale in MONTH_NAME_LOCALES.get(language, []):
+        for width in ("wide", "abbreviated"):
+            for context in ("format", "stand-alone"):
+                for number, name in get_month_names(
+                    width, context=context, locale=locale
+                ).items():
+                    names[_normalize_month_name(name, language)] = number
+    return names
+
+
+MONTH_NAMES = {language: _month_names(language) for language in MONTH_NAME_LOCALES}
+
+
+# Languages whose month names take case endings ("novembril", "kasımda").
+INFLECTED_MONTH_LANGUAGES = {"et", "tr"}
+
+
+def _month_alternation(language: str) -> str:
+    """Regex alternation of all month names, longest first.
+
+    Names must end at a word boundary ("dec" must not match "decision"),
+    except in INFLECTED_MONTH_LANGUAGES, where an ending may follow.
+    """
+    names = sorted(MONTH_NAMES[language], key=len, reverse=True)
+    ending = r"\w*" if language in INFLECTED_MONTH_LANGUAGES else r"(?!\w)"
+    return "|".join(re.escape(name) + ending for name in names)
+
+
+def _month_number(matched: str, language: str) -> int:
+    """Month number for a matched name, also with an inflection ending."""
+    name = max((n for n in MONTH_NAMES[language] if matched.startswith(n)), key=len)
+    return MONTH_NAMES[language][name]
+
+
+# "1 de noviembre de 2025", "1. November 2025", "1 ноября 2025 года", "1 kasım".
+DAY_MONTH_PATTERNS = {
+    language: re.compile(
+        rf"(?<!\d)(\d{{1,2}}){DAY_SUFFIX}{DAY_MONTH_LINK}(?P<month>{_month_alternation(language)})\.?"
+        r"(?:\s*,?\s*(?:(?:de|del|of)\s+)?(\d{4})(?!\d))?"
+    )
+    for language in MONTH_NAMES
+}
+
+# English month first: "November 1, 2025", "November 1st".
+MONTH_DAY_PATTERN_EN = re.compile(
+    rf"(?P<month>{_month_alternation('en')})\.?\s+(?:the\s+)?(\d{{1,2}})(?:st|nd|rd|th)?(?!\d)"
+    r"(?:\s*,?\s*(\d{4})(?!\d))?"
+)
+
+# A day word directly before or after a month name ("ersten november",
+# "uno de noviembre", "november first"). Only used for NUMBER_WORD_LANGUAGES.
+DAY_WORD_PATTERNS = {
+    language: re.compile(
+        rf"(?<!\w)([^\W\d_]+)(?={DAY_MONTH_LINK}(?:{_month_alternation(language)}))"
+    )
+    for language in NUMBER_WORD_LANGUAGES
+}
+MONTH_DAY_WORD_PATTERN_EN = re.compile(
+    rf"((?:{_month_alternation('en')})\s+(?:the\s+)?)([^\W\d_]+)"
+)
+
+
+def _date_token(day: int, month: int, year: str | None) -> str:
+    """Canonical date form: "d<MMDD>" plus "y<YYYY>" if a year is given.
+
+    A reference without year ("d1101") also matches a text with year
+    ("d1101y2025"); a reference with year needs the year in the text.
+    """
+    return f" d{month:02d}{day:02d}" + (f"y{year}" if year else "") + " "
+
+
+def _replace_date(match: re.Match, day: str, month: int, year: str | None) -> str:
+    day_number = int(day)
+    if not (1 <= day_number <= 31 and 1 <= month <= 12):
+        return match.group(0)
+    return _date_token(day_number, month, year)
+
+
+def _convert_day_word(word: str, language: str) -> str:
+    """Convert a single day word, also "first" / "uno" (below the text2num threshold)."""
+    return alpha2digit(word, language, threshold=0)
+
+
+def _normalize_dates(text: str, language: str) -> str:
+    """Turn dates into the canonical form of _date_token (decision B3)."""
+    if language in DAY_WORD_PATTERNS:
+        text = DAY_WORD_PATTERNS[language].sub(
+            lambda m: _convert_day_word(m.group(1), language), text
+        )
+    if language == "en":
+        text = MONTH_DAY_WORD_PATTERN_EN.sub(
+            lambda m: m.group(1) + _convert_day_word(m.group(2), "en"), text
+        )
+    text = NUMERIC_DATE_PATTERN.sub(
+        lambda m: _replace_date(m, m.group(1), int(m.group(2)), m.group(3)), text
+    )
+    text = NUMERIC_DATE_NO_YEAR_PATTERN.sub(
+        lambda m: _replace_date(m, m.group(1), int(m.group(2)), None), text
+    )
+    if language in DAY_MONTH_PATTERNS:
+        text = DAY_MONTH_PATTERNS[language].sub(
+            lambda m: _replace_date(
+                m, m.group(1), _month_number(m.group("month"), language), m.group(3)
+            ),
+            text,
+        )
+    if language == "en":
+        text = MONTH_DAY_PATTERN_EN.sub(
+            lambda m: _replace_date(
+                m, m.group(2), _month_number(m.group("month"), "en"), m.group(3)
+            ),
+            text,
+        )
+    return text
+
+
 def _normalize(text: str, language: str) -> str:
     """Bring text into a comparable form (decision E3a).
 
+    - digits of other scripts converted: "٢٠٢٥" / "২০২৫" -> "2025"
     - number words converted to digits for NUMBER_WORD_LANGUAGES:
       "vierundzwanzig" -> "24", "cinco, ocho" -> "5, 8"
     - lower case, whitespace collapsed
     - accents removed for Latin-script languages only (other scripts use
       combining marks for letters)
+    - dates: "01.11.2025" / "1 de noviembre de 2025" -> "d1101y2025",
+      "1. November" -> "d1101" (see _normalize_dates)
     - currency: "€", "euro", "euros", "eurot" ... -> "eur"
     - separators between digits removed: "24,90" / "24.90" -> "2490",
       "5, 8, 3" -> "583", "DE00 4826" -> "de004826"
     - spoken amounts: "24 eur 90" / "24 eur con 90" -> "2490 eur"
     """
-    text = unicodedata.normalize("NFC", text)
+    text = _to_ascii_digits(unicodedata.normalize("NFC", text))
     if language in NUMBER_WORD_LANGUAGES:
         text = alpha2digit(text, language)
     text = text.casefold()
     if language in LATIN_SCRIPT_LANGUAGES:
         text = _strip_accents(text)
+    text = _normalize_dates(text, language)
     text = text.replace("€", " eur ")
     text = CURRENCY_PATTERN.sub("eur", text)
     text = DIGIT_SEPARATOR_PATTERN.sub("", text)

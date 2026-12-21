@@ -24,6 +24,7 @@ dependencies = [
     "google-cloud-texttospeech>=2.38.0",
     "google-auth>=2.63.6",
     "text2num>=3.1.0",
+    "babel>=2.19.0",
 ]
 
 [dependency-groups]

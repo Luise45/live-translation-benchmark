@@ -259,3 +259,53 @@ def test_number_words_flag_per_language():
         _single_fact_refs("5", target="et"),
     )
     assert output["aggregated"][0]["number_words_supported"] is False
+
+
+# Layer B3: dates
+
+
+@pytest.mark.parametrize(
+    "expected, text, target",
+    [
+        ("01.11.2025", "Ihr Vertrag läuft seit dem 1.11.2025.", "de"),
+        (
+            "01.11.2025",
+            "Ihr Vertrag läuft seit dem ersten November zweitausendfünfundzwanzig.",
+            "de",
+        ),
+        (
+            "01.11.2025",
+            "Su contrato está vigente desde el 1 de noviembre de 2025.",
+            "es",
+        ),
+        ("01.11.2025", "desde el primero de noviembre de dos mil veinticinco", "es"),
+        ("01.11.2025", "since November 1st, 2025", "en"),
+        ("01.11.2025", "since the first of November 2025", "en"),
+        ("01.11.2025", "depuis le 1er novembre 2025", "fr"),
+        ("01.11.2025", "alates 1. novembrist 2025", "et"),
+        ("01.11.2025", "1 Kasım 2025 tarihinden beri", "tr"),
+        ("01.11.2025", "с 1 ноября 2025 года", "ru"),
+        ("01.11.2025", "منذ ١ نوفمبر ٢٠٢٥", "ar"),
+        ("01.11.2025", "منذ 1 تشرين الثاني 2025", "ar"),
+        ("01.11.2025", "১ নভেম্বর ২০২৫ থেকে", "bn"),
+        ("01.11.", "am 1. November 2025", "de"),
+    ],
+)
+def test_dates_are_found(expected, text, target):
+    assert _found(expected, text, target=target)
+
+
+@pytest.mark.parametrize(
+    "expected, text, target",
+    [
+        ("01.11.2025", "am 1. November", "de"),  # year missing
+        ("01.11.2025", "am 1. November 2026", "de"),  # wrong year
+        ("01.11.2025", "on 11/01/2025", "en"),  # US format is read as 11 January
+    ],
+)
+def test_wrong_or_incomplete_dates_are_not_found(expected, text, target):
+    assert not _found(expected, text, target=target)
+
+
+def test_month_abbreviation_does_not_match_inside_words():
+    assert not _found("01.12.2025", "I have 1 decision for 2025", target="en")
