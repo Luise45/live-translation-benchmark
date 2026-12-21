@@ -12,6 +12,8 @@ does not contain:
 """
 
 import logging
+import os
+import re
 
 # ---------------------------------------------------------------------------
 # Status values (specification chapter 13). Only FAILED counts as a
@@ -23,11 +25,14 @@ UNSUPPORTED = "UNSUPPORTED"
 BENCHMARK_ERROR = "BENCHMARK_ERROR"
 EVALUATION_ERROR = "EVALUATION_ERROR"
 
+MAX_DETAIL_LENGTH = 300
+REDACTED = "***"
+
 
 class BenchmarkError(Exception):
     """Base class. Every error carries status, category and a retry rule.
 
-    detail: short technical cause.
+    detail: short technical cause, cleaned of secrets (see sanitize_detail).
     request_started: False = the provider did not start processing (safe to retry),
         True = processing started, None = unknown. Retries are only allowed when it
         is False, so a request is never processed (and billed) twice.
@@ -39,7 +44,7 @@ class BenchmarkError(Exception):
     retry_allowed = False
 
     def __init__(self, detail: str = "", *, request_started: bool | None = None):
-        self.detail = " ".join(str(detail or "").split())
+        self.detail = sanitize_detail(detail)
         self.request_started = request_started
         message = self.user_message
         if self.detail:
@@ -145,6 +150,39 @@ class EvaluationError(BenchmarkError):
     user_message = "Die automatische Auswertung konnte nicht abgeschlossen werden."
     status = EVALUATION_ERROR
     failure_category = "EVALUATION_ERROR"
+
+
+# ---------------------------------------------------------------------------
+# Security: error texts are written to results.jsonl and logs, so they must
+# not contain keys or tokens.
+# ---------------------------------------------------------------------------
+_SECRET_PATTERNS = [
+    # key=..., token=..., api_key: ... (URLs, query strings, JSON)
+    re.compile(
+        r"(?i)((?:api[_-]?key|key|token|secret|password|auth)[\"']?\s*[=:]\s*[\"']?)[^\s&\"',;)]+"
+    ),
+    # Authorization headers: Bearer ..., DeepL-Auth-Key ...
+    re.compile(r"(?i)((?:bearer|deepl-auth-key)\s+)[^\s\"',;)]+"),
+    # known key formats: OpenAI sk-..., Google AIza... and AQ....
+    re.compile(
+        r"()\b(?:sk-[A-Za-z0-9_\-]{10,}|AIza[0-9A-Za-z_\-]{20,}|AQ\.[0-9A-Za-z_\-]{10,})"
+    ),
+]
+_SECRET_ENV_NAME = re.compile(r"(?i)(KEY|TOKEN|SECRET|PASSWORD)")
+
+
+def sanitize_detail(text: str) -> str:
+    """Remove secrets from an error text and shorten it."""
+    text = " ".join(str(text or "").split())
+    # values of secret environment variables, e.g. GEMINI_API_KEY
+    for name, value in os.environ.items():
+        if value and len(value) >= 8 and _SECRET_ENV_NAME.search(name):
+            text = text.replace(value, REDACTED)
+    for pattern in _SECRET_PATTERNS:
+        text = pattern.sub(lambda m: m.group(1) + REDACTED, text)
+    if len(text) > MAX_DETAIL_LENGTH:
+        text = text[: MAX_DETAIL_LENGTH - 3] + "..."
+    return text
 
 
 def log_benchmark_error(
