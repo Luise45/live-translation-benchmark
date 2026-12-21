@@ -191,9 +191,7 @@ def translate(audio_path: Path, output_path: Path, target_language: str = "en"):
                     raise RuntimeError("Received unexpected audio format")
                 # Decode Base64 back into audio bytes. Non-empty chunks are stored in the order received.
                 data = base64.b64decode(event["delta"], validate=True)
-                print(
-                    f"{received_at - timing['input_start']:6.2f}s  {len(data):6d} bytes  peak={max(data) if data else 0}"
-                )
+                # print(f"{received_at - timing['input_start']:6.2f}s  {len(data):6d} bytes  peak={max(data) if data else 0}")
                 if data:
                     audio_chunks.append(data)
                     if not _is_silent(data):

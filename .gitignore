@@ -32,7 +32,10 @@ test.py
 /backend/app/integrations/smoke_test_google.py
 testdata/
 
-
+# files to find the opneAI Problem
+/backend/openai_translate_diag.py
+/backend/analyze_silence.py
+/backend/out_diag
 
 # --- XY-44: Noise Test Data ---
 # We do not commit large audio files directly to keep the repo size small.
