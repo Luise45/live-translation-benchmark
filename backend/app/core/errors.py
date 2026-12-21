@@ -271,6 +271,16 @@ _TEXT_RULES: list[tuple[str, type[BenchmarkError]]] = [
     ("connection ended", ProviderConnectionError),
 ]
 
+# Provider error events that no rule above matched ("Gemini: {...}").
+_PROVIDER_PREFIXES = (
+    "gemini:",
+    "deepl:",
+    "openai:",
+    "live interpreter failed",
+    "elevenlabs http",
+    "deepl session request failed",
+)
+
 # Errors before the provider received any audio: retry cannot cause double processing.
 _NOT_STARTED_TEXT = (
     "no setupcomplete",
@@ -309,6 +319,18 @@ def classify_error(exc: BaseException) -> BenchmarkError:
     if isinstance(exc, BenchmarkError):
         return exc
 
+    # wrapped errors: "Audio sending failed" (from sender thread), cascade stage errors
+    cause = exc.__cause__
+    if cause is not None and (
+        "audio sending failed" in str(exc).lower()
+        or type(exc).__name__ == "CascadeProcessingError"
+    ):
+        inner = classify_error(cause)
+        stage = getattr(exc, "stage", None)
+        if stage and not isinstance(inner, UnclassifiedError):
+            inner.detail = sanitize_detail(f"stage={stage}: {inner.detail}")
+        return inner
+
     detail = f"{type(exc).__name__}: {exc}"
     text = str(exc).lower()
     # False = the provider surely did not start processing; None = unknown
@@ -345,6 +367,10 @@ def classify_error(exc: BaseException) -> BenchmarkError:
         return ProviderConnectionError(detail, request_started=False)
     if isinstance(exc, ConnectionError):
         return make(ProviderConnectionError)
+
+    # 5. provider reported an error we do not know
+    if text.startswith(_PROVIDER_PREFIXES):
+        return make(UnexpectedProviderError)
 
     # 6. everything else: not a provider error
     return UnclassifiedError(detail)
