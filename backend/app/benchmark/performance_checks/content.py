@@ -25,7 +25,9 @@ def _collect_items(turn: dict) -> list[dict]:
     kind "term": entry from terminology
 
     candidates: every text that counts as found (expected_value plus variants).
-    A term whose candidates overlap a critical fact is skipped (counted once).
+    A term is skipped if one of its accepted_translations is identical
+    (ignoring case and spacing) to a candidate of a critical fact in the
+    same turn, so the same text is not counted twice.
     """
     items = []
     fact_candidates = set()
@@ -62,9 +64,122 @@ def _is_found(item: dict, normalized_text: str) -> bool:
     return any(_normalize(c) in normalized_text for c in item["candidates"])
 
 
-def entities(records: list[dict], references: dict[str, dict]) -> dict:
-    """Check names, numbers, amounts, contract numbers and IBANs in the translation.
+def _condition_label(condition: dict | None) -> str:
+    """Return a readable label for the condition of a run.
 
-    accepted_target_variants from the metadata count as correct.
+    Used as part of the group key, so results with and without audio changes
+    are counted separately. None (unmodified input) becomes "unmodified",
+    otherwise "<factor>/<level>", e.g. "noise/stark".
     """
-    raise NotImplementedError
+    if condition is None:
+        return "unmodified"
+    return f"{condition['factor']}/{condition['level']}"
+
+
+def _status(expected: int) -> str:
+    """Return the status for a count of expected items (decision E5).
+
+    N/A: nothing to check in this group.
+    INSUFFICIENT_DATA: fewer than MIN_ITEMS; value is reported but marked.
+    VALID: enough items for a meaningful value.
+    """
+    if expected == 0:
+        return "N/A"
+    if expected < MIN_ITEMS:
+        return "INSUFFICIENT_DATA"
+    return "VALID"
+
+
+def entities(records: list[dict], references: dict[str, dict]) -> dict:
+    """Check which critical facts and terms appear in the translated text.
+
+    Layer A: recall only (found / expected), compared without case and spacing
+    differences. expected_value and accepted_target_variants count as correct.
+
+    Text source: result.translated_transcript (decision E4, text_source "candidate").
+    Records with an error are not scored (they belong to reliability).
+
+    Returns {"aggregated": [...], "per_turn": [...]}; one aggregated entry per candidate,
+    condition and language direction.
+    """
+    aggregated: dict[tuple, dict] = {}
+    per_turn = []
+
+    for record in records:
+        reference = references.get(record["case_id"])
+        result = record.get("result")
+        source = (
+            result["source_language"]
+            if result
+            else (reference or {}).get("source_language")
+        )
+        target = (
+            result["target_language"]
+            if result
+            else (reference or {}).get("target_language")
+        )
+        key = (
+            record["candidate"],
+            _condition_label(record.get("condition")),
+            f"{source}-{target}",
+        )
+
+        group = aggregated.setdefault(
+            key,
+            {
+                "candidate": key[0],
+                "condition": key[1],
+                "direction": key[2],
+                "text_source": "candidate",
+                "turns_scored": 0,
+                "turns_failed": 0,
+                "turns_no_text": 0,
+                "turns_missing_reference": 0,
+                "counts": {
+                    kind: {"expected": 0, "found": 0}
+                    for kind in ("value", "statement", "term")
+                },
+            },
+        )
+
+        turn_entry = {
+            "candidate": record["candidate"],
+            "case_id": record["case_id"],
+            "repetition": record.get("repetition"),
+            "condition": key[1],
+        }
+
+        if reference is None:
+            group["turns_missing_reference"] += 1
+            per_turn.append({**turn_entry, "status": "MISSING"})
+            continue
+        if record.get("error") or result is None:
+            group["turns_failed"] += 1
+            per_turn.append({**turn_entry, "status": "FAILED"})
+            continue
+        text = result.get("translated_transcript")
+        if not text:
+            group["turns_no_text"] += 1
+            per_turn.append({**turn_entry, "status": "N/A"})
+            continue
+
+        normalized_text = _normalize(text)
+        missed = []
+        for item in _collect_items(reference):
+            counts = group["counts"][item["kind"]]
+            counts["expected"] += 1
+            if _is_found(item, normalized_text):
+                counts["found"] += 1
+            else:
+                missed.append(item["id"])
+        group["turns_scored"] += 1
+        per_turn.append({**turn_entry, "status": "VALID", "missed": missed})
+
+    for group in aggregated.values():
+        for counts in group["counts"].values():
+            counts["recall"] = (
+                counts["found"] / counts["expected"] if counts["expected"] else None
+            )
+            counts["status"] = _status(counts["expected"])
+
+    return {"groups": list(aggregated.values()), "turns": per_turn}
