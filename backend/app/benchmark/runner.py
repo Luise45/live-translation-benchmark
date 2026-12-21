@@ -156,6 +156,25 @@ def _run_one(
 ) -> RunRecord:
     seed = None if condition is None else DEFAULT_SEED + repetition - 1
     started_at = datetime.now(timezone.utc).isoformat()
+    result, error, audio_file, wall_ms = _attempt_once(
+        candidate, case, repetition, run_dir, condition, seed, keep_degraded
+    )
+    return RunRecord(
+        candidate=candidate.name,
+        case_id=case.id,
+        repetition=repetition,
+        started_at=started_at,
+        runner_wall_time_ms=round(wall_ms, 1),
+        result=result,
+        error=error,
+        audio_file=audio_file,
+        condition=condition,
+        seed=seed,
+    )
+
+
+def _attempt_once(candidate, case, repetition, run_dir, condition, seed, keep_degraded):
+    """One call of the candidate. Returns (result, error text or None, audio_file, wall_ms)."""
     result, error, audio_file = None, None, None
     start, wall_ms = None, None
     try:
@@ -186,18 +205,7 @@ def _run_one(
         error = f"{type(exc).__name__}: {exc}"
     if wall_ms is None:
         wall_ms = 0.0 if start is None else (time.perf_counter() - start) * 1000.0
-    return RunRecord(
-        candidate=candidate.name,
-        case_id=case.id,
-        repetition=repetition,
-        started_at=started_at,
-        runner_wall_time_ms=round(wall_ms, 1),
-        result=result,
-        error=error,
-        audio_file=audio_file,
-        condition=condition,
-        seed=seed,
-    )
+    return result, error, audio_file, wall_ms
 
 
 def _append_record(record: RunRecord, run_dir: Path) -> None:
