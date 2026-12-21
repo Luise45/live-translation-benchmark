@@ -264,6 +264,16 @@ class CascadeCandidate(Candidate):
                 "translated_segments": len(translated_segments),
                 "skipped_segments": skipped_segments,
                 "google_request_id": metadata.request_id,
+                 "stt_segmentation": metadata.segmentation,
+                # Segments that came from Google's own is_final (new words left).
+                "stt_final_segments": metadata.final_segments,
+                # Segments we made final ourselves after a pause.
+                "stt_promoted_segments": metadata.promoted_segments,
+                # Google's final did not start with the words already sent.
+                "stt_reconciliation_mismatches": metadata.reconciliation_mismatches,
+                "stt_pause_ms": stt_provider.pause_ms,
+                "stt_stable_ms": stt_provider.stable_ms,
+                "stt_voice_rms": stt_provider.voice_rms,
                 "usage": usage,
                 "costs": costs,
             },

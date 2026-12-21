@@ -3,8 +3,10 @@
 # Source of stt Information: https://docs.cloud.google.com/speech-to-text/docs/overview?hl=de
 # Documentation: https://aylinbuekuelmez.github.io/vier-live-translation-docs/phase-1-modellrecherche/google-cloud/
 import os
+import queue
 import threading
 import time
+import re
 import wave
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -26,6 +28,8 @@ from app.integrations.i_google_common import (
 CHUNK_MS = 100
 # additional time at the end of sending audio.
 RECEIVE_TIMEOUT = 20
+# response while the text does not change, so we cannot wait for responses).
+POLL_SECONDS = 0.05
 
 
 # helper to convert to mono if needed.
@@ -44,6 +48,15 @@ def _seconds(offset) -> float | None:
     total = getattr(offset, "total_seconds", None)
     return float(total()) if total else None
 
+# RMS loudness of a mono PCM16 chunk (same scale as GOOGLE_STT_VOICE_RMS).
+def _rms(mono_pcm: bytes) -> float:
+    samples = np.frombuffer(mono_pcm, dtype="<i2").astype(np.float64)
+    return float(np.sqrt(np.mean(samples**2))) if samples.size else 0.0
+
+
+# lower-case word without punctuation, so "geht's?" and "Geht's" compare equal.
+def _norm(word: str) -> str:
+    return re.sub(r"\W", "", word).casefold()
 
 # Data class for the run measurements including the metrics for latency.
 @dataclass
@@ -55,8 +68,83 @@ class GoogleStreamMetadata:
     audio_finished_at_seconds: float | None = None
     request_id: str | None = None
     audio_started_at_seconds: float | None = None
+    # "pause_promotion" or "google_final_only" (documented per run).
+    segmentation: str = "google_final_only"
+    # segments that came from Google's own is_final (with new words left).
+    final_segments: int = 0
+    # segments that we made final ourselves after a pause.
+    promoted_segments: int = 0
+    # Google's final did not start with the words we had already sent.
+    reconciliation_mismatches: int = 0
+
+# Tracks how much audio was sent and how long the speech has been quiet.
+# Written by the sender thread, read by the receiving thread (plain floats, GIL-safe).
+class AudioActivity:
+    def __init__(self, voice_rms: float) -> None:
+        self.voice_rms = voice_rms
+        self.position = 0.0  # seconds of audio sent so far
+        self.last_voice_end = 0.0  # audio position where the last loud chunk ended
+
+    def add_chunk(self, mono_pcm: bytes, seconds: float) -> None:
+        self.position += seconds
+        if _rms(mono_pcm) >= self.voice_rms:
+            self.last_voice_end = self.position
+
+    # how much silence is at the end of the audio that was sent until now.
+    def trailing_silence(self) -> float:
+        return self.position - self.last_voice_end
 
 
+# Chirp 3 only sends one is_final at the end of a turn. To get smaller pieces
+# (like Deepgram endpointing=300) a stable interim text is promoted to a final
+# segment when (a) the sent audio had a pause and (b) the text did not change.
+# Already sent words are removed from later interims and from Google's final.
+class PauseSegmenter:
+    def __init__(self, pause_ms: int, stable_ms: int) -> None:
+        self.pause_seconds = pause_ms / 1000
+        self.stable_seconds = stable_ms / 1000
+        self.sent_words: list[str] = []  # normalised words already sent as final
+        self.text = ""  # latest interim text of the running utterance
+        self.text_changed_at = 0.0
+        self.promoted = 0
+        self.mismatches = 0
+
+    # text of the interim without the words that were already sent.
+    def remainder(self, text: str) -> str:
+        if not self.sent_words:
+            return text
+        return " ".join(text.split()[len(self.sent_words) :])
+
+    # remember the newest interim and when its text last changed.
+    def observe(self, text: str, now: float) -> None:
+        if text != self.text:
+            self.text = text
+            self.text_changed_at = now
+
+    # returns the new words to send as final, or None if no promotion yet.
+    def poll(self, now: float, trailing_silence: float) -> str | None:
+        remaining = self.remainder(self.text)
+        if not remaining:
+            return None
+        if trailing_silence < self.pause_seconds:
+            return None
+        if now - self.text_changed_at < self.stable_seconds:
+            return None
+        self.sent_words = [_norm(w) for w in self.text.split()]
+        self.promoted += 1
+        return remaining
+
+    # Google's own final: check it, remove sent words and start a new utterance.
+    def finish(self, text: str) -> str:
+        words = text.split()
+        sent = len(self.sent_words)
+        if sent and [_norm(w) for w in words[:sent]] != self.sent_words:
+            self.mismatches += 1
+        remaining = self.remainder(text)
+        self.sent_words = []
+        self.text = ""
+        return remaining
+    
 # It defines the GCloud project, Eu location, chrip 3 Model. Uses the global Endpoint or other region. Opens a gRPC stream.
 class GoogleStreamingSTTProvider:
     def __init__(
@@ -66,12 +154,32 @@ class GoogleStreamingSTTProvider:
         location: str | None = None,
         model: str | None = None,
         interim_results: bool = True,
+        pause_ms: int | None = None,
+        stable_ms: int | None = None,
+        voice_rms: float | None = None,
     ) -> None:
 
         self.project = project or default_project()
         self.location = location or os.getenv("GOOGLE_STT_LOCATION", "eu")
         self.model = model or os.getenv("GOOGLE_STT_MODEL", "chirp_3")
         self.interim_results = interim_results
+        # pause rule: 0 = off, only Google's own finals are used.
+        self.pause_ms = (
+            pause_ms
+            if pause_ms is not None
+            else int(os.getenv("GOOGLE_STT_PAUSE_MS", "300"))
+        )
+        self.stable_ms = (
+            stable_ms
+            if stable_ms is not None
+            else int(os.getenv("GOOGLE_STT_STABLE_MS", "300"))
+        )
+        self.voice_rms = (
+            voice_rms
+            if voice_rms is not None
+            else float(os.getenv("GOOGLE_STT_VOICE_RMS", "300"))
+        )
+        
         self.metadata: GoogleStreamMetadata | None = None
         # Non-global locations need the matching regional endpoint.
         endpoint = (
@@ -123,6 +231,12 @@ class GoogleStreamingSTTProvider:
         )
         self.metadata = metadata
 
+        # pause promotion needs interim results, otherwise there is nothing to promote.
+        use_pause = self.pause_ms > 0 and self.interim_results
+        segmenter = PauseSegmenter(self.pause_ms, self.stable_ms) if use_pause else None
+        activity = AudioActivity(self.voice_rms)
+        metadata.segmentation = "pause_promotion" if use_pause else "google_final_only"
+
         # configure streaming request like Deepgram, but with Google STT v2
         config = cloud_speech.RecognitionConfig(
             explicit_decoding_config=cloud_speech.ExplicitDecodingConfig(
@@ -159,11 +273,15 @@ class GoogleStreamingSTTProvider:
                     raw_chunk = audio.readframes(frames_per_chunk)
                     if not raw_chunk:
                         break
-                    frames_sent += len(raw_chunk) // (channels * sample_width)
+                    chunk_frames = len(raw_chunk) // (channels * sample_width)
+                    frames_sent += chunk_frames
                     deadline = send_started + frames_sent / sample_rate
                     delay = max(0.0, deadline - time.perf_counter())
                     if stop.wait(delay) or cancel_event.is_set():
                         return
+                    mono_chunk = to_mono(raw_chunk, channels)
+                    # remember loudness so the receiver knows about pauses.
+                    activity.add_chunk(mono_chunk, chunk_frames / sample_rate)
                     yield cloud_speech.StreamingRecognizeRequest(
                         audio=to_mono(raw_chunk, channels)
                     )
@@ -177,44 +295,109 @@ class GoogleStreamingSTTProvider:
         responses = self.client.streaming_recognize(
             requests=requests(), timeout=duration + RECEIVE_TIMEOUT
         )
+        # A reader thread moves the responses into a queue. The main loop can then
+        # also wake up without a response and check the pause rule by time.
+        done = object()
+        inbox: queue.Queue = queue.Queue()
+
+        def read_responses() -> None:
+            try:
+                for response in responses:
+                    inbox.put(response)
+            except Exception as exc:  # re-raised in the main loop below
+                inbox.put(exc)
+            finally:
+                inbox.put(done)
+
+        threading.Thread(target=read_responses, daemon=True).start()
+
 
         next_segment_id = 1
         previous_end = 0.0
-        try:
-            for response in responses:
-                if cancel_event.is_set():
-                    break
-                request_id = getattr(response.metadata, "request_id", "")
-                if request_id and metadata.request_id is None:
-                    metadata.request_id = request_id
-                # process each result in the response, create STTSegment objects, and call on_segment callback
-                for result in response.results:
-                    if not result.alternatives:
-                        continue
-                    text = result.alternatives[0].transcript.strip()
-                    if not text:
-                        continue
-                    # An unset offset arrives as 0, so only a later end counts.
-                    end = _seconds(result.result_end_offset)
-                    has_end = end is not None and end > previous_end
-                    # build the Segement with duration, arrival time, text
-                    segment = STTSegment(
-                        segment_id=next_segment_id,
-                        text=text,
-                        is_final=bool(result.is_final),
-                        start_seconds=previous_end,
-                        duration_seconds=(end - previous_end) if has_end else None,
-                        received_at_seconds=time.perf_counter() - started_at,
-                        # there is no separate speech_final in Google STT v2; final segments are marked with is_final is true
-                        speech_final=bool(result.is_final),
-                    )
-                    on_segment(segment)
+        # end offset of the newest interim; used as the end of a promoted segment.
+        latest_end = 0.0
+        # builds one STTSegment and gives it to the caller.
+        def emit(text: str, *, is_final: bool, end: float | None) -> None:
+            nonlocal previous_end
+            has_end = end is not None and end > previous_end
+            on_segment(
 
-                    if result.is_final:
+                STTSegment(
+                    segment_id=next_segment_id,
+                    text=text,
+                    is_final=is_final,
+                    start_seconds=previous_end,
+                    duration_seconds=(end - previous_end) if has_end else None,
+                    received_at_seconds=time.perf_counter() - started_at,
+                    # there is no separate speech_final in Google STT v2; final segments are marked with is_final is true
+                    speech_final==is_final,
+                )
+            )
+            if is_final and has_end:
+                previous_end = end
+    try:
+            while not cancel_event.is_set():
+                try:
+                    item = inbox.get(timeout=POLL_SECONDS)
+                except queue.Empty:
+                    item = None
+                if item is done:
+                    break
+                if isinstance(item, BaseException):
+                    raise item
+
+                if item is not None:
+                    response = item
+                    request_id = getattr(response.metadata, "request_id", "")
+                    if request_id and metadata.request_id is None:
+                        metadata.request_id = request_id
+                    # process each result in the response, create STTSegment objects, and call on_segment callback
+                    for result in response.results:
+                        if not result.alternatives:
+                            continue
+                        text = result.alternatives[0].transcript.strip()
+                        if not text:
+                            continue
+                        # An unset offset arrives as 0, so only a later end counts.
+                        end = _seconds(result.result_end_offset)
+                        if end is not None and end > latest_end:
+                            latest_end = end
+
+                        if segmenter is None:
+                            visible = text
+                        elif result.is_final:
+                            # Google's final: drop the words we already sent.
+                            visible = segmenter.finish(text)
+                        else:
+                            segmenter.observe(text, time.perf_counter())
+                            visible = segmenter.remainder(text)
+
+                        # nothing new left (everything was already sent as final).
+                        if not visible:
+                            if result.is_final and end is not None:
+                                previous_end = max(previous_end, end)
+                            continue
+                        emit(visible, is_final=bool(result.is_final), end=end)
+                        if result.is_final:
+                            metadata.final_segments += 1
+                            next_segment_id += 1
+
+                # pause rule by time: runs also when Google sends nothing new.
+                if segmenter is not None:
+                    promoted_text = segmenter.poll(
+                        time.perf_counter(), activity.trailing_silence()
+                    )
+                    if promoted_text:
+                        emit(promoted_text, is_final=True, end=latest_end)
+                        metadata.promoted_segments += 1
                         next_segment_id += 1
-                        if has_end:
-                            previous_end = end
-        finally:
+
+            if segmenter is not None:
+                metadata.reconciliation_mismatches = segmenter.mismatches        
+
+
+                   
+    finally:
             # Stop the sender and end the gRPC call, also after errors or cancel.
             stop.set()
             cancel = getattr(responses, "cancel", None)
