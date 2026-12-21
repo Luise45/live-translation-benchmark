@@ -32,6 +32,7 @@ import numpy as np
 from dotenv import load_dotenv
 from scipy.signal import resample_poly
 
+from app.benchmark.costs import calculate_costs, load_price_config, total_usd
 from app.core.interfaces import Candidate, CandidateResult
 
 MODEL = "gemini-3.5-live-translate-preview"
@@ -41,17 +42,9 @@ TARGET_SAMPLE_RATE = 16000
 TARGET_CHANNELS = 1
 TARGET_SAMPWIDTH = 2  # PCM16 = 2 bytes per sample
 
-# ---------------------------------------------------------------------------
-# Price configuration (status Dec 2026, please check before reporting:
-# https://ai.google.dev/gemini-api/docs/pricing)
-# Billing is per audio token: 25 tokens per second of audio,
-# input and output are billed separately.
-# ---------------------------------------------------------------------------
-PRICING = {
-    "input_usd_per_1m_tokens": 3.50,
-    "output_usd_per_1m_tokens": 21.00,
-    "audio_tokens_per_second": 25,
-}
+# Prices are in benchmark/configs/prices/gemini_s2s.yaml (like all candidates).
+# Gemini bills audio as tokens: input and output separately.
+DEFAULT_AUDIO_TOKENS_PER_SECOND = 25
 
 # Benchmark code / name -> BCP-47 code. Gemini supports 70+ languages,
 # so we only normalise here and do not keep a fixed list.
@@ -173,16 +166,32 @@ def prepare_audio(input_path: Path, work_dir: Path) -> tuple[Path, dict]:
     }
 
 
-def estimate_cost_usd(input_duration_s: float, output_duration_s: float) -> float:
-    """Input and output audio are billed as tokens (25 tokens per second)."""
-    tokens_per_s = PRICING["audio_tokens_per_second"]
-    input_cost = (
-        input_duration_s * tokens_per_s * PRICING["input_usd_per_1m_tokens"] / 1e6
-    )
-    output_cost = (
-        output_duration_s * tokens_per_s * PRICING["output_usd_per_1m_tokens"] / 1e6
-    )
-    return round(input_cost + output_cost, 6)
+def build_usage(
+    input_duration_s: float, billed_output_s: float, price_config: dict
+) -> dict:
+    """Audio seconds -> audio tokens per stage, as Gemini bills them."""
+    usage = {}
+    for stage, seconds in (
+        ("input_audio", input_duration_s),
+        ("output_audio", billed_output_s),
+    ):
+        tokens_per_s = price_config["stages"][stage].get(
+            "audio_tokens_per_second", DEFAULT_AUDIO_TOKENS_PER_SECOND
+        )
+        usage[stage] = {"audio_seconds": seconds, "tokens": seconds * tokens_per_s}
+    return usage
+
+
+def estimate_cost_usd(
+    input_duration_s: float, billed_output_s: float, price_config: dict | None
+) -> tuple[float | None, dict | None]:
+    """Cost from the price config. Returns (total USD, cost details per stage)."""
+    if not price_config:
+        return None, None
+    usage = build_usage(input_duration_s, billed_output_s, price_config)
+    costs = calculate_costs(usage, price_config)
+    total = total_usd(costs)
+    return (round(total, 6) if total is not None else None), costs
 
 
 def _wav_duration_s(path: Path) -> float:
@@ -208,6 +217,7 @@ class GeminiCandidate(Candidate):
 
     def __init__(self) -> None:
         _load_env()
+        self.price_config = load_price_config(self.name)
 
     def translate(
         self,
@@ -251,6 +261,10 @@ class GeminiCandidate(Candidate):
             # Gemini bills all audio it sent, also the silence we cut off
             billed_output_s = latency.get("received_output_seconds", output_duration_s)
 
+        cost_usd, costs = estimate_cost_usd(
+            input_duration_s, billed_output_s, self.price_config
+        )
+
         # 4. Build the shared result
         return CandidateResult(
             provider=self.provider,
@@ -267,12 +281,12 @@ class GeminiCandidate(Candidate):
             input_audio_duration_s=round(input_duration_s, 3),
             output_audio_duration_s=round(output_duration_s, 3),
             output_sample_rate=i_gemini.OUTPUT_SAMPLE_RATE,
-            cost_usd=estimate_cost_usd(input_duration_s, billed_output_s),
+            cost_usd=cost_usd,
             metadata={
                 "audio_conversion": conversion,
                 "latency": latency,
                 "requested_source_language": source_language,
                 "requested_target_language": target_language,
-                "pricing": PRICING,
+                "costs": costs,
             },
         )
