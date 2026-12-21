@@ -182,4 +182,4 @@ def entities(records: list[dict], references: dict[str, dict]) -> dict:
             )
             counts["status"] = _status(counts["expected"])
 
-    return {"groups": list(aggregated.values()), "turns": per_turn}
+    return {"aggregated": list(aggregated.values()), "per_turn": per_turn}
