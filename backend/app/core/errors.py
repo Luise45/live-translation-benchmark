@@ -1,14 +1,21 @@
 """
-Shared error types of the benchmark.
+Shared error types of the benchmark, and how errors are classified.
 
 purpose:
 - one error class per kind of failure, each with a status for the scoring
   (Benchmark Metrics & Scoring Specification, chapters 8 and 13), a failure
   category for the reliability diagnostics and a retry rule
+- classify_error(): maps the errors that candidates and integrations raise today
+  (ValueError, RuntimeError, TimeoutError, ConnectionError, SDK errors) to these classes
+
+used by:
+- benchmark/runner.py (_run_one)
 
 does not contain:
 - provider-specific code (belongs in integrations/)
 - scoring (belongs in performance_checks/)
+
+Integrations may also raise these classes directly; classify_error() keeps them as they are.
 """
 
 import logging
@@ -183,6 +190,40 @@ def sanitize_detail(text: str) -> str:
     if len(text) > MAX_DETAIL_LENGTH:
         text = text[: MAX_DETAIL_LENGTH - 3] + "..."
     return text
+
+
+# ---------------------------------------------------------------------------
+# Classification of today's errors. Order matters: more specific rules first.
+# Text rules use lower-case parts of the messages in integrations/ and candidates/.
+# ---------------------------------------------------------------------------
+def classify_error(exc: BaseException) -> BenchmarkError:
+    """Map any exception to a BenchmarkError subclass.
+
+    Unknown errors become UnclassifiedError, never a provider error.
+    """
+    if isinstance(exc, BenchmarkError):
+        return exc
+
+    detail = f"{type(exc).__name__}: {exc}"
+    request_started = None
+
+    def make(cls: type[BenchmarkError]) -> BenchmarkError:
+        if cls is RateLimitError:
+            return cls(detail)  # rejected = not processed
+        return cls(detail, request_started=request_started)
+
+    # 4. built-in exception types
+    if isinstance(exc, FileNotFoundError):
+        return make(BenchmarkInfrastructureError)
+    if isinstance(exc, TimeoutError):
+        return make(ProviderTimeoutError)
+    if isinstance(exc, ConnectionRefusedError):
+        return ProviderConnectionError(detail, request_started=False)
+    if isinstance(exc, ConnectionError):
+        return make(ProviderConnectionError)
+
+    # 6. everything else: not a provider error
+    return UnclassifiedError(detail)
 
 
 def log_benchmark_error(
