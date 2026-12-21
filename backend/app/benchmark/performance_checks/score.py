@@ -45,6 +45,7 @@ CHECKS: dict[str, Check] = {
     "entities": entities,
     "negation": negation,
     "terminology": terminology,
+  
 }
 
 
