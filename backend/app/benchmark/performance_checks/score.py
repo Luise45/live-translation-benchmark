@@ -16,6 +16,7 @@ does not contain:
 - running candidates
 """
 
+import json
 from collections.abc import Callable
 from pathlib import Path
 
@@ -43,8 +44,8 @@ CHECKS: dict[str, Check] = {
     "cometkiwi": cometkiwi,
     "wer": wer,
     "entities": entities,
-   # "negation": negation, - need to be imported from not content
-   # "terminology": terminology,  - need to be imported from not content
+    # "negation": negation, - need to be imported from not content
+    # "terminology": terminology,  - need to be imported from not content
 }
 
 
@@ -54,8 +55,30 @@ def load_results(run_dir: Path) -> list[dict]:
 
 
 def load_references(metadata_paths: list[Path]) -> dict[str, dict]:
-    """Read reference data per case id from the dialogue metadata files."""
-    raise NotImplementedError
+    """Read reference data per case id from the dialogue metadata files.
+
+    Key convention: "<dialogue_id>_<turn_id>", e.g. "d01_t03". It must match
+    RunRecord.case_id written by the runner. Value: the turn dict from the
+    metadata file, unchanged.
+
+    Raises ValueError if two files produce the same key (e.g. the same dialogue
+    in two languages or variants loaded together), so references are never
+    silently overwritten.
+    """
+    references: dict[str, dict] = {}
+    sources: dict[str, Path] = {}
+    for path in metadata_paths:
+        metadata = json.loads(Path(path).read_text(encoding="utf-8"))
+        dialogue_id = metadata["dialogue_id"]
+        for turn in metadata["turns"]:
+            case_id = f"{dialogue_id}_{turn['turn_id']}"
+            if case_id in references:
+                raise ValueError(
+                    f"duplicate case id {case_id!r} in {path} and {sources[case_id]}"
+                )
+            references[case_id] = turn
+            sources[case_id] = path
+    return references
 
 
 def score_run(run_dir: Path, checks: list[str], metadata_paths: list[Path]) -> dict:
