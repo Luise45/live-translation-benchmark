@@ -7,6 +7,7 @@ purpose:
   category for the reliability diagnostics and a retry rule
 - classify_error(): maps the errors that candidates and integrations raise today
   (ValueError, RuntimeError, TimeoutError, ConnectionError, SDK errors) to these classes
+- should_retry() / retry_delay_s(): when a failed run may be repeated
 
 used by:
 - benchmark/runner.py (_run_one)
@@ -374,6 +375,34 @@ def classify_error(exc: BaseException) -> BenchmarkError:
 
     # 6. everything else: not a provider error
     return UnclassifiedError(detail)
+
+
+# ---------------------------------------------------------------------------
+# Retry rules
+# ---------------------------------------------------------------------------
+RETRY_BASE_DELAY_S = 2.0
+RETRY_MAX_DELAY_S = 30.0
+
+
+def should_retry(error: BenchmarkError, attempt: int, max_attempts: int) -> bool:
+    """True if the failed attempt may be repeated.
+
+    - the error class allows retries (rate limit, timeout, connection, service error)
+    - the provider did not start processing (request_started is False), so the
+      request is not processed or billed twice; unknown state -> no retry
+    - the attempt limit is not reached (max_attempts = 1 means no retries)
+    """
+    return (
+        error.retry_allowed
+        and error.request_started is False
+        and attempt < max_attempts
+    )
+
+
+def retry_delay_s(error: BenchmarkError, attempt: int) -> float:
+    """Wait time before the next attempt; rate limits wait longer (exponential backoff)."""
+    base = RETRY_BASE_DELAY_S * (2 if isinstance(error, RateLimitError) else 1)
+    return min(RETRY_MAX_DELAY_S, base * 2 ** (attempt - 1))
 
 
 def log_benchmark_error(
