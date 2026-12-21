@@ -22,7 +22,9 @@ from app.core.errors import (
     SUCCESS,
     classify_error,
     log_benchmark_error,
+    retry_delay_s,
     sanitize_detail,
+    should_retry,
 )
 from app.core.interfaces import Candidate
 from app.core.models import BenchmarkCase, BenchmarkConfig, Condition, Level, RunRecord
@@ -113,12 +115,23 @@ def run_benchmark(
                 )
                 for repetition in range(1, config.repetitions + 1):
                     record = _run_one(
-                        candidate, case, repetition, run_dir, condition, keep_degraded
+                        candidate,
+                        case,
+                        repetition,
+                        run_dir,
+                        condition,
+                        keep_degraded,
+                        max_attempts=config.max_attempts,
                     )
                     records.append(record)
                     _append_record(record, run_dir)
                     status = f"ERROR {record.error_category}" if record.error else "ok"
-                    print(f"[{status}] {name} | {case.id} | {label} | rep {repetition}")
+                    retries = (
+                        f" | attempts {record.attempts}" if record.attempts > 1 else ""
+                    )
+                    print(
+                        f"[{status}] {name} | {case.id} | {label} | rep {repetition}{retries}"
+                    )
     return records
 
 
@@ -161,15 +174,29 @@ def _run_one(
     run_dir: Path,
     condition: Condition | None = None,
     keep_degraded: bool = False,
+    max_attempts: int = 1,
 ) -> RunRecord:
-    """Run one case. Every error is classified (core/errors.py)."""
+    """Run one case; on a retryable error repeat it up to max_attempts times.
+
+    Every error is classified (core/errors.py). The record keeps the result or the
+    last error, the number of attempts and the error classes of earlier attempts.
+    """
     seed = None if condition is None else DEFAULT_SEED + repetition - 1
     started_at = datetime.now(timezone.utc).isoformat()
-    result, error, audio_file, wall_ms = _attempt_once(
-        candidate, case, repetition, run_dir, condition, seed, keep_degraded
-    )
-    if error is not None:
+    retry_errors: list[str] = []
+    attempt = 1
+    while True:
+        result, error, audio_file, wall_ms = _attempt_once(
+            candidate, case, repetition, run_dir, condition, seed, keep_degraded
+        )
+        if error is None:
+            break
         log_benchmark_error(logger, error)
+        if not should_retry(error, attempt, max_attempts):
+            break
+        retry_errors.append(type(error).__name__)
+        time.sleep(retry_delay_s(error, attempt))
+        attempt += 1
 
     return RunRecord(
         candidate=candidate.name,
@@ -185,6 +212,8 @@ def _run_one(
         status=SUCCESS if error is None else error.status,
         error_category=None if error is None else type(error).__name__,
         failure_category=None if error is None else error.failure_category,
+        attempts=attempt,
+        retry_errors=retry_errors,
     )
 
 
@@ -337,6 +366,7 @@ def run_level(
     candidates: list[str],
     output_dir: Path,
     keep_degraded: bool = False,
+    max_attempts: int = 1,
 ) -> list[RunRecord]:
     """Run all cases of a level from levels.yaml; config errors are raised before any API call."""
     level = load_level(level_name)
@@ -357,6 +387,7 @@ def run_level(
         cases=cases,
         repetitions=level.repetitions,
         output_dir=output_dir,
+        max_attempts=max_attempts,
     )
     return run_benchmark(
         config,
@@ -397,7 +428,16 @@ def main() -> None:
         "--repetitions", type=int, default=None
     )  # None = not passed; lets main() reject it with --level. Defaults to 1 below.
     parser.add_argument("--output-dir", type=Path, default=Path("results"))
+    parser.add_argument(
+        "--max-attempts",
+        type=int,
+        default=1,
+        help="Attempts per run for retryable errors (default 1 = no retries). "
+        "Only errors before the provider started processing are retried.",
+    )
     args = parser.parse_args()
+    if args.max_attempts < 1:
+        parser.error("--max-attempts must be at least 1")
 
     if args.level and (args.metadata or args.audio):
         parser.error("Use only one of --level, --metadata or --audio")
@@ -429,7 +469,11 @@ def main() -> None:
     if args.level:
         try:
             records = run_level(
-                args.level, args.candidates, args.output_dir, args.keep_degraded
+                args.level,
+                args.candidates,
+                args.output_dir,
+                args.keep_degraded,
+                max_attempts=args.max_attempts,
             )
         except ValueError as exc:  # config error, raised before any API call
             parser.error(str(exc))
@@ -457,6 +501,7 @@ def main() -> None:
                 repetitions=args.repetitions
                 or 1,  # default 1 if --repetitions was not passed
                 output_dir=args.output_dir,
+                max_attempts=args.max_attempts,
             )
         )
     failed = sum(1 for r in records if r.error)
