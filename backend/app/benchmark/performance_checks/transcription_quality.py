@@ -13,10 +13,7 @@ import importlib
 import re
 import unicodedata
 
-try:
-    jiwer = importlib.import_module("jiwer")
-except ModuleNotFoundError:
-    jiwer = None
+import jiwer
 
 TURN_KEY = "case_id"
 # text recognised by the candidate 
