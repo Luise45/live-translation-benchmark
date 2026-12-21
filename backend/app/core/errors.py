@@ -2,9 +2,20 @@
 
 import logging
 
+# ---------------------------------------------------------------------------
+# Status values (specification chapter 13). Only FAILED counts as a
+# reliability failure; the others are excluded from the reliability rate.
+# ---------------------------------------------------------------------------
+SUCCESS = "SUCCESS"
+FAILED = "FAILED"
+UNSUPPORTED = "UNSUPPORTED"
+BENCHMARK_ERROR = "BENCHMARK_ERROR"
+EVALUATION_ERROR = "EVALUATION_ERROR"
+
 
 class BenchmarkError(Exception):
     user_message = "Bei der Benchmark-Ausführung ist ein Fehler aufgetreten."
+    status = BENCHMARK_ERROR
     retry_allowed = False  # was only a comment, log_benchmark_error() needs it
 
     def __init__(self) -> None:
