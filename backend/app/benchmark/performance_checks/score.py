@@ -19,7 +19,7 @@ does not contain:
 from collections.abc import Callable
 from pathlib import Path
 
-from app.benchmark.performance_checks.content import entities, negation, terminology
+from app.benchmark.performance_checks.content import entities
 from app.benchmark.performance_checks.latency import latency
 from app.benchmark.performance_checks.stability import stability
 from app.benchmark.performance_checks.transcription_quality import wer
@@ -43,8 +43,8 @@ CHECKS: dict[str, Check] = {
     "cometkiwi": cometkiwi,
     "wer": wer,
     "entities": entities,
-    "negation": negation,
-    "terminology": terminology,
+   # "negation": negation, - need to be imported from not content
+   # "terminology": terminology,  - need to be imported from not content
 }
 
 
