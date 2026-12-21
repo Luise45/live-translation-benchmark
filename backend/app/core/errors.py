@@ -196,6 +196,32 @@ def sanitize_detail(text: str) -> str:
 # Classification of today's errors. Order matters: more specific rules first.
 # Text rules use lower-case parts of the messages in integrations/ and candidates/.
 # ---------------------------------------------------------------------------
+_HTTP_STATUS = re.compile(r"\bHTTP[ /]?(\d{3})\b")
+
+
+def _class_for_http_status(code: int) -> type[BenchmarkError] | None:
+    if code in (401, 403):
+        return ProviderAccessError
+    if code in (429, 456):  # 456 = DeepL quota exceeded
+        return RateLimitError
+    if code in (408, 504):
+        return ProviderTimeoutError
+    if 400 <= code < 500:
+        return InvalidProviderRequestError
+    if 500 <= code < 600:
+        return ProviderServiceError
+    return None
+
+
+def _http_status(exc: BaseException) -> int | None:
+    for attribute in ("status_code", "code", "status"):
+        value = getattr(exc, attribute, None)
+        if isinstance(value, int) and 100 <= value < 600:
+            return value
+    match = _HTTP_STATUS.search(str(exc))
+    return int(match.group(1)) if match else None
+
+
 def classify_error(exc: BaseException) -> BenchmarkError:
     """Map any exception to a BenchmarkError subclass.
 
@@ -211,6 +237,13 @@ def classify_error(exc: BaseException) -> BenchmarkError:
         if cls is RateLimitError:
             return cls(detail)  # rejected = not processed
         return cls(detail, request_started=request_started)
+
+    # 2. HTTP status codes
+    code = _http_status(exc)
+    if code is not None:
+        cls = _class_for_http_status(code)
+        if cls is not None:
+            return make(cls)
 
     # 4. built-in exception types
     if isinstance(exc, FileNotFoundError):
