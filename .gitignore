@@ -5,6 +5,11 @@ __pycache__/
 .venv/
 venv/
 
+# OpenAi testing due to Audio error
+/backend/openai_translate_diag.py
+/backend/analyze_silence.py
+/backend/out_diag
+
 # IntelliJ
 .idea/
 

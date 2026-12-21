@@ -766,59 +766,19 @@ summary:focus-visible {
 
 .page-size-select-group {
   justify-self: end;
-
   display: inline-flex;
   align-items: center;
   gap: 12px;
 }
 
-.page-size-select-group label {
+.page-size-select-group > span {
   color: #1f2c49;
   font-size: 15px;
   font-weight: 600;
 }
 
-.select-wrapper {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-
-  min-width: 92px;
-  min-height: 42px;
-  padding-right: 36px;
-
-  border: 1px solid #d0dced;
-  border-radius: 12px;
-
-  background: #ffffff;
-}
-
-.select-wrapper:focus-within {
-  border-color: #7ea7ff;
-  box-shadow: 0 0 0 2px rgba(84, 130, 255, 0.2);
-}
-
-.select-wrapper select {
-  width: 100%;
-  min-height: 42px;
-  padding: 0 12px;
-
-  border: 0;
-  outline: none;
-
-  appearance: none;
-  background: transparent;
-  color: #172542;
-}
-
-.select-chevron {
-  position: absolute;
-  right: 12px;
-
-  width: 18px;
-  height: 18px;
-
-  pointer-events: none;
+.page-size-dropdown {
+  width: 92px;
 }
 
 /* Ergebnisbereich */
@@ -1273,7 +1233,7 @@ summary:focus-visible {
   }
 
   .page-size-select-group {
-    justify-self: center;
+    justify-self: end;
   }
 }
 

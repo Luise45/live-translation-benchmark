@@ -12,11 +12,12 @@ import type {
   RunStatus,
   SortOrder,
 } from '../../models/run-history.model';
+import { CloseDropdownDirective } from '../../shared/directives/close-dropdown.directive';
 
 @Component({
   selector: 'app-run-history',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, CloseDropdownDirective],
   templateUrl: './run-history.html',
   styleUrl: './run-history.scss',
 })
