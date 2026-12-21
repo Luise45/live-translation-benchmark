@@ -172,6 +172,10 @@ def test_only_provider_errors_count_as_reliability_failures():
             ValueError("Compressed WAV (ULAW) is not supported"),
             BenchmarkInfrastructureError,
         ),
+                (
+            ValueError("Expected mono PCM16 WAV, got 2 channel(s), 16 bit: x.wav"),
+            BenchmarkInfrastructureError,
+        ),
         # unsupported
         (ValueError("Unknown language code: 'xyz'"), UnsupportedCapabilityError),
         (

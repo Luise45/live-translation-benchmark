@@ -241,6 +241,7 @@ _TEXT_RULES: list[tuple[str, type[BenchmarkError]]] = [
     ("only uncompressed", BenchmarkInfrastructureError),
     ("compressed wav", BenchmarkInfrastructureError),
     ("input and output paths", BenchmarkInfrastructureError),
+    ("expected mono", BenchmarkInfrastructureError),  # c_mock: wrong test file
     # unsupported language or function
     ("unknown language code", UnsupportedCapabilityError),
     ("language not supported", UnsupportedCapabilityError),
