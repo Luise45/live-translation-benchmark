@@ -198,6 +198,34 @@ def sanitize_detail(text: str) -> str:
 # ---------------------------------------------------------------------------
 _HTTP_STATUS = re.compile(r"\bHTTP[ /]?(\d{3})\b")
 
+_SDK_CLASSES: dict[str, type[BenchmarkError]] = {
+    # google.api_core.exceptions
+    "Unauthenticated": ProviderAccessError,
+    "PermissionDenied": ProviderAccessError,
+    "Forbidden": ProviderAccessError,
+    "ResourceExhausted": RateLimitError,
+    "TooManyRequests": RateLimitError,
+    "DeadlineExceeded": ProviderTimeoutError,
+    "ServiceUnavailable": ProviderServiceError,
+    "InternalServerError": ProviderServiceError,
+    "BadGateway": ProviderServiceError,
+    "GatewayTimeout": ProviderTimeoutError,
+    "InvalidArgument": InvalidProviderRequestError,
+    "BadRequest": InvalidProviderRequestError,
+    # deepl SDK
+    "AuthorizationException": ProviderAccessError,
+    "QuotaExceededException": RateLimitError,
+    "TooManyRequestsException": RateLimitError,
+    "ConnectionException": ProviderConnectionError,
+    # websocket-client
+    "WebSocketTimeoutException": ProviderTimeoutError,
+    "WebSocketConnectionClosedException": ProviderConnectionError,
+    "WebSocketBadStatusException": ProviderServiceError,
+    # requests
+    "ConnectTimeout": ProviderTimeoutError,
+    "ReadTimeout": ProviderTimeoutError,
+}
+
 
 def _class_for_http_status(code: int) -> type[BenchmarkError] | None:
     if code in (401, 403):
@@ -237,6 +265,11 @@ def classify_error(exc: BaseException) -> BenchmarkError:
         if cls is RateLimitError:
             return cls(detail)  # rejected = not processed
         return cls(detail, request_started=request_started)
+
+    # 1. typed SDK and library errors (by class name, SDKs are optional imports)
+    for klass in type(exc).__mro__:
+        if klass.__name__ in _SDK_CLASSES:
+            return make(_SDK_CLASSES[klass.__name__])
 
     # 2. HTTP status codes
     code = _http_status(exc)
