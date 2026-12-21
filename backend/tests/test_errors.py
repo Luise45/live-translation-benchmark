@@ -226,19 +226,44 @@ def test_wrapped_sender_error_uses_the_cause():
         assert isinstance(classify_error(outer), ProviderConnectionError)
 
 
-def test_cascade_error_keeps_the_stage():
+def test_cascade_error_keeps_stage_but_not_provider_text():
+    # like app.benchmark.cascade_pipeline.CascadeProcessingError
     class CascadeProcessingError(RuntimeError):
-        stage = "tts"
+        pass
 
     try:
         try:
-            raise RuntimeError("ElevenLabs HTTP 429 (too_many_requests)")
+            raise RuntimeError("ElevenLabs HTTP 429 (too_many_requests) text=Hallo")
         except RuntimeError as inner:
-            raise CascadeProcessingError("failed") from inner
+            raise CascadeProcessingError(
+                "Streaming cascade processing failed: stage=tts "
+                "segment_id=1 error_type=RuntimeError."
+            ) from inner
     except CascadeProcessingError as outer:
         error = classify_error(outer)
-    assert isinstance(error, RateLimitError)
+    assert isinstance(error, RateLimitError)  # category from the cause
     assert "stage=tts" in error.detail
+    assert "segment_id=1" in error.detail
+    assert "text=Hallo" not in error.detail  # provider text is not stored
+
+
+def test_unknown_cause_of_cascade_error_keeps_stage():
+    class CascadeProcessingError(RuntimeError):
+        pass
+
+    try:
+        try:
+            raise ValueError("provider detail")
+        except ValueError as inner:
+            raise CascadeProcessingError(
+                "Streaming cascade processing failed: stage=translation "
+                "segment_id=1 error_type=ValueError."
+            ) from inner
+    except CascadeProcessingError as outer:
+        error = classify_error(outer)
+    assert isinstance(error, UnclassifiedError)
+    assert "stage=translation" in error.detail
+    assert "provider detail" not in error.detail
 
 
 # --- unknown and internal errors are not provider errors -------------------

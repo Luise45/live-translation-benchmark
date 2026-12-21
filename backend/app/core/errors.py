@@ -327,9 +327,10 @@ def classify_error(exc: BaseException) -> BenchmarkError:
         or type(exc).__name__ == "CascadeProcessingError"
     ):
         inner = classify_error(cause)
-        stage = getattr(exc, "stage", None)
-        if stage and not isinstance(inner, UnclassifiedError):
-            inner.detail = sanitize_detail(f"stage={stage}: {inner.detail}")
+        if type(exc).__name__ == "CascadeProcessingError":
+            # Keep only stage, segment and error type. The provider message may
+            # contain request data and stays out of the results (cascade rule).
+            inner.detail = sanitize_detail(f"{type(exc).__name__}: {exc}")
         return inner
 
     detail = f"{type(exc).__name__}: {exc}"
