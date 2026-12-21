@@ -183,3 +183,53 @@ def test_reference_translation_finds_all_items():
             if turn.get("missed"):
                 problems.append(f"{path.name} {turn['case_id']}: {turn['missed']}")
     assert not problems, "\n".join(problems)
+
+
+# Layer B1: normalisation
+
+
+def _single_fact_refs(expected, variants=(), target="de"):
+    turn = {
+        "turn_id": "t01",
+        "source_language": "es",
+        "target_language": target,
+        "critical_information": [
+            {
+                "id": "t01_fact_01",
+                "meaning": "x",
+                "expected_value": expected,
+                "accepted_target_variants": list(variants),
+            }
+        ],
+        "terminology": [],
+    }
+    return {"d01_t01": turn}
+
+
+def _found(expected, text, variants=(), target="de"):
+    record = _record(text, case_id="d01_t01")
+    output = entities([record], _single_fact_refs(expected, variants, target))
+    return output["per_turn"][0]["missed"] == []
+
+
+@pytest.mark.parametrize(
+    "expected, text",
+    [
+        ("24,90 €", "Die Rechnung über 24.90 EUR"),
+        ("24,90 €", "die Rechnung über 24 Euro 90"),
+        ("189,50 €", "dos cargos de 189,50 euros"),
+        ("DE00 4826 1937 0562 8419 73", "IBAN DE00482619370562841973"),
+        ("583174", "die Nummer ist 5, 8, 3, 1, 7, 4"),
+        ("Número de contrato", "el numero de contrato"),
+    ],
+)
+def test_normalised_values_are_found(expected, text):
+    assert _found(expected, text)
+
+
+def test_number_inside_longer_number_is_not_found():
+    assert not _found("20", "im Jahr 2026")
+
+
+def test_wrong_digit_is_not_found():
+    assert not _found("583174", "die Nummer ist 583147")

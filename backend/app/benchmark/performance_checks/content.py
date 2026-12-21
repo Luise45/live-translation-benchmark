@@ -8,13 +8,55 @@ used by:
 - performance_checks/score.py
 """
 
+import re
+import unicodedata
+
 # Minimum number of expected items per group for status VALID (decision E5).
 MIN_ITEMS = 3
 
 
-def _normalize(text: str) -> str:
-    """Lower case and collapse whitespace, so comparisons ignore case and spacing."""
-    return " ".join(text.casefold().split())
+# Languages written in Latin script; accents are removed only for these.
+LATIN_SCRIPT_LANGUAGES = {"de", "en", "es", "et", "fr", "tr"}
+
+# Currency words in the client languages, normalised to "eur".
+CURRENCY_PATTERN = re.compile(r"(?<!\w)(?:euros?|eurot?|eur|avro|евро|يورو|ইউরো)(?!\w)")
+
+# Spaces, dots, commas, apostrophes or hyphens between two digits.
+DIGIT_SEPARATOR_PATTERN = re.compile(r"(?<=\d)[\s.,'\-]+(?=\d)")
+
+# Amount spoken as "<euros> eur [con|und|and|et|ja] <cents>".
+SPOKEN_AMOUNT_PATTERN = re.compile(
+    r"(?<!\d)(\d+) eur (?:(?:con|und|and|et|ja|ve) )?(\d{2})(?!\d)"
+)
+
+
+def _strip_accents(text: str) -> str:
+    """Remove accents from Latin letters, e.g. "café" -> "cafe"."""
+    decomposed = unicodedata.normalize("NFKD", text)
+    return unicodedata.normalize(
+        "NFC", "".join(c for c in decomposed if not unicodedata.combining(c))
+    )
+
+
+def _normalize(text: str, language: str) -> str:
+    """Bring text into a comparable form (decision E3a).
+
+    - lower case, whitespace collapsed
+    - accents removed for Latin-script languages only (other scripts use
+      combining marks for letters)
+    - currency: "€", "euro", "euros", "eurot" ... -> "eur"
+    - separators between digits removed: "24,90" / "24.90" -> "2490",
+      "5, 8, 3" -> "583", "DE00 4826" -> "de004826"
+    - spoken amounts: "24 eur 90" / "24 eur con 90" -> "2490 eur"
+    """
+    text = unicodedata.normalize("NFC", text).casefold()
+    if language in LATIN_SCRIPT_LANGUAGES:
+        text = _strip_accents(text)
+    text = text.replace("€", " eur ")
+    text = CURRENCY_PATTERN.sub("eur", text)
+    text = DIGIT_SEPARATOR_PATTERN.sub("", text)
+    text = SPOKEN_AMOUNT_PATTERN.sub(r"\1\2 eur", text)
+    return " ".join(text.split())
 
 
 def _collect_items(turn: dict) -> list[dict]:
@@ -29,6 +71,7 @@ def _collect_items(turn: dict) -> list[dict]:
     (ignoring case and spacing) to a candidate of a critical fact in the
     same turn, so the same text is not counted twice.
     """
+    language = turn.get("target_language", "")
     items = []
     fact_candidates = set()
     for fact in turn.get("critical_information", []):
@@ -43,11 +86,11 @@ def _collect_items(turn: dict) -> list[dict]:
                 "candidates": candidates,
             }
         )
-        fact_candidates.update(_normalize(c) for c in candidates)
+        fact_candidates.update(_normalize(c, language) for c in candidates)
 
     for index, term in enumerate(turn.get("terminology", []), start=1):
         candidates = [c for c in term.get("accepted_translations", []) if c]
-        if fact_candidates.intersection(_normalize(c) for c in candidates):
+        if fact_candidates.intersection(_normalize(c, language) for c in candidates):
             continue
         items.append(
             {
@@ -59,9 +102,25 @@ def _collect_items(turn: dict) -> list[dict]:
     return items
 
 
-def _is_found(item: dict, normalized_text: str) -> bool:
-    """True if any candidate of the item appears in the text."""
-    return any(_normalize(c) in normalized_text for c in item["candidates"])
+def _is_found(item: dict, normalized_text: str, language: str) -> bool:
+    """True if any candidate appears in the text.
+
+    Numbers must not be part of a longer number ("20" does not match "2026").
+    Words may be part of a longer word, so inflections and compounds still
+    match ("cargo" in "cargos", "rechnung" in "handyrechnung").
+    """
+    for candidate in item["candidates"]:
+        normalized = _normalize(candidate, language)
+        if not normalized:
+            continue
+        pattern = re.escape(normalized)
+        if normalized[0].isdigit():
+            pattern = r"(?<!\d)" + pattern
+        if normalized[-1].isdigit():
+            pattern = pattern + r"(?!\d)"
+        if re.search(pattern, normalized_text):
+            return True
+    return False
 
 
 def _condition_label(condition: dict | None) -> str:
@@ -163,12 +222,12 @@ def entities(records: list[dict], references: dict[str, dict]) -> dict:
             per_turn.append({**turn_entry, "status": "N/A"})
             continue
 
-        normalized_text = _normalize(text)
+        normalized_text = _normalize(text, target)
         missed = []
         for item in _collect_items(reference):
             counts = group["counts"][item["kind"]]
             counts["expected"] += 1
-            if _is_found(item, normalized_text):
+            if _is_found(item, normalized_text, target):
                 counts["found"] += 1
             else:
                 missed.append(item["id"])
