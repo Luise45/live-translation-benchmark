@@ -104,6 +104,19 @@ FACTORS: dict[str, Factor] = {
 }
 
 
+# Required params per factor. load_level() checks condition.params against
+# this, so a typo or a missing value fails BEFORE any API call costs money.
+# narrowband needs no params -> empty set.
+REQUIRED_PARAMS: dict[str, frozenset[str]] = {
+    "noise": frozenset({"snr_db", "noise_path"}),
+    "packet_loss": frozenset({"loss_rate", "packet_ms"}),
+    "clipping": frozenset({"clip_fraction"}),
+    "reverb": frozenset({"rt60_s", "drr_db"}),
+    "volume": frozenset({"gain_db"}),
+    "narrowband": frozenset(),
+}
+
+
 def degrade(audio: np.ndarray, sr: int, condition: Condition, seed: int) -> np.ndarray:
     """Look up the condition's factor in FACTORS and apply it with its params."""
     raise NotImplementedError
