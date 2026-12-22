@@ -333,9 +333,11 @@ language; the normalized code is in `metadata.service_target_language`.
 Set `SONIOX_API_KEY` in `.env`. Optional: `SONIOX_TTS_VOICE_<LANG>` (for example
 `SONIOX_TTS_VOICE_DE`) or `SONIOX_TTS_VOICE` selects a built-in voice (default `Adrian`),
 `SONIOX_TTS_SPEED` (0.7 to 1.3) the speech speed, and `CASCADE_SEGMENT_PAUSE_MS` the pause
-between joined segments. `max_endpoint_delay_ms` (500 to 3000, default 500) limits how long
-Soniox waits after speech ends before closing a segment. Costs are recorded per stage
-(`stt_mt`, `tts`) with the prices in `app/benchmark/configs/prices/cascade_soniox.yaml`.
+between joined segments. `SONIOX_MAX_ENDPOINT_DELAY_MS` (500 to 3000, default 1500) limits how long
+Soniox waits after speech ends before closing a segment. In one run of dialogue 1,
+500 ms split turns at short pauses and translated them in fragments; with 1500 ms
+most turns arrived as one segment, and the translation started about 1 s after the
+speaker stopped (median). Costs are recorded per stage (`stt_mt`, `tts`) with the prices in `app/benchmark/configs/prices/cascade_soniox.yaml`.
 
 ```sh
 cd backend

@@ -41,6 +41,7 @@ def fake_providers(monkeypatch):
     monkeypatch.setattr(c_cascade_soniox, "_load_env", lambda: None)
     monkeypatch.delenv("SONIOX_TTS_SPEED", raising=False)
     monkeypatch.delenv("CASCADE_SEGMENT_PAUSE_MS", raising=False)
+    monkeypatch.delenv("SONIOX_MAX_ENDPOINT_DELAY_MS", raising=False)
     monkeypatch.setattr(c_cascade_soniox, "SonioxTranslatingSTTProvider", FakeSonioxSTT)
     monkeypatch.setattr(c_cascade_soniox, "SonioxTTSProvider", FakeSonioxTTS)
 
@@ -124,7 +125,10 @@ def test_pass_through_translation_returns_text_unchanged():
     )
 
 
-@pytest.mark.parametrize("name", ["SONIOX_TTS_SPEED", "CASCADE_SEGMENT_PAUSE_MS"])
+@pytest.mark.parametrize(
+    "name",
+    ["SONIOX_TTS_SPEED", "CASCADE_SEGMENT_PAUSE_MS", "SONIOX_MAX_ENDPOINT_DELAY_MS"],
+)
 def test_invalid_env_number_names_the_variable(fake_providers, monkeypatch, name):
     monkeypatch.setenv(name, "fast")
     with pytest.raises(ValueError, match=name):
@@ -135,6 +139,25 @@ def test_invalid_env_number_names_the_variable(fake_providers, monkeypatch, name
 def test_invalid_speed_is_rejected(fake_providers, speed):
     with pytest.raises(ValueError, match="speed"):
         c_cascade_soniox.SonioxCascadeCandidate(tts_speed=speed)
+
+
+def test_max_endpoint_delay_defaults_to_1500_ms(fake_providers):
+    assert c_cascade_soniox.SonioxCascadeCandidate().max_endpoint_delay_ms == 1500
+
+
+def test_max_endpoint_delay_comes_from_env(tmp_path, fake_providers, monkeypatch):
+    monkeypatch.setenv("SONIOX_MAX_ENDPOINT_DELAY_MS", "2000")
+    audio_path = tmp_path / "input.wav"
+    audio_path.write_bytes(make_wav(10, rate=16000))
+    result = c_cascade_soniox.SonioxCascadeCandidate().translate(audio_path, "de", "en")
+    assert FakeSonioxSTT.init_kwargs["max_endpoint_delay_ms"] == 2000
+    assert result.metadata["max_endpoint_delay_ms"] == 2000
+
+
+@pytest.mark.parametrize("delay", [499, 3001, 1500.5, float("nan")])
+def test_invalid_max_endpoint_delay_is_rejected(fake_providers, delay):
+    with pytest.raises(ValueError, match="Max endpoint delay"):
+        c_cascade_soniox.SonioxCascadeCandidate(max_endpoint_delay_ms=delay)
 
 
 def test_soniox_cascade_is_registered_in_runner():

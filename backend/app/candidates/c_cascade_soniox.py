@@ -62,11 +62,12 @@ class SonioxCascadeCandidate(Candidate):
         tts_timeout_seconds: float = 10.0,
         tts_speed: float | None = None,
         segment_pause_ms: float | None = None,
-        max_endpoint_delay_ms: int = 500,
+        max_endpoint_delay_ms: float | None = None,
     ) -> None:
         _load_env()
         self.tts_timeout_seconds = tts_timeout_seconds
-        # Optional .env settings: SONIOX_TTS_SPEED (0.7-1.3) and CASCADE_SEGMENT_PAUSE_MS.
+        # Optional .env settings: SONIOX_TTS_SPEED (0.7-1.3), CASCADE_SEGMENT_PAUSE_MS
+        # and SONIOX_MAX_ENDPOINT_DELAY_MS (500-3000).
         self.tts_speed = (
             tts_speed if tts_speed is not None else env_float("SONIOX_TTS_SPEED", 1.0)
         )
@@ -82,7 +83,17 @@ class SonioxCascadeCandidate(Candidate):
             or not 0 <= self.segment_pause_ms <= 2000
         ):
             raise ValueError("Segment pause must be between 0 and 2000 ms.")
-        self.max_endpoint_delay_ms = max_endpoint_delay_ms
+        delay = (
+            max_endpoint_delay_ms
+            if max_endpoint_delay_ms is not None
+            else env_float("SONIOX_MAX_ENDPOINT_DELAY_MS", 1500.0)
+        )
+        # Soniox accepts whole milliseconds between 500 and 3000.
+        if not math.isfinite(delay) or delay != int(delay) or not 500 <= delay <= 3000:
+            raise ValueError(
+                "Max endpoint delay must be a whole number between 500 and 3000 ms."
+            )
+        self.max_endpoint_delay_ms = int(delay)
         self.price_config = load_price_config(self.name)
 
     def translate(
