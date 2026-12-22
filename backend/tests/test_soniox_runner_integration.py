@@ -18,6 +18,7 @@ def soniox_with_fakes(monkeypatch):
     monkeypatch.setattr(c_cascade_soniox, "_load_env", lambda: None)
     monkeypatch.delenv("SONIOX_TTS_SPEED", raising=False)
     monkeypatch.delenv("CASCADE_SEGMENT_PAUSE_MS", raising=False)
+    monkeypatch.delenv("SONIOX_MAX_ENDPOINT_DELAY_MS", raising=False)
     monkeypatch.setattr(c_cascade_soniox, "SonioxTranslatingSTTProvider", FakeSonioxSTT)
     monkeypatch.setattr(c_cascade_soniox, "SonioxTTSProvider", FakeSonioxTTS)
 
