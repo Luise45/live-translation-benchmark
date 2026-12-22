@@ -328,7 +328,9 @@ Recognition and translation come from the same call, so they share one stage (`s
 the translation stage of the shared pipeline only forwards the text and `translation_ms`
 is close to zero. Input is paced in real time like the Deepgram cascade, and TTFA and
 `metadata.completion_lag_ms` are measured the same way. `target_language` is the requested
-language; the normalized code is in `metadata.service_target_language`.
+language; the normalized code is in `metadata.service_target_language`. The result also
+has a timeline in seconds since the input started: `source_start` (0), `source_end`,
+`first_target_audio` and `target_end` (first and last audible output chunk).
 
 Set `SONIOX_API_KEY` in `.env`. Optional: `SONIOX_TTS_VOICE_<LANG>` (for example
 `SONIOX_TTS_VOICE_DE`) or `SONIOX_TTS_VOICE` selects a built-in voice (default `Adrian`),
@@ -337,7 +339,10 @@ between joined segments. `SONIOX_MAX_ENDPOINT_DELAY_MS` (500 to 3000, default 15
 Soniox waits after speech ends before closing a segment. In one run of dialogue 1,
 500 ms split turns at short pauses and translated them in fragments; with 1500 ms
 most turns arrived as one segment, and the translation started about 1 s after the
-speaker stopped (median). Costs are recorded per stage (`stt_mt`, `tts`) with the prices in `app/benchmark/configs/prices/cascade_soniox.yaml`.
+speaker stopped (median). Before the measurement starts, the candidate opens the TTS
+connection (`warm_up=True` by default), so the first segment does not include the
+connection setup. While no stream is active, a keepalive message is sent every 20 s,
+because Soniox closes an idle TTS connection after about 40 s. Costs are recorded per stage (`stt_mt`, `tts`) with the prices in `app/benchmark/configs/prices/cascade_soniox.yaml`.
 
 ```sh
 cd backend

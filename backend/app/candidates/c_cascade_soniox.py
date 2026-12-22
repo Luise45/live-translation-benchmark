@@ -59,12 +59,14 @@ class SonioxCascadeCandidate(Candidate):
     def __init__(
         self,
         *,
+        warm_up: bool = True,
         tts_timeout_seconds: float = 10.0,
         tts_speed: float | None = None,
         segment_pause_ms: float | None = None,
         max_endpoint_delay_ms: float | None = None,
     ) -> None:
         _load_env()
+        self.warm_up = warm_up
         self.tts_timeout_seconds = tts_timeout_seconds
         # Optional .env settings: SONIOX_TTS_SPEED (0.7-1.3), CASCADE_SEGMENT_PAUSE_MS
         # and SONIOX_MAX_ENDPOINT_DELAY_MS (500-3000).
@@ -114,6 +116,7 @@ class SonioxCascadeCandidate(Candidate):
         skipped_segments: list[dict[str, object]] = []
         first_chunk_at: float | None = None
         first_audible_chunk_at: float | None = None
+        last_audible_chunk_at: float | None = None
         first_segment_at: float | None = None
         last_segment_at: float | None = None
         tts_characters = 0
@@ -121,12 +124,14 @@ class SonioxCascadeCandidate(Candidate):
         started_at = 0.0
 
         def receive_chunk(segment: TranslatedSegment, chunk: bytes) -> None:
-            nonlocal first_chunk_at, first_audible_chunk_at
+            nonlocal first_chunk_at, first_audible_chunk_at, last_audible_chunk_at
             received_at = time.perf_counter() - started_at
             if first_chunk_at is None:
                 first_chunk_at = received_at
-            if first_audible_chunk_at is None and is_audible(chunk):
-                first_audible_chunk_at = received_at
+            if is_audible(chunk):
+                if first_audible_chunk_at is None:
+                    first_audible_chunk_at = received_at
+                last_audible_chunk_at = received_at
 
         def receive_audio(segment: SynthesizedSegment) -> None:
             nonlocal first_segment_at, last_segment_at
@@ -166,6 +171,9 @@ class SonioxCascadeCandidate(Candidate):
                 speed=self.tts_speed,
             )
             resources.callback(tts_provider.close)
+            # Open the TTS connection before the measurement starts.
+            if self.warm_up:
+                tts_provider.warm_up()
             started_at = time.perf_counter()
             translated_segments = run_cascade(
                 audio_path,
@@ -233,6 +241,11 @@ class SonioxCascadeCandidate(Candidate):
             translated_transcript=translated_transcript or None,
             translated_audio=translated_audio,
             time_to_first_audio_ms=_ms(since_input(first_audible_chunk_at)),
+            # Timeline in seconds since the input started (source_start = 0).
+            source_start=0.0,
+            source_end=since_input(input_end),
+            first_target_audio=since_input(first_audible_chunk_at),
+            target_end=since_input(last_audible_chunk_at),
             total_processing_time_ms=(finished_at - started_at) * 1000.0,
             candidate=self.name,
             model=f"soniox {STT_MODEL_ID} + {TTS_MODEL_ID}",
@@ -249,6 +262,7 @@ class SonioxCascadeCandidate(Candidate):
                 "setup_ms": (started_at - preparation_started) * 1000.0,
                 "total_including_setup_ms": (finished_at - preparation_started)
                 * 1000.0,
+                "warm_up_enabled": self.warm_up,
                 "tts_speed": self.tts_speed,
                 "tts_voice": tts_provider.voice,
                 "segment_pause_ms": self.segment_pause_ms,

@@ -13,6 +13,10 @@ from tests.test_c_deepgram_deepl_elevenlabs import FakeTTS, make_wav
 
 class FakeSonioxTTS(FakeTTS):
     voice = "test-voice"
+    warm_ups = 0
+
+    def warm_up(self):
+        FakeSonioxTTS.warm_ups += 1
 
 
 class FakeSonioxSTT:
@@ -68,6 +72,20 @@ def test_candidate_speaks_soniox_translations(tmp_path, fake_providers):
         s["completed_at_ms"] for s in result.metadata["audio_segments"]
     )
     assert result.metadata["completion_lag_ms"] == pytest.approx(last_segment_ms)
+
+
+def test_timeline_fields_use_the_input_start_as_zero(tmp_path, fake_providers):
+    audio_path = tmp_path / "input.wav"
+    audio_path.write_bytes(make_wav(10, rate=16000))
+
+    result = c_cascade_soniox.SonioxCascadeCandidate().translate(audio_path, "de", "en")
+
+    assert result.source_start == 0.0
+    assert result.source_end == 0.0
+    assert result.first_target_audio == pytest.approx(
+        result.time_to_first_audio_ms / 1000
+    )
+    assert result.target_end >= result.first_target_audio
 
 
 def test_completion_lag_is_none_without_input_end(
@@ -158,6 +176,20 @@ def test_max_endpoint_delay_comes_from_env(tmp_path, fake_providers, monkeypatch
 def test_invalid_max_endpoint_delay_is_rejected(fake_providers, delay):
     with pytest.raises(ValueError, match="Max endpoint delay"):
         c_cascade_soniox.SonioxCascadeCandidate(max_endpoint_delay_ms=delay)
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_warm_up_opens_tts_connection_only_when_enabled(
+    tmp_path, fake_providers, enabled
+):
+    FakeSonioxTTS.warm_ups = 0
+    audio_path = tmp_path / "input.wav"
+    audio_path.write_bytes(make_wav(10, rate=16000))
+    result = c_cascade_soniox.SonioxCascadeCandidate(warm_up=enabled).translate(
+        audio_path, "de", "en"
+    )
+    assert FakeSonioxTTS.warm_ups == (1 if enabled else 0)
+    assert result.metadata["warm_up_enabled"] is enabled
 
 
 def test_soniox_cascade_is_registered_in_runner():
