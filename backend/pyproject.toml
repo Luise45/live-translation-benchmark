@@ -23,6 +23,7 @@ dependencies = [
     "google-cloud-translate>=3.29.0",
     "google-cloud-texttospeech>=2.38.0",
     "google-auth>=2.63.6",
+    "sacrebleu>=2.6.0",
 ]
 
 [dependency-groups]
