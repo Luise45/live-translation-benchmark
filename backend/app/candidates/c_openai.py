@@ -361,6 +361,10 @@ class OpenAICandidate(Candidate):
             source_transcript=(source_transcript or "").strip() or None,
             translated_transcript=(translated_transcript or "").strip() or None,
             translated_audio=translated_audio,
+            source_start=latency.get("source_start"),              # first input chunk sent
+            source_end=latency.get("source_end"),                  # last input chunk sent
+            first_target_audio=latency.get("first_target_audio"),  # first non-silent output chunk
+            target_end=latency.get("target_end"),                  # last non-silent output chunk
             # Measured from the start of sending, not from the end of speech
             time_to_first_audio_ms=latency["first_audio_latency_ms"],
             total_processing_time_ms=round(total_ms, 1),

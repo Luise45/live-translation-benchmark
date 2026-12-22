@@ -230,6 +230,14 @@ def translate(audio_path: Path, output_path: Path, target_language: str = "en"):
         # Silence at the start and between spoken parts is kept.
         audio.writeframes(b"".join(audio_chunks[:last_speech_index]))
 
+    def since_start(key: str) -> float | None:
+        """Rechnet einen Zeitstempel aus `timing` auf source_start = 0 um."""
+        value = timing.get(key)
+        start = timing.get("input_start")
+        if value is None or start is None:
+            return None
+        return round(value - start, 3)
+
     # Compute and return the latency.
     latency = {
         "first_audio_latency_ms": elapsed_ms(
@@ -239,6 +247,9 @@ def translate(audio_path: Path, output_path: Path, target_language: str = "en"):
             timing["last_output_audio"], timing["input_end"]
         ),
         "input_duration_seconds": round(input_duration, 3),
+        "source_start": since_start("input_start"),               
+        "first_target_audio": since_start("first_output_audio"),
+        "target_end": since_start("last_output_audio"),
     }
     # Return the original transcript, the translated transcript and the latency.
     return "".join(source_transcript), "".join(transcript), latency
