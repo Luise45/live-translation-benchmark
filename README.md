@@ -318,6 +318,38 @@ uv run --locked python -m app.benchmark.runner --candidates azure_live_interpret
   --metadata ../testdata/d1_metadata.json
 ```
 
+### Translation quality checks
+
+`app/benchmark/performance_checks/translation_quality.py` scores the candidate's
+`translated_transcript` against `reference_translation` from the dialogue metadata.
+Each call evaluates one candidate and one condition. Failed runs, missing translations
+and missing references are counted, not scored as zero; a score is only returned when
+every observed case has a valid translation.
+
+| Check | Model / library | Licence | Notes |
+| --- | --- | --- | --- |
+| `chrf` | sacrebleu chrF2 (default settings) | Apache-2.0 | 0-100, corpus level, text not normalised |
+| `comet` | `Unbabel/wmt22-comet-da` | Apache-2.0 | 0-1, source + translation + reference |
+| `xcomet` | `Unbabel/XCOMET-XL` | CC BY-NC-SA 4.0, gated | 0-1, also returns error spans |
+| `cometkiwi` | `Unbabel/wmt22-cometkiwi-da` | CC BY-NC-SA 4.0, gated | 0-1, reference-free |
+
+`chrf` works in the project environment (`sacrebleu` is a dependency). The COMET family
+needs `unbabel-comet`, which is **not** a project dependency: `unbabel-comet` 2.x requires
+`numpy<2`, while this project requires `numpy>=2`, and older versions conflict with the
+Google packages (`protobuf`). `uv add --optional comet unbabel-comet` therefore fails
+(checked 2026-12-22). Without the package, the COMET checks raise a clear error and all
+other checks keep working. Running COMET needs a separate environment; how to set it up
+is an open decision. The models run on the CPU by default (`COMET_GPUS=0`), which is
+slow. XCOMET and COMETKiwi are licensed
+for non-commercial use only and require accepting the conditions on Hugging Face; they
+only run with `ALLOW_NON_COMMERCIAL_MODELS=1`. The COMET source text is
+`source_transcript` from the metadata, so all candidates are scored against the same
+source.
+
+Open decisions: scoring the final target audio with a fixed evaluation ASR (e.g. Whisper
+large-v3) instead of `translated_transcript`, and the COMET setup (separate environment
+because of the numpy conflict, GPU/CPU, model size, licence for XCOMET and COMETKiwi).
+
 ### Language support
 
 | Benchmark language | Code | DeepL text translation | ElevenLabs Flash v2.5 output |
