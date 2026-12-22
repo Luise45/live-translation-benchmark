@@ -119,4 +119,9 @@ REQUIRED_PARAMS: dict[str, frozenset[str]] = {
 
 def degrade(audio: np.ndarray, sr: int, condition: Condition, seed: int) -> np.ndarray:
     """Look up the condition's factor in FACTORS and apply it with its params."""
-    raise NotImplementedError
+    if condition.factor not in FACTORS:
+        raise ValueError(
+            f"Unknown degradation factor: {condition.factor!r}. "
+            f"Available: {sorted(FACTORS)}"
+        )
+    return FACTORS[condition.factor](audio, sr, condition.params, seed)
