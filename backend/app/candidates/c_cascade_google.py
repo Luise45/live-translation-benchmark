@@ -96,6 +96,7 @@ class CascadeCandidate(Candidate):
         skipped_segments: list[dict[str, object]] = []
         first_chunk_at: float | None = None
         first_audible_chunk_at: float | None = None
+        last_audible_chunk_at: float | None = None 
         first_segment_at: float | None = None
         last_audio_at: float | None = None
         playback_end = 0.0
@@ -104,14 +105,17 @@ class CascadeCandidate(Candidate):
         started_at = 0.0
 
         def receive_chunk(segment: TranslatedSegment, chunk: bytes) -> None:
-            # runs for every TTS audio chunk. It records the time of the first chunk and the first audible chunk.
-            nonlocal first_chunk_at, first_audible_chunk_at
+            # Runs for every TTS audio chunk. Records the first chunk and
+            # the first and last audible chunk (seconds since started_at).
+            nonlocal first_chunk_at, first_audible_chunk_at, last_audible_chunk_at
             received_at = time.perf_counter() - started_at
             if first_chunk_at is None:
-                first_chunk_at = received_at
-            if first_audible_chunk_at is None and is_audible(chunk):
-                first_audible_chunk_at = received_at
-
+                first_chunk_at = received_at  # any chunk, even silence
+            if is_audible(chunk):  # silence does not count
+                if first_audible_chunk_at is None:
+                    first_audible_chunk_at = received_at  # set only once
+                last_audible_chunk_at = received_at  # updated on every audible chunk
+      
         # runs for every completed synthesized segment. It records the first and last arrival times and stores the audio.
         def receive_audio(segment: SynthesizedSegment) -> None:
             nonlocal first_segment_at, last_audio_at, playback_end
@@ -230,6 +234,11 @@ class CascadeCandidate(Candidate):
             translated_transcript=translated_transcript or None,
             translated_audio=translated_audio,
             time_to_first_audio_ms=_ms(since_input(first_audible_chunk_at)),
+            # Zeitstempel in Sekunden, source_start = 0
+            source_start=0.0,                                               # Beginn der Einspielung
+            source_end=since_input(metadata.audio_finished_at_seconds),     # Ende der Einspielung
+            first_target_audio=since_input(first_audible_chunk_at),         # erster hörbarer TTS-Chunk
+            target_end=since_input(last_audible_chunk_at),                  # letzter hörbarer TTS-Chunk
             total_processing_time_ms=(finished_at - started_at) * 1000.0,
             candidate=self.name,
             model=f"google-stt-{stt_provider.model} + google-translate-v3 + {TTS_MODEL_ID}",
