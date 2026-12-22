@@ -1,0 +1,43 @@
+
+# Unit prices for the Google Cloud cascade (STT -> Translate -> TTS), one entry per pipeline stage.
+# unit_price is used for the calculation; null means the price is not configured yet.
+candidate: cascade_google
+retrieved: 2026-12-15
+stages:
+  stt:
+    provider: google
+    model: Speech-to-Text v2, chirp_3 streaming
+    plan: pay-as-you-go
+    billing: audio_minutes
+    unit_price: 0.016
+    currency: USD
+    vat_included: false
+    note: >-
+      V2 standard recognition rate for the first 500,000 minutes per month,
+      billed per second of audio processed. The pricing page does not list
+      Chirp 3 streaming separately; confirm the rate in the Cloud Billing console.
+    source: https://cloud.google.com/speech-to-text/pricing
+  mt:
+    provider: google
+    model: Cloud Translation Advanced (v3), NMT
+    plan: pay-as-you-go
+    billing: characters_per_million
+    unit_price: 20.00
+    currency: USD
+    vat_included: false
+    note: >-
+      List price; the first 500,000 characters per month are free and not
+      deducted here. Discounted savings plans are not used.
+    source: https://cloud.google.com/translate/pricing
+  tts:
+    provider: google
+    model: Chirp 3 HD voices
+    plan: pay-as-you-go
+    billing: characters_per_million
+    unit_price: 30.00
+    currency: USD
+    vat_included: false
+    note: >-
+      List price; the first 1 million characters per month are free and not
+      deducted here. The pricing page does not state a different price for streaming.
+    source: https://cloud.google.com/text-to-speech/pricing
