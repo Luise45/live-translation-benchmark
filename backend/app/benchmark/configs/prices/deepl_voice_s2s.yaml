@@ -1,0 +1,20 @@
+# Unit price for DeepL Voice API speech-to-speech, one stage (the whole S2S service).
+# unit_price is used for the calculation; null means the price is not configured yet.
+candidate: deepl_voice_s2s
+retrieved: 2026-12-11
+stages:
+  s2s:
+    provider: deepl
+    model: DeepL Voice API (speech-to-speech)
+    plan: API Pro / Growth
+    billing: audio_minutes
+    unit_price: 0.0625
+    currency: USD
+    vat_included: false
+    note: >-
+      3.75 USD per speech-to-speech hour (= 0.0625 USD per minute of source audio).
+      Transcription, translation and synthesized audio are included.
+      DeepL rounds the summed audio minutes up to whole minutes per billing period.
+      Price taken from a secondary price overview; please check on the DeepL
+      pricing page before the final report.
+    source: https://support.deepl.com/hc/en-us/articles/360020685720-Usage-count-and-billing-in-DeepL-API

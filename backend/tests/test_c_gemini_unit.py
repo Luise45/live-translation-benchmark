@@ -16,6 +16,7 @@ import wave
 import numpy as np
 import pytest
 
+from app.benchmark.costs import load_price_config
 from app.candidates import c_gemini
 
 
@@ -81,11 +82,29 @@ def test_16k_mono_is_not_converted(tmp_path):
     assert info["converted"] is False
 
 
+def test_price_config_is_loaded_from_yaml():
+    config = load_price_config("gemini_s2s")
+    assert config is not None
+    assert set(config["stages"]) == {"input_audio", "output_audio"}
+    for stage in config["stages"].values():
+        assert stage["billing"] == "tokens_per_million"
+        assert stage["currency"] == "USD"
+        assert stage["audio_tokens_per_second"] == 25
+
+
 def test_cost_one_minute_in_and_out():
     # 60 s * 25 tokens = 1500 tokens each way
     # 1500 * 3.50 / 1e6 + 1500 * 21.00 / 1e6 = 0.00525 + 0.0315
-    assert c_gemini.estimate_cost_usd(60, 60) == pytest.approx(0.03675)
-    assert c_gemini.estimate_cost_usd(0, 0) == 0
+    config = load_price_config("gemini_s2s")
+    total, costs = c_gemini.estimate_cost_usd(60, 60, config)
+    assert total == pytest.approx(0.03675)
+    assert costs["stages"]["input_audio"]["cost"] == pytest.approx(0.00525)
+    assert costs["stages"]["output_audio"]["cost"] == pytest.approx(0.0315)
+    assert c_gemini.estimate_cost_usd(0, 0, config)[0] == 0
+
+
+def test_cost_without_price_config_is_none():
+    assert c_gemini.estimate_cost_usd(60, 60, None) == (None, None)
 
 
 @pytest.fixture
@@ -153,7 +172,9 @@ def test_both_directions(fake_i_gemini, tmp_path, source, target):
     assert result.output_audio_duration_s == pytest.approx(0.5)
     assert result.output_sample_rate == 24000
     # cost uses the received audio (2.0 s, billed), not the cut WAV (0.5 s)
-    assert result.cost_usd == pytest.approx(c_gemini.estimate_cost_usd(1.0, 2.0))
+    expected, _ = c_gemini.estimate_cost_usd(1.0, 2.0, load_price_config("gemini_s2s"))
+    assert result.cost_usd == pytest.approx(expected)
+    assert result.metadata["costs"]["complete"] is True
     assert result.metadata["audio_conversion"]["converted"] is True
 
 
