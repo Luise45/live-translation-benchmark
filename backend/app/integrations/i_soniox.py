@@ -28,6 +28,8 @@ TTS_URL = "wss://tts-rt.soniox.com/tts-websocket"
 TTS_MODEL = "tts-rt-v2"
 TTS_SAMPLE_RATE = 24000
 DEFAULT_VOICE = "Adrian"
+# Soniox closes an idle TTS connection after about 40 s without a stream or message.
+TTS_KEEPALIVE_SECONDS = 20
 CHUNK_MS = 100
 RECEIVE_TIMEOUT = 20
 END_TOKEN = "<end>"
@@ -292,6 +294,11 @@ class SonioxTTSProvider:
         self._timeout = timeout_seconds
         self._ws = None
         self._streams = 0
+        # The lock keeps keepalive messages and stream messages from overlapping.
+        self._lock = threading.Lock()
+        self._streaming = False
+        self._stop_keepalive = threading.Event()
+        self._keepalive_thread: threading.Thread | None = None
 
     def _connection(self):
         if self._ws is None:
@@ -300,7 +307,27 @@ class SonioxTTSProvider:
                 header=[f"Authorization: Bearer {self._api_key}"],
                 timeout=self._timeout,
             )
+            self._keepalive_thread = threading.Thread(
+                target=self._keep_alive, name="soniox-tts-keepalive", daemon=True
+            )
+            self._keepalive_thread.start()
         return self._ws
+
+    def _keep_alive(self) -> None:
+        """Send a keepalive message while no stream is active, so the idle connection stays open."""
+        while not self._stop_keepalive.wait(TTS_KEEPALIVE_SECONDS):
+            with self._lock:
+                if self._ws is None or self._streaming:
+                    continue
+                try:
+                    self._ws.send(json.dumps({"keep_alive": True}))
+                except Exception:
+                    # The next stream reports a closed connection itself.
+                    return
+
+    def warm_up(self) -> None:
+        """Open the WebSocket now, so the first segment does not include the connection setup."""
+        self._connection()
 
     def synthesize(self, text: str) -> bytes:
         return self.synthesize_stream(text, on_chunk=lambda chunk: None)
@@ -324,9 +351,22 @@ class SonioxTTSProvider:
         }
         if self.speed != 1.0:
             config["speed"] = self.speed
-        ws.send(json.dumps(config))
-        ws.send(json.dumps({"text": text, "text_end": True, "stream_id": stream_id}))
+        with self._lock:
+            self._streaming = True
+            ws.send(json.dumps(config))
+            ws.send(
+                json.dumps({"text": text, "text_end": True, "stream_id": stream_id})
+            )
+        try:
+            return self._receive_stream(ws, stream_id, on_chunk)
+        finally:
+            with self._lock:
+                self._streaming = False
 
+    def _receive_stream(
+        self, ws, stream_id: str, on_chunk: Callable[[bytes], None]
+    ) -> bytes:
+        """Collect the audio of one stream until Soniox marks it as terminated."""
         collected = bytearray()
         pending = b""
         while True:
@@ -361,6 +401,11 @@ class SonioxTTSProvider:
         return pcm_to_wav(bytes(collected))
 
     def close(self) -> None:
-        if self._ws is not None:
-            self._ws.close()
-            self._ws = None
+        self._stop_keepalive.set()
+        if self._keepalive_thread is not None:
+            self._keepalive_thread.join()
+            self._keepalive_thread = None
+        with self._lock:
+            if self._ws is not None:
+                self._ws.close()
+                self._ws = None

@@ -272,6 +272,42 @@ def test_tts_streams_pcm_chunks_and_returns_wav(monkeypatch):
     assert socket.closed
 
 
+def test_tts_warm_up_opens_the_connection_once(monkeypatch):
+    monkeypatch.setenv("SONIOX_API_KEY", "test-key")
+    socket = FakeTTSWebSocket([b"\x01\x00"])
+    calls = []
+    connect_with(monkeypatch, socket, calls)
+
+    provider = i_soniox.SonioxTTSProvider(target_language="en")
+    provider.warm_up()
+    assert len(calls) == 1 and socket.sent == []
+    provider.synthesize("Hello")
+    assert len(calls) == 1
+
+
+def test_tts_keepalive_only_while_no_stream_is_active(monkeypatch):
+    monkeypatch.setenv("SONIOX_API_KEY", "test-key")
+    monkeypatch.setattr(i_soniox, "TTS_KEEPALIVE_SECONDS", 0.01)
+    socket = FakeTTSWebSocket([b"\x01\x00"])
+    connect_with(monkeypatch, socket)
+
+    provider = i_soniox.SonioxTTSProvider(target_language="en")
+    provider.warm_up()
+    time.sleep(0.1)
+    provider.synthesize("Hello")
+    provider.close()
+    sent_after_close = len(socket.sent)
+    time.sleep(0.05)
+
+    keepalives = [m for m in socket.sent if m == {"keep_alive": True}]
+    assert keepalives
+    config_index = next(i for i, m in enumerate(socket.sent) if "model" in m)
+    # Config and text of the stream are sent directly after each other.
+    assert socket.sent[config_index + 1]["text"] == "Hello"
+    assert len(socket.sent) == sent_after_close
+    assert socket.closed
+
+
 def test_tts_error_keeps_only_error_type(monkeypatch):
     monkeypatch.setenv("SONIOX_API_KEY", "test-key")
     socket = FakeTTSWebSocket(
