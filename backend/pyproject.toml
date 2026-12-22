@@ -25,6 +25,7 @@ dependencies = [
     "google-auth>=2.63.6",
     "text2num>=3.1.0",
     "babel>=2.19.0",
+    "num2words>=0.5.14",
 ]
 
 [dependency-groups]

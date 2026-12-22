@@ -253,12 +253,15 @@ def test_number_words_are_found(expected, text, target):
     assert _found(expected, text, target=target)
 
 
-def test_number_words_flag_per_language():
+@pytest.mark.parametrize(
+    "target, method", [("de", "text2num"), ("tr", "num2words"), ("et", None)]
+)
+def test_number_word_method_per_language(target, method):
     output = entities(
-        [_record("x", case_id="d01_t01", target="et")],
-        _single_fact_refs("5", target="et"),
+        [_record("x", case_id="d01_t01", target=target)],
+        _single_fact_refs("5", target=target),
     )
-    assert output["aggregated"][0]["number_words_supported"] is False
+    assert output["aggregated"][0]["number_words"] == method
 
 
 # Layer B3: dates
@@ -309,3 +312,37 @@ def test_wrong_or_incomplete_dates_are_not_found(expected, text, target):
 
 def test_month_abbreviation_does_not_match_inside_words():
     assert not _found("01.12.2025", "I have 1 decision for 2025", target="en")
+
+
+# Layer B4: number words with num2words (ar, bn, ru, tr)
+
+
+@pytest.mark.parametrize(
+    "expected, text, target",
+    [
+        ("583174", "Numara beş, sekiz, üç, bir, yedi, dört.", "tr"),
+        ("189,50 €", "yüz seksen dokuz avro elli", "tr"),
+        ("01.11.2025", "bir kasım iki bin yirmi beş", "tr"),
+        ("2025", "ikibinyirmibeş", "tr"),
+        ("189,50 €", "сто восемьдесят девять евро пятьдесят", "ru"),
+        ("189", "два списания по ста восьмидесяти девяти евро", "ru"),
+        ("583174", "пять, восемь, три, один, семь, четыре", "ru"),
+        ("189 €", "مائة وتسعة وثمانون يورو", "ar"),
+        ("2025", "ألفين وخمسة وعشرين", "ar"),
+        ("583", "خمسة، ثمانية، ثلاثة", "ar"),
+        ("189 €", "একশো উননব্বই ইউরো", "bn"),
+        ("2025", "দুই হাজার পঁচিশ", "bn"),
+    ],
+)
+def test_num2words_number_words_are_found(expected, text, target):
+    assert _found(expected, text, target=target)
+
+
+def test_lone_one_stays_a_word():
+    # "bir" is also the article "a"; it must not become the number 1
+    assert not _found("1", "bir sorum var", target="tr")
+
+
+def test_digits_read_one_by_one_are_not_added():
+    # "beş sekiz" is 5 and 8, not 13
+    assert not _found("13", "beş sekiz", target="tr")
