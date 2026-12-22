@@ -40,39 +40,73 @@ def normalise(text: str) -> str:
     Corpus-level means: total errors / total reference words over ALL turns.
     """
 def wer(records: list[dict], references: dict[str, dict]) -> dict:
-    refs: list[str] = []
-    hyps: list[str] = []
-    n_skipped = 0
- 
-    for record in records:
-        hypothesis = record.get(HYPOTHESIS_FIELD)
-        reference = references.get(record.get(TURN_KEY), {}).get(REFERENCE_FIELD)
-        # is computed if the required data actually exists. Skipped when: no recognised text, there is no source transcript, not normalised.
-        if hypothesis is None or reference is None:
-            n_skipped += 1
+     if records and any(
+        record.get("candidate") != records[0].get("candidate")
+        or record.get("condition") != records[0].get("condition")
+        for record in records
+    ):
+        raise ValueError("Evaluate each candidate and condition separately.")
+
+     refs: list[str] = []
+     hyps: list[str] = []
+     observed_cases: set[str] = set()
+     valid_cases: set[str] = set()
+     failed = missing = missing_refs = invalid = 0
+
+     for record in records:
+         case_id = record.get("case_id")
+
+        # case id links result and reference (XY-382), so it is required
+         if not isinstance(case_id, str) or not case_id:
+            invalid += 1
             continue
- 
-        ref_norm, hyp_norm = normalise(reference), normalise(hypothesis)
-        if not ref_norm:  
-            # jiwer raises on empty references
-            n_skipped += 1
+         observed_cases.add(case_id)
+
+        # failed candidate executions carry no transcript
+         result = record.get("result")
+         if record.get("error") is not None or result is None:
+            failed += 1
             continue
+         if not isinstance(result, dict):
+            invalid += 1
+            continue
+
+         hypothesis = result.get(HYPOTHESIS_FIELD)
+         if hypothesis is None:
+            missing += 1
+            continue
+         if not isinstance(hypothesis, str):
+            invalid += 1
+            continue
+
+         reference = references.get(case_id, {}).get(REFERENCE_FIELD)
+         ref_norm = normalise(reference) if isinstance(reference, str) else ""
+         if not ref_norm:  # WER is undefined for 0 reference words
+            missing_refs += 1
+            continue
+
+         refs.append(ref_norm)
+         hyps.append(normalise(hypothesis))
+         valid_cases.add(case_id)
+
+     missing_cases = sorted(observed_cases - valid_cases)
+     complete = bool(refs) and not missing_cases
  
-        refs.append(ref_norm)
-        hyps.append(hyp_norm)
- 
-    if not refs:
-        return {"wer": None, "n_turns": 0, "n_skipped": n_skipped}
- 
-    # Returns a fraction or None 
-    out = jiwer.process_words(refs, hyps)
-    return {
-        "wer": out.wer,
-        "n_turns": len(refs),
-        "n_skipped": n_skipped,
+     # process_words aggregates over the whole list = corpus level
+     out = jiwer.process_words(refs, hyps) if refs else None
+     return {
+        "wer": out.wer if (out and complete) else None,  # fraction: 0.062 = 6.2 %
+        "status": "VALID" if complete else "INSUFFICIENT_DATA",
+        "valid_measurements": len(refs),
+        "failed_runs": failed,
+        "missing_measurements": missing,
+        "missing_references": missing_refs,
+        "invalid_measurements": invalid,
+        "cases_without_valid_transcript": missing_cases,
+        # error breakdown helps to see why WER is high
         "n_ref_words": sum(len(r.split()) for r in refs),
-        "substitutions": out.substitutions,
-        "deletions": out.deletions,
-        "insertions": out.insertions,
+        "substitutions": out.substitutions if out else 0,
+        "deletions": out.deletions if out else 0,
+        "insertions": out.insertions if out else 0,
     }
  
