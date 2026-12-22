@@ -36,7 +36,7 @@ def normalise(text: str) -> str:
     return _WHITESPACE.sub(" ", text).strip()
 
 
-"""Return corpus-level WER of translated transcript against the source transcript. 
+"""Return corpus-level WER of translated transcript against the source transcript.
     Corpus-level means: total errors / total reference words over ALL turns.
     """
 
