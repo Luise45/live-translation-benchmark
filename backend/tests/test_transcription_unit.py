@@ -4,14 +4,21 @@ import pytest
 
 from app.benchmark.performance_checks.transcription_quality import normalise, wer
 
+
 def rec(case_id, text, error=None, candidate="c1", condition=None):
     """Build a record shaped like a results.jsonl line (text under "result")."""
-    return {"candidate": candidate, "condition": condition, "case_id": case_id,
-            "error": error, "result": None if error else {"source_transcript": text}}
+    return {
+        "candidate": candidate,
+        "condition": condition,
+        "case_id": case_id,
+        "error": error,
+        "result": None if error else {"source_transcript": text},
+    }
 
 
 def ref(text):
     return {"source_transcript": text}
+
 
 # Case, punctuation and decimal separators must not matter.
 def test_normalise_case_punctuation_numbers():
@@ -23,8 +30,14 @@ def test_normalise_case_punctuation_numbers():
 
 
 def test_perfect_match_is_zero():
-    out = wer([rec("d1.t1.client", "hello world")], {"d1.t1.client": ref("Hello, world.")})
-    print(wer([rec("d1.t1.client", "hello world")], {"d1.t1.client": ref("Hello, world.")}))
+    out = wer(
+        [rec("d1.t1.client", "hello world")], {"d1.t1.client": ref("Hello, world.")}
+    )
+    print(
+        wer(
+            [rec("d1.t1.client", "hello world")], {"d1.t1.client": ref("Hello, world.")}
+        )
+    )
     assert out["wer"] == 0.0 and out["status"] == "VALID"
 
 
@@ -39,11 +52,13 @@ def test_corpus_level_not_mean_of_turns():
     assert out["wer"] == pytest.approx(0.1)
     assert out["substitutions"] == 1
 
+
 def test_repetitions_count_as_separate_turns():
     refs = {"d1.t1.client": ref("a b")}
     out = wer([rec("d1.t1.client", "a b"), rec("d1.t1.client", "a x")], refs)
     assert out["valid_measurements"] == 2
     assert out["wer"] == pytest.approx(1 / 4)
+
 
 # Empty string is valid output
 def test_empty_hypothesis_is_all_deletions():
@@ -67,5 +82,10 @@ def test_one_case_without_valid_data_blocks_score():
 
 def test_mixed_candidates_raise():
     with pytest.raises(ValueError):
-        wer([rec("d1.t1.client", "a", candidate="a"),
-             rec("d1.t1.client", "a", candidate="b")], {})
+        wer(
+            [
+                rec("d1.t1.client", "a", candidate="a"),
+                rec("d1.t1.client", "a", candidate="b"),
+            ],
+            {},
+        )
