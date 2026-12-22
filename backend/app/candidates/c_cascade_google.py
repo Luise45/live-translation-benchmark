@@ -96,7 +96,7 @@ class CascadeCandidate(Candidate):
         skipped_segments: list[dict[str, object]] = []
         first_chunk_at: float | None = None
         first_audible_chunk_at: float | None = None
-        last_audible_chunk_at: float | None = None 
+        last_audible_chunk_at: float | None = None
         first_segment_at: float | None = None
         last_audio_at: float | None = None
         playback_end = 0.0
@@ -115,7 +115,7 @@ class CascadeCandidate(Candidate):
                 if first_audible_chunk_at is None:
                     first_audible_chunk_at = received_at  # set only once
                 last_audible_chunk_at = received_at  # updated on every audible chunk
-      
+
         # runs for every completed synthesized segment. It records the first and last arrival times and stores the audio.
         def receive_audio(segment: SynthesizedSegment) -> None:
             nonlocal first_segment_at, last_audio_at, playback_end
@@ -235,10 +235,14 @@ class CascadeCandidate(Candidate):
             translated_audio=translated_audio,
             time_to_first_audio_ms=_ms(since_input(first_audible_chunk_at)),
             # Zeitstempel in Sekunden, source_start = 0
-            source_start=0.0,                                               # Beginn der Einspielung
-            source_end=since_input(metadata.audio_finished_at_seconds),     # Ende der Einspielung
-            first_target_audio=since_input(first_audible_chunk_at),         # erster hörbarer TTS-Chunk
-            target_end=since_input(last_audible_chunk_at),                  # letzter hörbarer TTS-Chunk
+            source_start=0.0,  # Beginn der Einspielung
+            source_end=since_input(
+                metadata.audio_finished_at_seconds
+            ),  # Ende der Einspielung
+            first_target_audio=since_input(
+                first_audible_chunk_at
+            ),  # erster hörbarer TTS-Chunk
+            target_end=since_input(last_audible_chunk_at),  # letzter hörbarer TTS-Chunk
             total_processing_time_ms=(finished_at - started_at) * 1000.0,
             candidate=self.name,
             model=f"google-stt-{stt_provider.model} + google-translate-v3 + {TTS_MODEL_ID}",
@@ -273,7 +277,7 @@ class CascadeCandidate(Candidate):
                 "translated_segments": len(translated_segments),
                 "skipped_segments": skipped_segments,
                 "google_request_id": metadata.request_id,
-                 "stt_segmentation": metadata.segmentation,
+                "stt_segmentation": metadata.segmentation,
                 # Segments that came from Google's own is_final (new words left).
                 "stt_final_segments": metadata.final_segments,
                 # Segments we made final ourselves after a pause.
@@ -283,7 +287,7 @@ class CascadeCandidate(Candidate):
                 "stt_pause_ms": stt_provider.pause_ms,
                 "stt_stable_ms": stt_provider.stable_ms,
                 "stt_voice_rms": stt_provider.voice_rms,
-                 # Diagnostic: when did the first interim text arrive (ms after input start)?
+                # Diagnostic: when did the first interim text arrive (ms after input start)?
                 "stt_first_interim_ms": _ms(
                     since_input(
                         next(

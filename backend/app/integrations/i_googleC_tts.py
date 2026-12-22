@@ -11,8 +11,8 @@ import os
 import wave
 from collections.abc import Callable, Iterator
 from io import BytesIO
-from google.api_core.client_options import ClientOptions 
 
+from google.api_core.client_options import ClientOptions
 from google.cloud import texttospeech
 
 from app.integrations.i_google_common import close_client, to_bcp47
@@ -75,7 +75,9 @@ class GoogleTTSProvider:
         self.supports_streaming = "Chirp3-HD" in self.voice
 
         # EU-Endpunkt für die Datenresidenz; ohne Angabe nutzt der Client den globalen Endpunkt
-        self.endpoint = os.getenv("GOOGLE_TTS_ENDPOINT", "eu-texttospeech.googleapis.com")
+        self.endpoint = os.getenv(
+            "GOOGLE_TTS_ENDPOINT", "eu-texttospeech.googleapis.com"
+        )
         self.client = texttospeech.TextToSpeechClient(
             client_options=ClientOptions(api_endpoint=self.endpoint)
         )

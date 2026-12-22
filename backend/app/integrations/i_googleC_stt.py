@@ -4,9 +4,9 @@
 # Documentation: https://aylinbuekuelmez.github.io/vier-live-translation-docs/phase-1-modellrecherche/google-cloud/
 import os
 import queue
+import re
 import threading
 import time
-import re
 import wave
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -33,6 +33,7 @@ POLL_SECONDS = 0.05
 # the text end are tolerated before the pause must start.
 END_TOLERANCE_CHUNKS = 2
 
+
 # helper to convert to mono if needed.
 def to_mono(pcm_data: bytes, channels: int) -> bytes:
     if channels == 1:
@@ -49,6 +50,7 @@ def _seconds(offset) -> float | None:
     total = getattr(offset, "total_seconds", None)
     return float(total()) if total else None
 
+
 # RMS loudness of a mono PCM16 chunk (same scale as GOOGLE_STT_VOICE_RMS).
 def _rms(mono_pcm: bytes) -> float:
     samples = np.frombuffer(mono_pcm, dtype="<i2").astype(np.float64)
@@ -58,6 +60,7 @@ def _rms(mono_pcm: bytes) -> float:
 # lower-case word without punctuation, so "geht's?" and "Geht's" compare equal.
 def _norm(word: str) -> str:
     return re.sub(r"\W", "", word).casefold()
+
 
 # Data class for the run measurements including the metrics for latency.
 @dataclass
@@ -77,6 +80,7 @@ class GoogleStreamMetadata:
     promoted_segments: int = 0
     # Google's final did not start with the words we had already sent.
     reconciliation_mismatches: int = 0
+
 
 # Tracks how much audio was sent and how long the speech has been quiet.
 # Written by the sender thread, read by the receiving thread (plain floats, GIL-safe).
@@ -150,7 +154,8 @@ class PauseSegmenter:
         self.text = ""
         self.text_end = None
         return remaining
-    
+
+
 # It defines the GCloud project, Eu location, chrip 3 Model. Uses the global Endpoint or other region. Opens a gRPC stream.
 class GoogleStreamingSTTProvider:
     def __init__(
@@ -185,7 +190,7 @@ class GoogleStreamingSTTProvider:
             if voice_rms is not None
             else float(os.getenv("GOOGLE_STT_VOICE_RMS", "300"))
         )
-        
+
         self.metadata: GoogleStreamMetadata | None = None
         # Non-global locations need the matching regional endpoint.
         endpoint = (
@@ -317,11 +322,11 @@ class GoogleStreamingSTTProvider:
 
         threading.Thread(target=read_responses, daemon=True).start()
 
-
         next_segment_id = 1
         previous_end = 0.0
         # end offset of the newest interim; used as the end of a promoted segment.
         latest_end = 0.0
+
         # builds one STTSegment and gives it to the caller.
         def emit(text: str, *, is_final: bool, end: float | None) -> None:
             nonlocal previous_end
@@ -340,6 +345,7 @@ class GoogleStreamingSTTProvider:
             )
             if is_final and has_end:
                 previous_end = end
+
         try:
             while not cancel_event.is_set():
                 try:
@@ -389,22 +395,20 @@ class GoogleStreamingSTTProvider:
 
                 # pause rule by time: runs also when Google sends nothing new.
                 if segmenter is not None:
-                     pause = (
+                    pause = (
                         activity.silence_after(segmenter.text_end)
                         if segmenter.text_end
                         else activity.trailing_silence()
                     )
-                     promoted_text = segmenter.poll(time.perf_counter(), pause)
-                     if promoted_text:
+                    promoted_text = segmenter.poll(time.perf_counter(), pause)
+                    if promoted_text:
                         emit(promoted_text, is_final=True, end=latest_end)
                         metadata.promoted_segments += 1
                         next_segment_id += 1
 
             if segmenter is not None:
-                metadata.reconciliation_mismatches = segmenter.mismatches        
+                metadata.reconciliation_mismatches = segmenter.mismatches
 
-
-                   
         finally:
             # Stop the sender and end the gRPC call, also after errors or cancel.
             stop.set()

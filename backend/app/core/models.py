@@ -20,11 +20,11 @@ class TranslationResult:
 
     time_to_first_audio_ms: float | None
     total_processing_time_ms: float
-       
-    source_start: float | None = field(default=None, kw_only=True)       
-    source_end: float | None = field(default=None, kw_only=True)          
-    first_target_audio: float | None = field(default=None, kw_only=True)  
-    target_end: float | None = field(default=None, kw_only=True)          
+
+    source_start: float | None = field(default=None, kw_only=True)
+    source_end: float | None = field(default=None, kw_only=True)
+    first_target_audio: float | None = field(default=None, kw_only=True)
+    target_end: float | None = field(default=None, kw_only=True)
 
 
 @dataclass
