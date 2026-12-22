@@ -80,7 +80,16 @@ def apply_volume(
 
     params: gain_db (negative, e.g. -20).
     """
-    raise NotImplementedError
+    gain_db = params["gain_db"]
+    
+    # 1. Peak-normalize to -1 dBFS first (same logic as make_variants.py)
+    peak = np.max(np.abs(audio))
+    if peak == 0:
+        return audio
+    normalized = audio * (10 ** (-1.0 / 20) / peak)
+    
+    # 2. Apply the target gain
+    return normalized * (10 ** (gain_db / 20))
 
 
 def apply_narrowband(
