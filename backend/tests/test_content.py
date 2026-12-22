@@ -280,7 +280,7 @@ def _classes(output):
     [
         ("24,90 €", "AMOUNT"),
         ("01.11.2025", "DATE"),
-        ("DE00 4826 1937 0562 8419 73", "IBAN"),
+        ("DE00 4826 1937 0562 8419 73", "ACCOUNT_ID"),  # IBAN format
         ("583174", "NUMBER"),
         ("10:30", "TIME"),
         ("Laura Neumann", "TEXT"),
@@ -366,3 +366,85 @@ def test_single_digits_are_not_counted():
         [_record("in 5 Minuten", case_id="d01_t01")], _single_fact_refs("24,90 €")
     )
     assert output["per_turn"][0]["false_positives"] == []
+
+
+# Layer D: F1 per class and macro critical entity F1
+
+
+def _aggregated(output):
+    return output["aggregated"][0]
+
+
+def test_unknown_entity_class_is_rejected():
+    references = _single_fact_refs("583174")
+    references["d01_t01"]["critical_information"][0]["entity_class"] = (
+        "CONTRACT_NUMBER"  # typo
+    )
+    with pytest.raises(ValueError, match="CONTRACT_NUMBER"):
+        entities([_record("x", case_id="d01_t01")], references)
+
+
+def test_false_positive_counts_against_expected_entity_class():
+    references = _single_fact_refs("746218")
+    references["d01_t01"]["critical_information"][0]["entity_class"] = "CONTRACT_ID"
+    output = entities([_record("die Nummer ist 746281", case_id="d01_t01")], references)
+    contract = _classes(output)["CONTRACT_ID"]
+    assert (contract["found"], contract["false_positives"], contract["f1"]) == (
+        0,
+        1,
+        0.0,
+    )
+    assert "NUMBER" not in _classes(output)
+
+
+def test_f1_of_correct_value_is_one():
+    output = entities(
+        [_record("24,90 €", case_id="d01_t01")], _single_fact_refs("24,90 €")
+    )
+    assert _classes(output)["AMOUNT"]["f1"] == 1.0
+    assert _aggregated(output)["macro_f1"] == 100.0
+
+
+def test_f1_combines_recall_and_precision():
+    # expected 24,90 € found, plus an invented amount: P = 1/2, R = 1, F1 = 2/3
+    output = entities(
+        [_record("24,90 € und 5,00 €", case_id="d01_t01")], _single_fact_refs("24,90 €")
+    )
+    assert _classes(output)["AMOUNT"]["f1"] == pytest.approx(2 / 3)
+
+
+def test_class_with_only_false_positives_counts_as_zero():
+    output = entities(
+        [_record("24,90 €, Kundennummer 4711", case_id="d01_t01")],
+        _single_fact_refs("24,90 €"),
+    )
+    assert _classes(output)["NUMBER"]["f1"] == 0.0
+    assert _aggregated(output)["macro_f1"] == pytest.approx(
+        50.0
+    )  # AMOUNT 1.0, NUMBER 0.0
+
+
+def test_recall_only_class_uses_recall_as_f1():
+    classes = _classes(entities([_record("Laura Neumann")], REFERENCES))
+    assert classes["TEXT"]["f1"] == classes["TEXT"]["recall"] == 1.0
+
+
+def test_statements_do_not_count_in_macro_f1():
+    output = entities([_record("nicht kündigen")], REFERENCES)
+    assert "STATEMENT" not in _aggregated(output)["macro_f1_classes"]
+    assert _classes(output)["STATEMENT"]["recall"] == 1.0
+
+
+def test_macro_f1_marks_classes_with_little_data():
+    output = entities(
+        [_record("24,90 €", case_id="d01_t01")], _single_fact_refs("24,90 €")
+    )
+    row = _aggregated(output)
+    assert row["low_data_classes"] == ["AMOUNT"]  # 1 < MIN_ITEMS
+    assert row["macro_f1_status"] == "INSUFFICIENT_DATA"
+
+
+def test_macro_f1_is_none_without_entities():
+    output = entities([_record("x", error="TIMEOUT")], REFERENCES)
+    row = _aggregated(output)
+    assert (row["macro_f1"], row["macro_f1_status"]) == (None, "N/A")

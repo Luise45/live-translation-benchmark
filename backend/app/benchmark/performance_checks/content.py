@@ -19,7 +19,7 @@ MIN_ITEMS = 3
 # Order matters: earlier patterns take their text span first, so the digits
 # of an amount or IBAN are not counted again as NUMBER.
 VALUE_PATTERNS = {
-    "IBAN": re.compile(r"(?<![a-z0-9])[a-z]{2}\d{2}[a-z0-9]{10,30}(?![a-z0-9])"),
+    "ACCOUNT_ID": re.compile(r"(?<![a-z0-9])[a-z]{2}\d{2}[a-z0-9]{10,30}(?![a-z0-9])"),
     "DATE": re.compile(r"(?<![a-z0-9])d\d{4}(?:y\d{4})?(?![a-z0-9])"),
     "AMOUNT": re.compile(r"(?<![\w])\d+ eur(?!\w)"),
     "TIME": re.compile(r"(?<![\d:])\d{1,2}:\d{2}(?![\d:])"),
@@ -27,13 +27,41 @@ VALUE_PATTERNS = {
     "NUMBER": re.compile(r"(?<![\w])\d{2,}(?![\w])"),  # two digits or more
 }
 
-# Classes whose precision is measured; for all others only recall (decision E3).
-PRECISION_CLASSES = set(VALUE_PATTERNS)
-
-# Default classes for entries without a formatted value (decision E2).
+# Default classes for entries without a formatted value.
 STATEMENT_CLASS = "STATEMENT"
 TERM_CLASS = "DOMAIN_TERM"
 TEXT_CLASS = "TEXT"
+
+# Entity classes from the specification (chapter 5), allowed in the metadata
+# field entity_class. A typo raises an error instead of creating a new class.
+ENTITY_CLASSES = {
+    "PERSON_NAME",
+    "COMPANY_NAME",
+    "CONTRACT_ID",
+    "CUSTOMER_ID",
+    "ORDER_ID",
+    "ACCOUNT_ID",
+    "OTHER_ALPHANUMERIC_ID",
+    "AMOUNT",
+    "CURRENCY",
+    "DATE",
+    "TIME",
+    "PHONE_NUMBER",
+    "EMAIL",
+    "ADDRESS",
+    "PRODUCT_NAME",
+    "SERVICE_NAME",
+    "TARIFF_NAME",
+    "DOMAIN_TERM",
+}
+
+# All classes an item can get: specification classes plus the fallbacks used
+# when the format says nothing more (NUMBER, TEXT) and statements.
+ALLOWED_CLASSES = ENTITY_CLASSES | {"NUMBER", TEXT_CLASS, STATEMENT_CLASS}
+
+# Statements are no entities; their content is scored by translation accuracy
+# (COMET). Their recall is shown, but they do not count in the macro-F1.
+MACRO_F1_EXCLUDED = {STATEMENT_CLASS}
 
 
 def _extract_values(normalized_text: str) -> list[tuple[str, str]]:
@@ -106,6 +134,15 @@ def _false_positives(
     ]
 
 
+def _checked_class(entity_class: str | None, item_id: str) -> str | None:
+    """Return entity_class from the metadata; raise on names not in ALLOWED_CLASSES."""
+    if entity_class and entity_class not in ALLOWED_CLASSES:
+        raise ValueError(
+            f"unknown entity_class {entity_class!r} in {item_id}; allowed: {sorted(ALLOWED_CLASSES)}"
+        )
+    return entity_class
+
+
 def _collect_items(turn: dict) -> list[dict]:
     """Return all items to check for one turn.
 
@@ -114,6 +151,8 @@ def _collect_items(turn: dict) -> list[dict]:
     kind "term": entry from terminology
     class: entity_class from the metadata if given, else derived from the
     format (value), STATEMENT (statement) or DOMAIN_TERM (term).
+    format_class: the class derived from the format, used to assign false
+    positives (a wrong number counts against CONTRACT_ID if the turn expects one).
     candidates: every text that counts as found (expected_value plus variants).
     A term is skipped if one of its accepted_translations is identical
     (ignoring case and spacing) to a candidate of a critical fact in the
@@ -136,7 +175,9 @@ def _collect_items(turn: dict) -> list[dict]:
             {
                 "id": fact["id"],
                 "kind": "value" if expected is not None else "statement",
-                "class": fact.get("entity_class") or derived,
+                "class": _checked_class(fact.get("entity_class"), fact["id"])
+                or derived,
+                "format_class": derived,
                 "candidates": candidates,
             }
         )
@@ -150,7 +191,11 @@ def _collect_items(turn: dict) -> list[dict]:
             {
                 "id": f"{turn['turn_id']}_term_{index:02d}",
                 "kind": "term",
-                "class": term.get("entity_class") or TERM_CLASS,
+                "class": _checked_class(
+                    term.get("entity_class"), f"{turn['turn_id']}_term_{index:02d}"
+                )
+                or TERM_CLASS,
+                "format_class": TERM_CLASS,
                 "candidates": candidates,
             }
         )
@@ -178,33 +223,83 @@ def _is_found(item: dict, normalized_text: str, language: str) -> bool:
     return False
 
 
-def _class_counts(group: dict, entity_class: str) -> dict:
-    """Counts of one entity class in an aggregated group, created on first use."""
-    return group["classes"].setdefault(
-        entity_class, {"expected": 0, "found": 0, "false_positives": 0}
+def _class_counts(group: dict, entity_class: str, measured: bool) -> dict:
+    """Counts of one entity class in an aggregated group, created on first use.
+
+    measured: True if the class has a regex format, so false positives can be
+    found and precision is measured (names, terms and statements: recall only).
+    """
+    counts = group["classes"].setdefault(
+        entity_class,
+        {"expected": 0, "found": 0, "false_positives": 0, "precision_measured": False},
     )
+    counts["precision_measured"] = counts["precision_measured"] or measured
+    return counts
 
 
-def _finish_class(entity_class: str, counts: dict) -> None:
-    """Add recall, precision and status to the counts of one class.
+def _finish_class(counts: dict) -> None:
+    """Add recall, precision, F1 and status to the counts of one class.
 
     TP = found, FN = expected - found, FP = false_positives.
-    precision is None for classes without regex (names, terms, statements).
+    - precision: None if not measured (names, terms, statements)
+    - f1: 2PR / (P + R) if precision is measured, else recall;
+      a class with only false positives (nothing expected) gets 0,
+      so invented values are punished; nothing expected and nothing found: None
+    - status from n = expected + false_positives (MIN_ITEMS)
     """
     found, expected, false_positives = (
         counts["found"],
         counts["expected"],
         counts["false_positives"],
     )
-    measured = entity_class in PRECISION_CLASSES
-    counts["precision_measured"] = measured
-    counts["recall"] = found / expected if expected else None
-    counts["precision"] = (
+    measured = counts["precision_measured"]
+    recall = found / expected if expected else None
+    precision = (
         found / (found + false_positives)
         if measured and found + false_positives
         else None
     )
-    counts["status"] = _status(expected)
+    if not measured:
+        f1 = recall
+    elif expected == 0:
+        f1 = 0.0 if false_positives else None
+    elif not precision or not recall:
+        f1 = 0.0
+    else:
+        f1 = 2 * precision * recall / (precision + recall)
+    counts["recall"] = recall
+    counts["precision"] = precision
+    counts["f1"] = f1
+    counts["status"] = _status(expected + false_positives)
+
+
+def _macro_f1(group: dict) -> None:
+    """Add the macro critical entity F1 (0-100) to an aggregated group.
+
+    Mean of the class F1 values; every class counts the same, so a frequent
+    class does not hide errors in a rare one. Statements are left out
+    (MACRO_F1_EXCLUDED). Classes with little data count, but are listed in
+    low_data_classes and set the status to INSUFFICIENT_DATA.
+    """
+    f1_values = {
+        entity_class: counts["f1"]
+        for entity_class, counts in group["classes"].items()
+        if entity_class not in MACRO_F1_EXCLUDED and counts["f1"] is not None
+    }
+    low_data = sorted(
+        c for c in f1_values if group["classes"][c]["status"] == "INSUFFICIENT_DATA"
+    )
+    group["macro_f1"] = (
+        100 * sum(f1_values.values()) / len(f1_values) if f1_values else None
+    )
+    group["macro_f1_classes"] = sorted(f1_values)
+    group["low_data_classes"] = low_data
+    if not f1_values:
+        group["macro_f1_status"] = "N/A"
+    elif low_data:
+        group["macro_f1_status"] = "INSUFFICIENT_DATA"
+    else:
+        group["macro_f1_status"] = "VALID"
 
 
 def _condition_label(condition: dict | None) -> str:
@@ -242,7 +337,8 @@ def entities(records: list[dict], references: dict[str, dict]) -> dict:
     (text_normalization.py: numbers, number words, dates, currency).
     Layer C: per entity class also false positives (formatted values in the
     text that are neither expected nor in the reference translation) and
-    precision for the classes in PRECISION_CLASSES.
+    precision for classes with a regex format.
+    Layer D: F1 per class and the macro critical entity F1 (0-100) per group.
 
     Text source: result.translated_transcript (decision E4, text_source "candidate").
     Records with an error are not scored (they belong to reliability).
@@ -318,7 +414,9 @@ def entities(records: list[dict], references: dict[str, dict]) -> dict:
         missed = []
         for item in items:
             counts = group["counts"][item["kind"]]
-            class_counts = _class_counts(group, item["class"])
+            class_counts = _class_counts(
+                group, item["class"], item["format_class"] in VALUE_PATTERNS
+            )
             counts["expected"] += 1
             class_counts["expected"] += 1
             if _is_found(item, normalized_text, target):
@@ -329,8 +427,14 @@ def entities(records: list[dict], references: dict[str, dict]) -> dict:
         false_positives = _false_positives(
             normalized_text, items, reference.get("reference_translation"), target
         )
-        for entity_class, _ in false_positives:
-            _class_counts(group, entity_class)["false_positives"] += 1
+        # a false positive counts against the class the turn expects for that format
+        format_to_class = {}
+        for item in items:
+            format_to_class.setdefault(item["format_class"], item["class"])
+        for format_class, _ in false_positives:
+            _class_counts(group, format_to_class.get(format_class, format_class), True)[
+                "false_positives"
+            ] += 1
         group["turns_scored"] += 1
         per_turn.append(
             {
@@ -347,7 +451,8 @@ def entities(records: list[dict], references: dict[str, dict]) -> dict:
                 counts["found"] / counts["expected"] if counts["expected"] else None
             )
             counts["status"] = _status(counts["expected"])
-        for entity_class, counts in group["classes"].items():
-            _finish_class(entity_class, counts)
+        for counts in group["classes"].values():
+            _finish_class(counts)
+        _macro_f1(group)
 
     return {"aggregated": list(aggregated.values()), "per_turn": per_turn}
