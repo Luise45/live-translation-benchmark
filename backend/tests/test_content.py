@@ -187,7 +187,7 @@ def test_reference_translation_finds_all_items():
     assert not problems, "\n".join(problems)
 
 
-# Layer B1: normalisation
+# Matching on normalised text (rules in test_text_normalization.py)
 
 
 def _single_fact_refs(expected, variants=(), target="de"):
@@ -215,18 +215,20 @@ def _found(expected, text, variants=(), target="de"):
 
 
 @pytest.mark.parametrize(
-    "expected, text",
+    "expected, text, target",
     [
-        ("24,90 €", "Die Rechnung über 24.90 EUR"),
-        ("24,90 €", "die Rechnung über 24 Euro 90"),
-        ("189,50 €", "dos cargos de 189,50 euros"),
-        ("DE00 4826 1937 0562 8419 73", "IBAN DE00482619370562841973"),
-        ("583174", "die Nummer ist 5, 8, 3, 1, 7, 4"),
-        ("Número de contrato", "el numero de contrato"),
+        ("24,90 €", "die Rechnung über 24 Euro 90", "de"),
+        ("24,90 €", "Die Rechnung über vierundzwanzig Euro neunzig.", "de"),
+        (
+            "01.11.2025",
+            "Su contrato está vigente desde el 1 de noviembre de 2025.",
+            "es",
+        ),
+        ("189,50 €", "yüz seksen dokuz avro elli", "tr"),
     ],
 )
-def test_normalised_values_are_found(expected, text):
-    assert _found(expected, text)
+def test_normalised_values_are_found(expected, text, target):
+    assert _found(expected, text, target=target)
 
 
 def test_number_inside_longer_number_is_not_found():
@@ -237,20 +239,16 @@ def test_wrong_digit_is_not_found():
     assert not _found("583174", "die Nummer ist 583147")
 
 
-# Layer B2: number words
-
-
 @pytest.mark.parametrize(
-    "expected, text, target",
+    "expected, text, found",
     [
-        ("583174", "Die Nummer ist fünf, acht, drei, eins, sieben, vier.", "de"),
-        ("24,90 €", "Die Rechnung über vierundzwanzig Euro neunzig.", "de"),
-        ("189,50 €", "dos cargos de ciento ochenta y nueve euros con cincuenta", "es"),
-        ("20 GB", "Mobil Flex veinte con veinte GB", "es"),
+        ("01.11.", "am 1. November 2025", True),  # reference without year
+        ("01.11.2025", "am 1. November", False),  # year missing
+        ("01.11.2025", "am 1. November 2026", False),  # wrong year
     ],
 )
-def test_number_words_are_found(expected, text, target):
-    assert _found(expected, text, target=target)
+def test_date_year_rule(expected, text, found):
+    assert _found(expected, text) is found
 
 
 @pytest.mark.parametrize(
@@ -262,87 +260,3 @@ def test_number_word_method_per_language(target, method):
         _single_fact_refs("5", target=target),
     )
     assert output["aggregated"][0]["number_words"] == method
-
-
-# Layer B3: dates
-
-
-@pytest.mark.parametrize(
-    "expected, text, target",
-    [
-        ("01.11.2025", "Ihr Vertrag läuft seit dem 1.11.2025.", "de"),
-        (
-            "01.11.2025",
-            "Ihr Vertrag läuft seit dem ersten November zweitausendfünfundzwanzig.",
-            "de",
-        ),
-        (
-            "01.11.2025",
-            "Su contrato está vigente desde el 1 de noviembre de 2025.",
-            "es",
-        ),
-        ("01.11.2025", "desde el primero de noviembre de dos mil veinticinco", "es"),
-        ("01.11.2025", "since November 1st, 2025", "en"),
-        ("01.11.2025", "since the first of November 2025", "en"),
-        ("01.11.2025", "depuis le 1er novembre 2025", "fr"),
-        ("01.11.2025", "alates 1. novembrist 2025", "et"),
-        ("01.11.2025", "1 Kasım 2025 tarihinden beri", "tr"),
-        ("01.11.2025", "с 1 ноября 2025 года", "ru"),
-        ("01.11.2025", "منذ ١ نوفمبر ٢٠٢٥", "ar"),
-        ("01.11.2025", "منذ 1 تشرين الثاني 2025", "ar"),
-        ("01.11.2025", "১ নভেম্বর ২০২৫ থেকে", "bn"),
-        ("01.11.", "am 1. November 2025", "de"),
-    ],
-)
-def test_dates_are_found(expected, text, target):
-    assert _found(expected, text, target=target)
-
-
-@pytest.mark.parametrize(
-    "expected, text, target",
-    [
-        ("01.11.2025", "am 1. November", "de"),  # year missing
-        ("01.11.2025", "am 1. November 2026", "de"),  # wrong year
-        ("01.11.2025", "on 11/01/2025", "en"),  # US format is read as 11 January
-    ],
-)
-def test_wrong_or_incomplete_dates_are_not_found(expected, text, target):
-    assert not _found(expected, text, target=target)
-
-
-def test_month_abbreviation_does_not_match_inside_words():
-    assert not _found("01.12.2025", "I have 1 decision for 2025", target="en")
-
-
-# Layer B4: number words with num2words (ar, bn, ru, tr)
-
-
-@pytest.mark.parametrize(
-    "expected, text, target",
-    [
-        ("583174", "Numara beş, sekiz, üç, bir, yedi, dört.", "tr"),
-        ("189,50 €", "yüz seksen dokuz avro elli", "tr"),
-        ("01.11.2025", "bir kasım iki bin yirmi beş", "tr"),
-        ("2025", "ikibinyirmibeş", "tr"),
-        ("189,50 €", "сто восемьдесят девять евро пятьдесят", "ru"),
-        ("189", "два списания по ста восьмидесяти девяти евро", "ru"),
-        ("583174", "пять, восемь, три, один, семь, четыре", "ru"),
-        ("189 €", "مائة وتسعة وثمانون يورو", "ar"),
-        ("2025", "ألفين وخمسة وعشرين", "ar"),
-        ("583", "خمسة، ثمانية، ثلاثة", "ar"),
-        ("189 €", "একশো উননব্বই ইউরো", "bn"),
-        ("2025", "দুই হাজার পঁচিশ", "bn"),
-    ],
-)
-def test_num2words_number_words_are_found(expected, text, target):
-    assert _found(expected, text, target=target)
-
-
-def test_lone_one_stays_a_word():
-    # "bir" is also the article "a"; it must not become the number 1
-    assert not _found("1", "bir sorum var", target="tr")
-
-
-def test_digits_read_one_by_one_are_not_added():
-    # "beş sekiz" is 5 and 8, not 13
-    assert not _found("13", "beş sekiz", target="tr")
