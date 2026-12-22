@@ -183,7 +183,13 @@ def test_reference_translation_finds_all_items():
         ]
         for turn in entities(records, references)["per_turn"]:
             if turn.get("missed"):
-                problems.append(f"{path.name} {turn['case_id']}: {turn['missed']}")
+                problems.append(
+                    f"{path.name} {turn['case_id']}: missed {turn['missed']}"
+                )
+            if turn.get("false_positives"):
+                problems.append(
+                    f"{path.name} {turn['case_id']}: false positives {turn['false_positives']}"
+                )
     assert not problems, "\n".join(problems)
 
 
@@ -260,3 +266,103 @@ def test_number_word_method_per_language(target, method):
         _single_fact_refs("5", target=target),
     )
     assert output["aggregated"][0]["number_words"] == method
+
+
+# Layer C: entity classes and precision
+
+
+def _classes(output):
+    return output["aggregated"][0]["classes"]
+
+
+@pytest.mark.parametrize(
+    "expected, entity_class",
+    [
+        ("24,90 €", "AMOUNT"),
+        ("01.11.2025", "DATE"),
+        ("DE00 4826 1937 0562 8419 73", "IBAN"),
+        ("583174", "NUMBER"),
+        ("10:30", "TIME"),
+        ("Laura Neumann", "TEXT"),
+        ("746281 – falsch", "TEXT"),  # not one formatted value
+    ],
+)
+def test_class_is_derived_from_format(expected, entity_class):
+    output = entities([_record("x", case_id="d01_t01")], _single_fact_refs(expected))
+    assert list(_classes(output)) == [entity_class]
+
+
+def test_entity_class_from_metadata_overrides_format():
+    references = _single_fact_refs("583174")
+    references["d01_t01"]["critical_information"][0]["entity_class"] = "CONTRACT_ID"
+    output = entities([_record("x", case_id="d01_t01")], references)
+    assert list(_classes(output)) == ["CONTRACT_ID"]
+
+
+def test_statements_and_terms_get_default_classes():
+    classes = _classes(entities([_record("x")], REFERENCES))
+    assert classes["STATEMENT"]["expected"] == 1
+    assert classes["DOMAIN_TERM"]["expected"] == 1
+
+
+def test_wrong_amount_is_false_positive():
+    output = entities(
+        [_record("Die Rechnung über 25,90 €", case_id="d01_t01")],
+        _single_fact_refs("24,90 €"),
+    )
+    amount = _classes(output)["AMOUNT"]
+    assert (amount["found"], amount["false_positives"], amount["precision"]) == (
+        0,
+        1,
+        0.0,
+    )
+    assert output["per_turn"][0]["false_positives"] == ["2590 eur"]
+
+
+def test_invented_number_is_false_positive():
+    output = entities(
+        [_record("Ihre Kundennummer ist 4711.", case_id="d01_t01")],
+        _single_fact_refs("24,90 €"),
+    )
+    assert _classes(output)["NUMBER"]["false_positives"] == 1
+
+
+def test_correct_value_has_full_precision():
+    output = entities(
+        [_record("Die Rechnung über 24,90 €", case_id="d01_t01")],
+        _single_fact_refs("24,90 €"),
+    )
+    amount = _classes(output)["AMOUNT"]
+    assert (amount["found"], amount["false_positives"], amount["precision"]) == (
+        1,
+        0,
+        1.0,
+    )
+
+
+def test_value_from_reference_translation_is_no_false_positive():
+    references = _single_fact_refs("24,90 €")
+    references["d01_t01"]["reference_translation"] = "24,90 € für 12 Monate"
+    output = entities([_record("24,90 € für 12 Monate", case_id="d01_t01")], references)
+    assert output["per_turn"][0]["false_positives"] == []
+
+
+def test_date_with_year_allowed_by_date_without_year():
+    output = entities(
+        [_record("am 1. November 2025", case_id="d01_t01")], _single_fact_refs("01.11.")
+    )
+    assert output["per_turn"][0]["false_positives"] == []
+
+
+def test_precision_only_measured_for_formatted_classes():
+    classes = _classes(entities([_record("Laura Neumann")], REFERENCES))
+    assert classes["TEXT"]["precision_measured"] is False
+    assert classes["TEXT"]["precision"] is None
+    assert classes["NUMBER"]["precision_measured"] is True
+
+
+def test_single_digits_are_not_counted():
+    output = entities(
+        [_record("in 5 Minuten", case_id="d01_t01")], _single_fact_refs("24,90 €")
+    )
+    assert output["per_turn"][0]["false_positives"] == []
