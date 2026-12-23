@@ -349,8 +349,8 @@ source.
 
 XCOMET (`Unbabel/XCOMET-XL`) and COMETKiwi (`Unbabel/wmt22-cometkiwi-da`) are not
 implemented: both models are licensed for non-commercial use only (CC BY-NC-SA 4.0), and
-this use is not cleared for the project. `xcomet()` and `cometkiwi()` stay in the check
-list of `score.py` but raise `NotImplementedError`.
+this use is not cleared for the project. `xcomet()` and `cometkiwi()` raise
+`NotImplementedError` and are not in the check list of `score.py`, so no level can select them.
 
 Open decision: scoring the final target audio with a fixed evaluation ASR (e.g. Whisper
 large-v3) instead of `translated_transcript`.
