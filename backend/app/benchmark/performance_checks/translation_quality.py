@@ -8,14 +8,14 @@ used by:
 
 uses:
 - sacrebleu (chrF)
-- unbabel-comet (COMET family, optional, imported inside the functions). It is not
+- unbabel-comet (COMET, optional, imported inside the functions). It is not
   part of the project dependencies: unbabel-comet 2.x requires numpy<2, while this
   project requires numpy>=2. The COMET checks need a separate environment.
 
 What is scored:
 - hypothesis: translated_transcript of the candidate result
 - reference: reference_translation from the dialogue metadata
-- source (COMET family only): source_transcript from the dialogue metadata, so every
+- source (COMET only): source_transcript from the dialogue metadata, so every
   candidate is scored against the same source text
 
 Scores are reported per language direction (e.g. "de-es" and "es-de"), so a weak
@@ -23,13 +23,12 @@ direction is not hidden in an average. The direction comes from source_language 
 target_language in the dialogue metadata, because candidates store provider-specific
 language codes in their results; the result is only used when the metadata has none.
 
-Open decisions, not implemented here:
+Not implemented:
 - Scoring the final target audio with a fixed evaluation ASR (e.g. Whisper large-v3)
   instead of translated_transcript needs a setup decision (GPU/CPU, model size).
-- XCOMET (Unbabel/XCOMET-XL) and COMETKiwi (Unbabel/wmt22-cometkiwi-da) are gated on
-  Hugging Face under CC BY-NC-SA 4.0 (non-commercial). They only run when
-  ALLOW_NON_COMMERCIAL_MODELS is set, until the licence is cleared.
-  COMET (Unbabel/wmt22-comet-da) is Apache-2.0.
+- XCOMET and COMETKiwi: both models are licensed for non-commercial use only
+  (CC BY-NC-SA 4.0), which is not cleared for this project. xcomet() and cometkiwi()
+  raise NotImplementedError. COMET (Unbabel/wmt22-comet-da) is Apache-2.0.
 """
 
 import os
@@ -40,9 +39,12 @@ REFERENCE_FIELD = "reference_translation"
 SOURCE_FIELD = "source_transcript"
 
 COMET_MODEL = "Unbabel/wmt22-comet-da"
-XCOMET_MODEL = "Unbabel/XCOMET-XL"
-COMETKIWI_MODEL = "Unbabel/wmt22-cometkiwi-da"
-NON_COMMERCIAL_MODELS = {XCOMET_MODEL, COMETKIWI_MODEL}
+
+LICENCE_NOT_CLEARED = (
+    "{} is not implemented: the model is licensed for non-commercial use only "
+    "(CC BY-NC-SA 4.0), which is not cleared for this project. "
+    "See README: Translation quality checks."
+)
 
 
 def _by_direction(
@@ -218,54 +220,35 @@ def _load_comet_model(model_name: str):
     return load_from_checkpoint(download_model(model_name))
 
 
-def _comet_family(
-    records: list[dict],
-    references: dict[str, dict],
-    *,
-    metric: str,
-    model_name: str,
-    use_reference: bool,
-) -> dict:
-    """Score one candidate and condition with a COMET-family model, per language direction."""
-    if model_name in NON_COMMERCIAL_MODELS and os.getenv(
-        "ALLOW_NON_COMMERCIAL_MODELS", ""
-    ).strip().lower() not in ("1", "true", "yes"):
-        raise RuntimeError(
-            f"{model_name} is licensed for non-commercial use only (CC BY-NC-SA 4.0). "
-            "Set ALLOW_NON_COMMERCIAL_MODELS=1 once the licence is cleared."
-        )
+def comet(records: list[dict], references: dict[str, dict]) -> dict:
+    """Return COMET scores per language direction (Unbabel/wmt22-comet-da, 0-1).
 
-    directions = {}
-    for direction, group in _by_direction(records, references).items():
-        collected = _collect(group, references, needs_source=True)
-        directions[direction] = _comet_direction(
-            collected, metric=metric, model_name=model_name, use_reference=use_reference
+    Uses source, translation and reference of each turn.
+    """
+    directions = {
+        direction: _comet_direction(
+            _collect(group, references, needs_source=True), model_name=COMET_MODEL
         )
+        for direction, group in _by_direction(records, references).items()
+    }
     return {
-        "metric": metric,
-        "model": model_name,
+        "metric": "comet",
+        "model": COMET_MODEL,
         "status": _overall_status(directions),
         "directions": directions,
     }
 
 
-def _comet_direction(
-    collected: dict, *, metric: str, model_name: str, use_reference: bool
-) -> dict:
+def _comet_direction(collected: dict, *, model_name: str) -> dict:
     """Score the collected items of one language direction."""
     items = collected["items"]
-    result = {metric: None, **collected["counts"], "segment_scores": []}
+    result = {"comet": None, **collected["counts"], "segment_scores": []}
     # the model is slow on CPU, so it only runs when the result can be valid
     if not collected["complete"]:
         return result
 
     model = _load_comet_model(model_name)
-    samples = [
-        {"src": i["src"], "mt": i["mt"], "ref": i["ref"]}
-        if use_reference
-        else {"src": i["src"], "mt": i["mt"]}
-        for i in items
-    ]
+    samples = [{"src": i["src"], "mt": i["mt"], "ref": i["ref"]} for i in items]
     # gpus=0 runs on the CPU (slow); COMET_GPUS=1 uses one GPU.
     prediction = model.predict(
         samples,
@@ -277,44 +260,15 @@ def _comet_direction(
         {"case_id": i["case_id"], "score": s} for i, s in zip(items, scores)
     ]
     # corpus score = mean of the segment scores (0-1), like COMET's system score
-    result[metric] = sum(scores) / len(scores)
-    error_spans = getattr(getattr(prediction, "metadata", None), "error_spans", None)
-    if error_spans is not None:
-        result["error_spans"] = [
-            {"case_id": i["case_id"], "spans": spans}
-            for i, spans in zip(items, error_spans)
-        ]
+    result["comet"] = sum(scores) / len(scores)
     return result
 
 
-def comet(records: list[dict], references: dict[str, dict]) -> dict:
-    """Return COMET scores (reference-based, Unbabel/wmt22-comet-da, 0-1)."""
-    return _comet_family(
-        records,
-        references,
-        metric="comet",
-        model_name=COMET_MODEL,
-        use_reference=True,
-    )
-
-
 def xcomet(records: list[dict], references: dict[str, dict]) -> dict:
-    """Return XCOMET scores (reference-based, with error spans, Unbabel/XCOMET-XL)."""
-    return _comet_family(
-        records,
-        references,
-        metric="xcomet",
-        model_name=XCOMET_MODEL,
-        use_reference=True,
-    )
+    """XCOMET is not implemented because of its non-commercial licence."""
+    raise NotImplementedError(LICENCE_NOT_CLEARED.format("XCOMET"))
 
 
 def cometkiwi(records: list[dict], references: dict[str, dict]) -> dict:
-    """Return COMETKiwi scores (reference-free quality estimation, source + translation)."""
-    return _comet_family(
-        records,
-        references,
-        metric="cometkiwi",
-        model_name=COMETKIWI_MODEL,
-        use_reference=False,
-    )
+    """COMETKiwi is not implemented because of its non-commercial licence."""
+    raise NotImplementedError(LICENCE_NOT_CLEARED.format("COMETKiwi"))

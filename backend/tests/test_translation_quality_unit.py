@@ -126,11 +126,7 @@ class FakeModel:
 
     def predict(self, samples, batch_size, gpus):
         self.calls.append({"samples": samples, "batch_size": batch_size, "gpus": gpus})
-        spans = [[{"text": "x", "severity": "minor"}] for _ in samples]
-        return SimpleNamespace(
-            scores=[0.8, 0.6][: len(samples)],
-            metadata=SimpleNamespace(error_spans=spans),
-        )
+        return SimpleNamespace(scores=[0.8, 0.6][: len(samples)])
 
 
 @pytest.fixture
@@ -141,7 +137,6 @@ def fake_comet(monkeypatch):
     module.download_model = lambda name: f"path/{name}"
     module.load_from_checkpoint = lambda path: loaded.setdefault(path, FakeModel(path))
     monkeypatch.setitem(sys.modules, "comet", module)
-    monkeypatch.delenv("ALLOW_NON_COMMERCIAL_MODELS", raising=False)
     monkeypatch.delenv("COMET_GPUS", raising=False)
     monkeypatch.delenv("COMET_BATCH_SIZE", raising=False)
     tq._load_comet_model.cache_clear()
@@ -200,28 +195,14 @@ def test_comet_does_not_load_the_model_without_valid_data(fake_comet):
     assert out["directions"]["de-en"]["comet"] is None and fake_comet == {}
 
 
-def test_non_commercial_models_need_explicit_permission(fake_comet):
-    with pytest.raises(RuntimeError, match="non-commercial"):
-        tq.xcomet(records_for_refs(), REFS)
-    with pytest.raises(RuntimeError, match="non-commercial"):
-        tq.cometkiwi(records_for_refs(), REFS)
-    assert fake_comet == {}
-
-
-def test_cometkiwi_is_reference_free(fake_comet, monkeypatch):
-    monkeypatch.setenv("ALLOW_NON_COMMERCIAL_MODELS", "1")
-    out = tq.cometkiwi(records_for_refs(), REFS)
-    (model,) = fake_comet.values()
-    assert all("ref" not in s for s in model.calls[0]["samples"])
-    assert out["directions"]["de-en"]["cometkiwi"] == pytest.approx(0.7)
-
-
-def test_xcomet_returns_error_spans(fake_comet, monkeypatch):
-    monkeypatch.setenv("ALLOW_NON_COMMERCIAL_MODELS", "1")
-    out = tq.xcomet(records_for_refs(), REFS)
-    spans = out["directions"]["de-en"]["error_spans"]
-    assert spans[0]["case_id"] == "d1_t01"
-    assert spans[0]["spans"][0]["severity"] == "minor"
+@pytest.mark.parametrize(
+    "check, name", [(tq.xcomet, "XCOMET"), (tq.cometkiwi, "COMETKiwi")]
+)
+def test_non_commercial_models_are_not_implemented(check, name):
+    with pytest.raises(
+        NotImplementedError, match=f"{name} is not implemented.*non-commercial"
+    ):
+        check(records_for_refs(), REFS)
 
 
 def test_missing_comet_package_gives_a_clear_error(monkeypatch):
