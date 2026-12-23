@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from app.benchmark.data_prep.degradations import apply_volume
+from app.benchmark.data_prep.degradations import apply_clipping, apply_volume
 
 SR = 24_000
 
@@ -34,3 +34,19 @@ def test_apply_volume_silent_audio():
     out = apply_volume(audio, SR, {"gain_db": -20}, 42)
     
     assert np.all(out == 0.0)
+
+
+def test_apply_clipping_hits_target():
+    """Clipping should amplify so that about clip_fraction of samples are clipped."""
+    rng = np.random.default_rng(0)
+    # Generate random audio (mostly small values, some loud ones)
+    audio = rng.normal(0, 0.1, SR * 5)
+    
+    out = apply_clipping(audio, SR, {"clip_fraction": 0.10}, 42)
+    
+    # Count how many samples are exactly at the clipping boundary (1.0 or -1.0)
+    clipped_samples = np.sum(np.abs(out) >= 0.9999)
+    measured_fraction = clipped_samples / len(out)
+    
+    # Should be very close to the requested 10%
+    assert measured_fraction == pytest.approx(0.10, abs=0.01)
