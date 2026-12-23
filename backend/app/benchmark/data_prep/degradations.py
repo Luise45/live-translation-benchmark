@@ -60,7 +60,20 @@ def apply_clipping(
 
     params: clip_fraction (e.g. 0.01).
     """
-    raise NotImplementedError
+    clip_fraction = params["clip_fraction"]
+    if clip_fraction <= 0:
+        return audio
+        
+    # Find the threshold where clip_fraction of the absolute samples exceed it.
+    # Example: if clip_fraction is 0.10, we find the value that 10% of samples are louder than.
+    thresh = np.quantile(np.abs(audio), 1 - clip_fraction)
+    
+    # Calculate the gain needed to push that threshold exactly to 1.0.
+    # max(..., 1e-9) prevents division by zero if the audio is completely silent.
+    gain = 1.0 / max(thresh, 1e-9)
+    
+    # Amplify the signal and hard-clip it to the [-1.0, 1.0] range.
+    return np.clip(audio * gain, -1.0, 1.0)
 
 
 def apply_reverb(
