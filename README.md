@@ -322,13 +322,17 @@ uv run --locked python -m app.benchmark.runner --candidates azure_live_interpret
 
 `app/benchmark/performance_checks/translation_quality.py` scores the candidate's
 `translated_transcript` against `reference_translation` from the dialogue metadata.
-Each call evaluates one candidate and one condition. Failed runs, missing translations
-and missing references are counted, not scored as zero; a score is only returned when
-every observed case has a valid translation.
+Each call evaluates one candidate and one condition and reports the scores per language
+direction (`directions`, e.g. `de-es` and `es-de`), so a weak direction is not hidden in
+an average. The direction comes from `source_language` and `target_language` in the
+dialogue metadata. Failed runs, missing translations and missing references are counted,
+not scored as zero; a direction gets a score only when every observed case of that
+direction has a valid translation. The overall `status` is `VALID` only when every
+direction is valid.
 
 | Check | Model / library | Licence | Notes |
 | --- | --- | --- | --- |
-| `chrf` | sacrebleu chrF2 (default settings) | Apache-2.0 | 0-100, corpus level, text not normalised |
+| `chrf` | sacrebleu chrF++ (`CHRF(word_order=2)`) | Apache-2.0 | 0-100, corpus level, text not normalised |
 | `comet` | `Unbabel/wmt22-comet-da` | Apache-2.0 | 0-1, source + translation + reference |
 | `xcomet` | `Unbabel/XCOMET-XL` | CC BY-NC-SA 4.0, gated | 0-1, also returns error spans |
 | `cometkiwi` | `Unbabel/wmt22-cometkiwi-da` | CC BY-NC-SA 4.0, gated | 0-1, reference-free |
@@ -340,7 +344,7 @@ Google packages (`protobuf`). `uv add --optional comet unbabel-comet` therefore 
 (checked 2026-12-22). Without the package, the COMET checks raise a clear error and all
 other checks keep working. Running COMET needs a separate environment; how to set it up
 is an open decision. The models run on the CPU by default (`COMET_GPUS=0`), which is
-slow. XCOMET and COMETKiwi are licensed
+slow; empty values for `COMET_GPUS` and `COMET_BATCH_SIZE` (default 8) use the defaults. XCOMET and COMETKiwi are licensed
 for non-commercial use only and require accepting the conditions on Hugging Face; they
 only run with `ALLOW_NON_COMMERCIAL_MODELS=1`. The COMET source text is
 `source_transcript` from the metadata, so all candidates are scored against the same
