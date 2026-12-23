@@ -221,10 +221,12 @@ _SDK_CLASSES: dict[str, type[BenchmarkError]] = {
     # websocket-client
     "WebSocketTimeoutException": ProviderTimeoutError,
     "WebSocketConnectionClosedException": ProviderConnectionError,
-    "WebSocketBadStatusException": ProviderServiceError,
-    # requests
+    # websockets (async library)
+    "ConnectionClosedError": ProviderConnectionError,
+    # requests (ConnectionError is handled by name below)
     "ConnectTimeout": ProviderTimeoutError,
     "ReadTimeout": ProviderTimeoutError,
+    "Timeout": ProviderTimeoutError,
 }
 
 # (text part, class). Checked in this order.
@@ -305,8 +307,13 @@ def _class_for_http_status(code: int) -> type[BenchmarkError] | None:
 
 
 def _http_status(exc: BaseException) -> int | None:
-    for attribute in ("status_code", "code", "status"):
-        value = getattr(exc, attribute, None)
+    response = getattr(exc, "response", None)  # requests.HTTPError, websockets
+    candidates = [
+        getattr(exc, attribute, None)
+        for attribute in ("status_code", "http_status_code", "code", "status")
+    ]
+    candidates.append(getattr(response, "status_code", None))
+    for value in candidates:
         if isinstance(value, int) and 100 <= value < 600:
             return value
     match = _HTTP_STATUS.search(str(exc))
@@ -325,10 +332,15 @@ def classify_error(exc: BaseException) -> BenchmarkError:
     cause = exc.__cause__
     if cause is not None and (
         "audio sending failed" in str(exc).lower()
+        or "audio transmission failed" in str(exc).lower()  # Deepgram
         or type(exc).__name__ == "CascadeProcessingError"
     ):
         inner = classify_error(cause)
         if type(exc).__name__ == "CascadeProcessingError":
+            if getattr(exc, "stage", None) != "stt":
+                # STT (and maybe translation) already ran and were billed, so a
+                # retry would pay for them twice: the state counts as unknown.
+                inner.request_started = None
             # Keep only stage, segment and error type. The provider message may
             # contain request data and stays out of the results (cascade rule).
             inner.detail = sanitize_detail(f"{type(exc).__name__}: {exc}")
@@ -368,7 +380,9 @@ def classify_error(exc: BaseException) -> BenchmarkError:
         return make(ProviderTimeoutError)
     if isinstance(exc, ConnectionRefusedError):
         return ProviderConnectionError(detail, request_started=False)
-    if isinstance(exc, ConnectionError):
+    if isinstance(exc, ConnectionError) or any(
+        klass.__name__ == "ConnectionError" for klass in type(exc).__mro__
+    ):  # also requests.ConnectionError, which is an OSError
         return make(ProviderConnectionError)
 
     # 5. provider reported an error we do not know

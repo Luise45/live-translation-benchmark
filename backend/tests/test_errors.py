@@ -270,6 +270,120 @@ def test_unknown_cause_of_cascade_error_keeps_stage():
     assert "provider detail" not in error.detail
 
 
+# --- library errors from the review (classes matched by name, SDKs not needed) --
+
+
+def _error(name, base=Exception, **attributes):
+    exc = type(name, (base,), {})("detail")
+    for key, value in attributes.items():
+        setattr(exc, key, value)
+    return exc
+
+
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [
+        (401, ProviderAccessError),
+        (403, ProviderAccessError),
+        (429, RateLimitError),
+        (503, ProviderServiceError),
+    ],
+)
+def test_websocket_handshake_status_decides(status, expected):
+    # websocket-client raises WebSocketBadStatusException with status_code
+    error = classify_error(_error("WebSocketBadStatusException", status_code=status))
+    assert type(error) is expected
+
+
+def test_wrong_key_in_websocket_handshake_is_not_a_provider_failure():
+    error = classify_error(_error("WebSocketBadStatusException", status_code=401))
+    assert error.status == BENCHMARK_ERROR
+
+
+def test_requests_connection_error_and_timeout():
+    # requests.ConnectionError and requests.Timeout are OSErrors,
+    # not the built-in ConnectionError / TimeoutError
+    connection = _error("ConnectionError", base=OSError)
+    assert not isinstance(connection, ConnectionError)
+    assert isinstance(classify_error(connection), ProviderConnectionError)
+    assert isinstance(
+        classify_error(_error("Timeout", base=OSError)), ProviderTimeoutError
+    )
+
+
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [
+        (500, ProviderServiceError),
+        (503, ProviderServiceError),
+        (401, ProviderAccessError),
+    ],
+)
+def test_requests_http_error_uses_response_status(status, expected):
+    response = type("Response", (), {"status_code": status})()
+    error = classify_error(_error("HTTPError", base=OSError, response=response))
+    assert type(error) is expected
+
+
+def test_websockets_connection_closed_error():
+    error = classify_error(_error("ConnectionClosedError"))
+    assert isinstance(error, ProviderConnectionError)
+    assert error.status == FAILED
+
+
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [(500, ProviderServiceError), (503, ProviderServiceError), (429, RateLimitError)],
+)
+def test_deepl_exception_uses_http_status_code(status, expected):
+    error = classify_error(_error("DeepLException", http_status_code=status))
+    assert type(error) is expected
+
+
+def test_wrapped_deepgram_sender_error_uses_the_cause():
+    try:
+        try:
+            raise ConnectionError("connection reset")
+        except ConnectionError as inner:
+            raise RuntimeError("Audio transmission failed.") from inner
+    except RuntimeError as outer:
+        assert isinstance(classify_error(outer), ProviderConnectionError)
+
+
+def _cascade_error(stage, cause):
+    class CascadeProcessingError(RuntimeError):
+        pass
+
+    try:
+        try:
+            raise cause
+        except Exception as inner:
+            error = CascadeProcessingError(
+                f"Streaming cascade processing failed: stage={stage} "
+                "segment_id=1 error_type=RuntimeError."
+            )
+            error.stage = stage
+            raise error from inner
+    except CascadeProcessingError as outer:
+        return classify_error(outer)
+
+
+def test_cascade_rate_limit_after_stt_is_not_retried():
+    # a 429 in TTS: STT and translation were already billed
+    error = _cascade_error(
+        "tts", RuntimeError("ElevenLabs HTTP 429 (too_many_requests)")
+    )
+    assert isinstance(error, RateLimitError)
+    assert error.request_started is None
+    assert not should_retry(error, attempt=1, max_attempts=3)
+
+
+def test_cascade_rate_limit_in_stt_may_be_retried():
+    error = _cascade_error("stt", RuntimeError("Deepgram HTTP 429"))
+    assert isinstance(error, RateLimitError)
+    assert should_retry(error, attempt=1, max_attempts=3)
+
+
 # --- unknown and internal errors are not provider errors -------------------
 
 
