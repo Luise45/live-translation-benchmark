@@ -318,6 +318,51 @@ uv run --locked python -m app.benchmark.runner --candidates azure_live_interpret
   --metadata ../testdata/d1_metadata.json
 ```
 
+### Terminology (glossary)
+
+`--glossary <file>` passes domain terms to candidates that support them. The glossary
+is a JSON file with one entry per term, keyed by the language codes used in the
+dialogue metadata:
+
+```json
+{
+  "description": "optional free text",
+  "terms": [
+    {"de": "Abschlagszahlung", "es": "pago a cuenta", "en": "installment payment"},
+    {"de": "Zählerstand"}
+  ]
+}
+```
+
+For a turn `de -> es`, recognition (STT) uses all German terms and translation uses
+all entries with both German and Spanish; the reverse turn uses the same file. An
+invalid file (no terms, unknown language code, empty value, the same term twice in
+one language) stops the run before any candidate is called.
+
+```sh
+cd backend
+uv run --locked python -m app.benchmark.runner --candidates cascade_deepgram_deepl_elevenlabs \
+  --metadata ../testdata/d1_metadata.json --glossary ../testdata/glossary_d1.json
+```
+
+Each line in `results.jsonl` has a `glossary` field; it is `null` when no glossary was
+passed. Otherwise it holds the file name, the number of terms and the status for
+recognition (`stt`) and translation (`translation`):
+
+| Status | Meaning |
+| --- | --- |
+| `applied` | the candidate supports terms for this stage and the glossary has terms for the language (pair) |
+| `not_supported` | the candidate does not support terms for this stage |
+| `no_terms` | supported, but the glossary has no terms for this language (pair) |
+
+`stt_terms` and `translation_terms` give the number of terms used for the turn. The
+glossary used is copied to `glossary.json` in the run folder.
+
+A candidate supports terms by declaring `glossary_support = GlossarySupport(stt=..., translation=...)`
+(`app/benchmark/glossary.py`) and implementing `set_glossary(glossary)`; it then reads
+`glossary.terms_for(language)` and `glossary.pairs_for(source, target)` per turn.
+Candidates without this declaration are recorded as `not_supported` for both stages.
+
 ### Language support
 
 | Benchmark language | Code | DeepL text translation | ElevenLabs Flash v2.5 output |

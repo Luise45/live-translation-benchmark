@@ -99,6 +99,8 @@ class RunRecord:
     audio_file: str | None
     condition: Condition | None = None  # None = unmodified input
     seed: int | None = None
+    # file, term counts and status per stage; None = run without glossary
+    glossary: dict | None = None
 
 
 # Models for the provider-independent streaming cascade

@@ -16,6 +16,13 @@ from dotenv import load_dotenv
 
 from app.benchmark.data_prep.audio_io import load_mono, temp_wav
 from app.benchmark.data_prep.degradations import degrade
+from app.benchmark.glossary import (
+    Glossary,
+    GlossarySupport,
+    candidate_support,
+    glossary_status,
+    load_glossary,
+)
 from app.benchmark.levels import load_level
 from app.core.interfaces import Candidate
 from app.core.models import BenchmarkCase, BenchmarkConfig, Condition, Level, RunRecord
@@ -64,6 +71,7 @@ def run_benchmark(
     degrade_speakers: list[str] | None = None,
     keep_degraded: bool = False,
     level: Level | None = None,
+    glossary: Glossary | None = None,
 ) -> list[RunRecord]:
     conditions = conditions or []
     if degrade_speakers is None:
@@ -75,6 +83,10 @@ def run_benchmark(
 
     # Load candidates before starting cases so configuration errors fail early.
     candidates = {name: load_candidate(name) for name in config.candidates}
+    supports = {
+        name: _prepare_glossary(candidate, glossary)
+        for name, candidate in candidates.items()
+    }
 
     # Store speaker, direction and dialogue per case; reference translations are not sent to providers.
     (run_dir / "cases.json").write_text(
@@ -92,6 +104,12 @@ def run_benchmark(
             json.dumps(asdict(level), ensure_ascii=False, indent=2, default=str),
             encoding="utf-8",
         )
+    # Store the glossary actually used, so the run can be traced and repeated.
+    if glossary is not None:
+        (run_dir / "glossary.json").write_text(
+            json.dumps(glossary.as_dict(), ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
 
     records: list[RunRecord] = []
     for name, candidate in candidates.items():
@@ -106,12 +124,34 @@ def run_benchmark(
                     record = _run_one(
                         candidate, case, repetition, run_dir, condition, keep_degraded
                     )
+                    record.glossary = glossary_status(
+                        glossary,
+                        supports[name],
+                        case.source_language,
+                        case.target_language,
+                    )
                     records.append(record)
                     _append_record(record, run_dir)
                     print(
                         f"[{'ERROR' if record.error else 'ok'}] {name} | {case.id} | {label} | rep {repetition}"
                     )
     return records
+
+
+def _prepare_glossary(
+    candidate: Candidate, glossary: Glossary | None
+) -> GlossarySupport:
+    """Hand the glossary to a candidate that supports it; return its declared support."""
+    support = candidate_support(candidate)
+    if glossary is None or not (support.stt or support.translation):
+        return support
+    set_glossary = getattr(candidate, "set_glossary", None)
+    if not callable(set_glossary):
+        raise TypeError(
+            f"{candidate.name} declares glossary support but has no set_glossary()"
+        )
+    set_glossary(glossary)
+    return support
 
 
 def _conditions_for(
@@ -311,6 +351,7 @@ def run_level(
     candidates: list[str],
     output_dir: Path,
     keep_degraded: bool = False,
+    glossary: Glossary | None = None,
 ) -> list[RunRecord]:
     """Run all cases of a level from levels.yaml; config errors are raised before any API call."""
     level = load_level(level_name)
@@ -338,6 +379,7 @@ def run_level(
         degrade_speakers=level.degrade_speakers,
         keep_degraded=keep_degraded,
         level=level,
+        glossary=glossary,
     )
 
 
@@ -371,7 +413,20 @@ def main() -> None:
         "--repetitions", type=int, default=None
     )  # None = not passed; lets main() reject it with --level. Defaults to 1 below.
     parser.add_argument("--output-dir", type=Path, default=Path("results"))
+    parser.add_argument(
+        "--glossary",
+        type=Path,
+        help="Glossary JSON file with terms for supported candidates",
+    )
     args = parser.parse_args()
+
+    # An invalid glossary stops the run before any candidate is called.
+    glossary = None
+    if args.glossary:
+        try:
+            glossary = load_glossary(args.glossary)
+        except ValueError as exc:
+            parser.error(str(exc))
 
     if args.level and (args.metadata or args.audio):
         parser.error("Use only one of --level, --metadata or --audio")
@@ -403,7 +458,11 @@ def main() -> None:
     if args.level:
         try:
             records = run_level(
-                args.level, args.candidates, args.output_dir, args.keep_degraded
+                args.level,
+                args.candidates,
+                args.output_dir,
+                args.keep_degraded,
+                glossary=glossary,
             )
         except ValueError as exc:  # config error, raised before any API call
             parser.error(str(exc))
@@ -431,7 +490,8 @@ def main() -> None:
                 repetitions=args.repetitions
                 or 1,  # default 1 if --repetitions was not passed
                 output_dir=args.output_dir,
-            )
+            ),
+            glossary=glossary,
         )
     failed = sum(1 for r in records if r.error)
     print(f"{len(records)} runs, {failed} failed")
