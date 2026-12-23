@@ -1,20 +1,21 @@
 # Unit prices for the Soniox cascade (all stages from Soniox), one entry per pipeline stage.
 # unit_price is used for the calculation; null means the price is not configured yet.
 candidate: cascade_soniox
-retrieved: 2026-12-09
+retrieved: 2026-12-23
 stages:
   stt_mt:
     provider: soniox
     model: stt-rt-v6 with one-way translation
     plan: pay-as-you-go
     billing: audio_hours
-    unit_price: 0.12
+    unit_price: 0.18
     currency: USD
     vat_included: false
     note: >-
-      Real-time speech recognition is listed as about 0.12 USD per audio hour; the pricing
-      page states that translation in the same call is included. Exact billing is per token
-      (input audio 2.00 USD, output text 4.00 USD per million tokens).
+      Real-time speech translation is listed as about 0.18 USD per audio hour (transcription
+      only: about 0.12 USD). The FAQ on the same page says translation has no extra cost, but
+      billing is per token (input audio 2.00 USD, output text 4.00 USD per million tokens) and
+      translation roughly doubles the output text, so the translation price is used.
     source: https://soniox.com/pricing
   tts:
     provider: soniox

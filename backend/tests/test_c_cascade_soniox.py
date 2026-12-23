@@ -128,7 +128,7 @@ def test_usage_and_costs_are_recorded_per_stage(tmp_path, fake_providers):
     assert usage["tts"]["characters"] == len("Hello") + len("World")
     assert usage["tts"]["audio_seconds"] == pytest.approx(0.02)
     stages = result.metadata["costs"]["stages"]
-    assert stages["stt_mt"]["cost"] == pytest.approx(2.0 / 3600 * 0.12)
+    assert stages["stt_mt"]["cost"] == pytest.approx(2.0 / 3600 * 0.18)
     assert stages["tts"]["cost"] == pytest.approx(0.02 / 3600 * 0.70)
     assert result.cost_usd == pytest.approx(
         stages["stt_mt"]["cost"] + stages["tts"]["cost"]

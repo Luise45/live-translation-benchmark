@@ -342,7 +342,16 @@ most turns arrived as one segment, and the translation started about 1 s after t
 speaker stopped (median). Before the measurement starts, the candidate opens the TTS
 connection (`warm_up=True` by default), so the first segment does not include the
 connection setup. While no stream is active, a keepalive message is sent every 20 s,
-because Soniox closes an idle TTS connection after about 40 s. Costs are recorded per stage (`stt_mt`, `tts`) with the prices in `app/benchmark/configs/prices/cascade_soniox.yaml`.
+because Soniox closes an idle TTS connection after about 40 s. If Soniox closes the
+connection before the session has finished, the run fails instead of keeping a partial
+translation. Costs are recorded per stage (`stt_mt`, `tts`) with the prices in
+`app/benchmark/configs/prices/cascade_soniox.yaml`.
+
+The end of the stream is signalled right after the last audio chunk. The test files have
+only 0 to 0.8 s of silence at the end, so the last segment of a turn is usually closed by
+this signal and not by the endpoint delay. Live, up to `SONIOX_MAX_ENDPOINT_DELAY_MS` could
+be added before the last segment. The Deepgram cascade ends the stream the same way
+(`CloseStream` right after the last chunk).
 
 ```sh
 cd backend
