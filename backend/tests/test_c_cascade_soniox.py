@@ -199,3 +199,47 @@ def test_soniox_cascade_is_registered_in_runner():
         "app.candidates.c_cascade_soniox",
         "SonioxCascadeCandidate",
     )
+
+
+def _glossary(tmp_path):
+    from app.benchmark.glossary import load_glossary
+
+    path = tmp_path / "glossary.json"
+    path.write_text(
+        '{"terms": [{"de": "Abschlagszahlung", "en": "installment payment"},'
+        ' {"de": "Zählerstand"}]}',
+        encoding="utf-8",
+    )
+    return load_glossary(path)
+
+
+def test_glossary_terms_go_to_soniox_context(tmp_path, fake_providers):
+    audio_path = tmp_path / "input.wav"
+    audio_path.write_bytes(make_wav(10, rate=16000))
+    candidate = c_cascade_soniox.SonioxCascadeCandidate()
+    candidate.set_glossary(_glossary(tmp_path))
+
+    result = candidate.translate(audio_path, "de", "en")
+
+    assert FakeSonioxSTT.init_kwargs["terms"] == ["Abschlagszahlung", "Zählerstand"]
+    assert FakeSonioxSTT.init_kwargs["translation_terms"] == [
+        ("Abschlagszahlung", "installment payment")
+    ]
+    assert result.metadata["glossary_terms"] == 2
+    assert result.metadata["glossary_translation_terms"] == 1
+
+
+def test_without_glossary_no_terms_are_sent(tmp_path, fake_providers):
+    audio_path = tmp_path / "input.wav"
+    audio_path.write_bytes(make_wav(10, rate=16000))
+
+    result = c_cascade_soniox.SonioxCascadeCandidate().translate(audio_path, "de", "en")
+
+    assert FakeSonioxSTT.init_kwargs["terms"] == []
+    assert FakeSonioxSTT.init_kwargs["translation_terms"] == []
+    assert result.metadata["glossary_terms"] == 0
+
+
+def test_soniox_declares_glossary_support():
+    support = c_cascade_soniox.SonioxCascadeCandidate.glossary_support
+    assert support.stt and support.translation

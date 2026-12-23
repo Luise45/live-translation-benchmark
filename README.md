@@ -407,10 +407,14 @@ Candidates without this declaration are recorded as `not_supported` for both sta
 | Candidate | Recognition (`stt`) | Translation (`translation`) |
 | --- | --- | --- |
 | `cascade_deepgram_deepl_elevenlabs` | Deepgram Nova-3 keyterms (`keyterm` parameter, up to 500 tokens per request) | DeepL glossary for the language pair, created before the measurement and deleted afterwards |
+| `cascade_soniox` | Soniox context `terms` | Soniox context `translation_terms` (source and target term) |
 | all other candidates | `not_supported` | `not_supported` |
 
 In the Deepgram cascade, `metadata.glossary_keyterms` and
-`metadata.glossary_translation_entries` give the number of terms sent per turn.
+`metadata.glossary_translation_entries` give the number of terms sent per turn; in the
+Soniox cascade, `metadata.glossary_terms` and `metadata.glossary_translation_terms`.
+Soniox accepts a context of up to about 8,000 tokens and rejects larger ones with an
+error.
 
 ### Language support
 

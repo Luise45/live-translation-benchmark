@@ -15,6 +15,7 @@ from pathlib import Path
 from app.benchmark.cascade_metrics import segment_metrics_ms
 from app.benchmark.cascade_pipeline import run_cascade
 from app.benchmark.costs import calculate_costs, load_price_config, total_usd
+from app.benchmark.glossary import Glossary, GlossarySupport
 from app.candidates.c_deepgram_deepl_elevenlabs import (
     _load_env,
     _ms,
@@ -55,6 +56,9 @@ class SonioxCascadeCandidate(Candidate):
     name = "cascade_soniox"
     provider = "soniox"
     architecture = "cascade"
+    # Soniox gets the terms as context: terms for recognition, translation_terms
+    # for the translation.
+    glossary_support = GlossarySupport(stt=True, translation=True)
 
     def __init__(
         self,
@@ -97,6 +101,11 @@ class SonioxCascadeCandidate(Candidate):
             )
         self.max_endpoint_delay_ms = int(delay)
         self.price_config = load_price_config(self.name)
+        self.glossary: Glossary | None = None
+
+    def set_glossary(self, glossary: Glossary) -> None:
+        """Use the glossary terms for every following turn."""
+        self.glossary = glossary
 
     def translate(
         self,
@@ -158,9 +167,17 @@ class SonioxCascadeCandidate(Candidate):
                 {"segment_id": segment.segment_id, "reason": reason}
             )
 
+        # Glossary terms for this turn's direction (base codes, e.g. "de" for "de-DE").
+        source_base, target_base = source_code.split("-")[0], target_code.split("-")[0]
+        terms = self.glossary.terms_for(source_base) if self.glossary else []
+        translation_terms = (
+            self.glossary.pairs_for(source_base, target_base) if self.glossary else []
+        )
         stt_provider = SonioxTranslatingSTTProvider(
             target_language=target_code,
             max_endpoint_delay_ms=self.max_endpoint_delay_ms,
+            terms=terms,
+            translation_terms=translation_terms,
         )
         preparation_started = time.perf_counter()
         with ExitStack() as resources:
@@ -267,6 +284,8 @@ class SonioxCascadeCandidate(Candidate):
                 "tts_voice": tts_provider.voice,
                 "segment_pause_ms": self.segment_pause_ms,
                 "max_endpoint_delay_ms": self.max_endpoint_delay_ms,
+                "glossary_terms": len(terms),
+                "glossary_translation_terms": len(translation_terms),
                 "requested_source_language": source_language,
                 "requested_target_language": target_language,
                 "service_target_language": target_code,
