@@ -50,3 +50,11 @@ def test_apply_clipping_hits_target():
     
     # Should be very close to the requested 10%
     assert measured_fraction == pytest.approx(0.10, abs=0.01)
+
+
+def test_apply_clipping_silent_audio():
+    """Silent audio should remain silent and not cause division by zero."""
+    audio = np.zeros(SR)
+    out = apply_clipping(audio, SR, {"clip_fraction": 0.10}, 42)
+    
+    assert np.all(out == 0.0)
