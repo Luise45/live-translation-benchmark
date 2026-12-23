@@ -47,6 +47,17 @@ class SonioxStreamMetadata:
     original_texts: dict[int, str] = field(default_factory=dict)
 
 
+def error_details(event: dict) -> str:
+    """Status code and error type of a Soniox error, e.g. "HTTP 429, limit_exceeded".
+
+    The error message is left out, because it can contain request data.
+    """
+    details = f"HTTP {event['error_code']}"
+    if event.get("error_type"):
+        details += f", {event['error_type']}"
+    return details
+
+
 def base_language(language: str) -> str:
     """Return the base language code, e.g. de for de-DE."""
     return normalize_language(language).split("-")[0]
@@ -241,11 +252,9 @@ class SonioxTranslatingSTTProvider:
 
                 event = json.loads(message)
                 if event.get("error_code") is not None:
-                    # Keep status code and error type only; messages can contain request data.
-                    details = f"HTTP {event['error_code']}"
-                    if event.get("error_type"):
-                        details += f", {event['error_type']}"
-                    raise RuntimeError(f"Soniox reported an error ({details}).")
+                    raise RuntimeError(
+                        f"Soniox reported an error ({error_details(event)})."
+                    )
                 for token in event.get("tokens", []):
                     if not token.get("is_final"):
                         continue
@@ -395,9 +404,8 @@ class SonioxTTSProvider:
             if event.get("stream_id") not in (None, stream_id):
                 continue
             if event.get("error_code") is not None:
-                # Keep the error type only; messages can contain request data.
                 raise RuntimeError(
-                    f"Soniox TTS reported an error ({event.get('error_type') or event['error_code']})."
+                    f"Soniox TTS reported an error ({error_details(event)})."
                 )
             if event.get("audio"):
                 # Keep PCM16 sample boundaries across chunks.

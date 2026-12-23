@@ -369,7 +369,7 @@ def test_tts_keepalive_only_while_no_stream_is_active(monkeypatch):
     assert socket.closed
 
 
-def test_tts_error_keeps_only_error_type(monkeypatch):
+def test_tts_error_keeps_only_status_code_and_type(monkeypatch):
     monkeypatch.setenv("SONIOX_API_KEY", "test-key")
     socket = FakeTTSWebSocket(
         [],
@@ -382,7 +382,7 @@ def test_tts_error_keeps_only_error_type(monkeypatch):
     connect_with(monkeypatch, socket)
     with pytest.raises(RuntimeError) as caught:
         i_soniox.SonioxTTSProvider(target_language="en").synthesize("Hello")
-    assert "invalid_request" in str(caught.value)
+    assert "HTTP 400, invalid_request" in str(caught.value)
     assert "private" not in str(caught.value)
 
 
