@@ -318,6 +318,43 @@ uv run --locked python -m app.benchmark.runner --candidates azure_live_interpret
   --metadata ../testdata/d1_metadata.json
 ```
 
+### Translation quality checks
+
+`app/benchmark/performance_checks/translation_quality.py` scores the candidate's
+`translated_transcript` against `reference_translation` from the dialogue metadata.
+Each call evaluates one candidate and one condition and reports the scores per language
+direction (`directions`, e.g. `de-es` and `es-de`), so a weak direction is not hidden in
+an average. The direction comes from `source_language` and `target_language` in the
+dialogue metadata. Failed runs, missing translations and missing references are counted,
+not scored as zero; a direction gets a score only when every observed case of that
+direction has a valid translation. The overall `status` is `VALID` only when every
+direction is valid.
+
+| Check | Model / library | Licence | Notes |
+| --- | --- | --- | --- |
+| `chrf` | sacrebleu chrF++ (`CHRF(word_order=2)`) | Apache-2.0 | 0-100, corpus level, text not normalised |
+| `comet` | `Unbabel/wmt22-comet-da` | Apache-2.0 | 0-1, source + translation + reference |
+| `xcomet`, `cometkiwi` | not implemented | CC BY-NC-SA 4.0 (non-commercial) | raise `NotImplementedError`, see below |
+
+`chrf` works in the project environment (`sacrebleu` is a dependency). `comet` needs
+`unbabel-comet`, which is **not** a project dependency: `unbabel-comet` 2.x requires
+`numpy<2`, while this project requires `numpy>=2`, and older versions conflict with the
+Google packages (`protobuf`). `uv add --optional comet unbabel-comet` therefore fails
+(checked 2026-12-22). Without the package, `comet` raises a clear error and all other
+checks keep working. Running COMET needs a separate environment. The model runs on the
+CPU by default (`COMET_GPUS=0`), which is slow; empty values for `COMET_GPUS` and
+`COMET_BATCH_SIZE` (default 8) use the defaults. The COMET source text is
+`source_transcript` from the metadata, so all candidates are scored against the same
+source.
+
+XCOMET (`Unbabel/XCOMET-XL`) and COMETKiwi (`Unbabel/wmt22-cometkiwi-da`) are not
+implemented: both models are licensed for non-commercial use only (CC BY-NC-SA 4.0), and
+this use is not cleared for the project. `xcomet()` and `cometkiwi()` raise
+`NotImplementedError` and are not in the check list of `score.py`, so no level can select them.
+
+Open decision: scoring the final target audio with a fixed evaluation ASR (e.g. Whisper
+large-v3) instead of `translated_transcript`.
+
 ### Language support
 
 | Benchmark language | Code | DeepL text translation | ElevenLabs Flash v2.5 output |
