@@ -220,6 +220,58 @@ def test_provider_sends_language_and_smart_format(
     parameters = parse_qs(urlparse(urls[0]).query)
     assert parameters["language"] == [source]
     assert parameters["smart_format"] == [str(smart_format).lower()]
+    assert "keyterm" not in parameters
+
+
+def test_provider_sends_each_keyterm_as_own_parameter(monkeypatch, tmp_path):
+    from urllib.parse import parse_qs, urlparse
+
+    monkeypatch.setenv("DEEPGRAM_API_KEY", "test-key")
+    audio_path = tmp_path / "input.wav"
+    with wave.open(str(audio_path), "wb") as audio:
+        audio.setnchannels(1)
+        audio.setsampwidth(2)
+        audio.setframerate(16000)
+        audio.writeframes(b"\x00\x00" * 160)
+
+    class FakeWebSocket:
+        def __init__(self):
+            self.messages = queue.Queue()
+
+        def settimeout(self, timeout):
+            pass
+
+        def send_binary(self, data):
+            pass
+
+        def send(self, data):
+            if json.loads(data).get("type") == "CloseStream":
+                self.messages.put("")
+
+        def recv(self):
+            return self.messages.get(timeout=5)
+
+        def close(self):
+            pass
+
+    urls = []
+
+    def connect(url, **kwargs):
+        urls.append(url)
+        return FakeWebSocket()
+
+    monkeypatch.setattr(i_deepgram.websocket, "create_connection", connect)
+    i_deepgram.DeepgramSTTProvider(
+        keyterms=["Abschlagszahlung", " Mobil Flex 20 ", ""]
+    ).stream(
+        str(audio_path),
+        on_segment=lambda segment: None,
+        started_at=time.perf_counter(),
+        source_language="de",
+        cancel_event=Event(),
+    )
+    parameters = parse_qs(urlparse(urls[0]).query)
+    assert parameters["keyterm"] == ["Abschlagszahlung", "Mobil Flex 20"]
 
 
 @pytest.mark.parametrize("language", ["", "Russian", "../de"])

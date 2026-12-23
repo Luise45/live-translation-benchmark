@@ -61,8 +61,12 @@ class DeepgramSTTProvider:
 
     name = "deepgram"
 
-    def __init__(self, *, smart_format: bool = True) -> None:
+    def __init__(
+        self, *, smart_format: bool = True, keyterms: list[str] | None = None
+    ) -> None:
         self.smart_format = smart_format
+        # Terms Nova-3 should recognise more reliably (keyterm prompting).
+        self.keyterms = [term.strip() for term in keyterms or [] if term.strip()]
         self.metadata: DeepgramStreamMetadata | None = None
 
     def stream(
@@ -105,19 +109,22 @@ class DeepgramSTTProvider:
         )
         self.metadata = metadata
 
-        parameters = urlencode(
-            {
-                "model": "nova-3",
-                "language": language,
-                "encoding": "linear16",
-                "sample_rate": sample_rate,
-                "channels": 1,
-                "interim_results": "true",
-                "endpointing": 300,
-                # Formatting affects WER/entity evaluation; keep references consistent.
-                "smart_format": str(self.smart_format).lower(),
-            }
-        )
+        query: dict[str, object] = {
+            "model": "nova-3",
+            "language": language,
+            "encoding": "linear16",
+            "sample_rate": sample_rate,
+            "channels": 1,
+            "interim_results": "true",
+            "endpointing": 300,
+            # Formatting affects WER/entity evaluation; keep references consistent.
+            "smart_format": str(self.smart_format).lower(),
+        }
+        if self.keyterms:
+            # One keyterm parameter per term; Deepgram rejects more than 500 tokens
+            # in total with an error instead of dropping terms.
+            query["keyterm"] = self.keyterms
+        parameters = urlencode(query, doseq=True)
 
         ws = websocket.create_connection(
             f"{DEEPGRAM_URL}?{parameters}",
