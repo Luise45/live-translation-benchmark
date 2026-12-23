@@ -137,3 +137,81 @@ def test_warm_up_is_explicit_and_uses_usage_request(monkeypatch):
     assert calls == ["usage", "close"]
     with pytest.raises(RuntimeError, match="closed"):
         provider.warm_up()
+
+
+def test_glossary_is_created_used_and_deleted(monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setenv("DEEPL_API_KEY", "test-key")
+    events = []
+
+    class FakeClient:
+        def __init__(self, api_key, **options):
+            pass
+
+        def create_multilingual_glossary(self, name, dictionaries):
+            (dictionary,) = dictionaries
+            events.append(
+                (
+                    "create",
+                    dictionary.source_lang,
+                    dictionary.target_lang,
+                    dictionary.entries,
+                )
+            )
+            return "glossary-1"
+
+        def translate_text(self, text, **options):
+            events.append(("translate", options["source_lang"], options["glossary"]))
+            return SimpleNamespace(text=text)
+
+        def delete_multilingual_glossary(self, glossary):
+            events.append(("delete", glossary))
+
+        def close(self):
+            events.append(("close",))
+
+    monkeypatch.setattr(i_deepl.deepl, "DeepLClient", FakeClient)
+    provider = i_deepl.DeepLTranslationProvider()
+    provider.use_glossary(
+        {"Abschlagszahlung": "installment payment"},
+        source_language="de",
+        target_language="EN-US",
+    )
+    provider.translate(
+        "Abschlagszahlung", source_language="DE", target_language="EN-US"
+    )
+    provider.close()
+
+    assert events == [
+        ("create", "de", "en", {"Abschlagszahlung": "installment payment"}),
+        ("translate", "DE", "glossary-1"),
+        ("delete", "glossary-1"),
+        ("close",),
+    ]
+
+
+def test_without_glossary_translation_sends_none(monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setenv("DEEPL_API_KEY", "test-key")
+    options_seen = []
+
+    class FakeClient:
+        def __init__(self, api_key, **options):
+            pass
+
+        def translate_text(self, text, **options):
+            options_seen.append(options)
+            return SimpleNamespace(text=text)
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(i_deepl.deepl, "DeepLClient", FakeClient)
+    provider = i_deepl.DeepLTranslationProvider()
+    provider.use_glossary({}, source_language="de", target_language="en")
+    provider.translate("Hallo", source_language="DE", target_language="EN-US")
+    provider.close()
+
+    assert options_seen[0]["glossary"] is None

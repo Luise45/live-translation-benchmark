@@ -21,6 +21,25 @@ class DeepLTranslationProvider:
         # Client setup is outside segment timing. Warm-up is opt-in via warm_up().
         # Disable retries so failures remain visible in benchmark measurements.
         self._client = deepl.DeepLClient(api_key, timeout_s=10, max_retries=0)
+        self._glossary = None
+
+    def use_glossary(
+        self, entries: dict[str, str], *, source_language: str, target_language: str
+    ) -> None:
+        """Create a DeepL glossary for one language pair; later translations use it.
+
+        Call it before the measurement starts, because it is one API request.
+        close() deletes the glossary again.
+        """
+        if self._client is None:
+            raise RuntimeError("DeepL translator is closed.")
+        if not entries:
+            return
+        source, target = _base(source_language), _base(target_language)
+        self._glossary = self._client.create_multilingual_glossary(
+            f"benchmark {source}-{target}",
+            [deepl.MultilingualGlossaryDictionaryEntries(source, target, entries)],
+        )
 
     def translate(
         self,
@@ -33,8 +52,9 @@ class DeepLTranslationProvider:
             raise RuntimeError("DeepL translator is closed.")
         result = self._client.translate_text(
             text,
-            source_lang=source_language.replace("_", "-").split("-")[0].upper(),
+            source_lang=_base(source_language).upper(),
             target_lang=target_language,
+            glossary=self._glossary,
         )
         return result.text
 
@@ -51,7 +71,18 @@ class DeepLTranslationProvider:
         self.close()
 
     def close(self) -> None:
-        """Release the HTTP session after the worker has finished."""
-        if self._client is not None:
+        """Delete the glossary of this run and release the HTTP session."""
+        if self._client is None:
+            return
+        try:
+            if self._glossary is not None:
+                self._client.delete_multilingual_glossary(self._glossary)
+        finally:
+            self._glossary = None
             self._client.close()
             self._client = None
+
+
+def _base(language: str) -> str:
+    """Base language code, e.g. "de" for "DE" or "en-US"."""
+    return language.replace("_", "-").split("-")[0].lower()
