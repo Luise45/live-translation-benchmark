@@ -69,7 +69,7 @@ class SonioxTranslatingSTTProvider:
     name = "soniox"
 
     def __init__(
-        self, *, target_language: str, max_endpoint_delay_ms: int = 500
+        self, *, target_language: str, max_endpoint_delay_ms: int = 1500
     ) -> None:
         if not 500 <= max_endpoint_delay_ms <= 3000:
             raise ValueError("max_endpoint_delay_ms must be between 500 and 3000.")

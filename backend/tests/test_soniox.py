@@ -2,6 +2,7 @@
 
 import base64
 import json
+import os
 import queue
 import time
 import wave
@@ -154,7 +155,7 @@ def test_provider_delivers_one_translated_segment_per_endpoint(monkeypatch, tmp_
     assert socket.closed
 
 
-def test_provider_error_keeps_only_error_type(monkeypatch, tmp_path):
+def test_provider_error_keeps_only_status_code_and_type(monkeypatch, tmp_path):
     monkeypatch.setenv("SONIOX_API_KEY", "test-key")
     audio_path = tmp_path / "input.wav"
     write_wav(audio_path, frames=160)
@@ -395,9 +396,7 @@ def test_tts_requires_api_key_and_valid_speed(monkeypatch):
 
 
 def test_tts_voice_per_target_language(monkeypatch):
-    for name in [
-        n for n in __import__("os").environ if n.startswith("SONIOX_TTS_VOICE")
-    ]:
+    for name in [n for n in os.environ if n.startswith("SONIOX_TTS_VOICE")]:
         monkeypatch.delenv(name)
     assert i_soniox.voice_for("de") == i_soniox.DEFAULT_VOICE
     monkeypatch.setenv("SONIOX_TTS_VOICE", "Maya")
