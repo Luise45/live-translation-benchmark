@@ -50,7 +50,30 @@ def apply_packet_loss(
 
     params: loss_rate (e.g. 0.02), packet_ms (e.g. 20).
     """
-    raise NotImplementedError
+    loss_rate = params["loss_rate"]
+    packet_ms = params["packet_ms"]
+    
+    if loss_rate <= 0:
+        return audio
+        
+    # Calculate packet size in samples
+    size = sr * packet_ms // 1000
+    if size == 0:
+        return audio
+        
+    # Calculate total number of packets (ceiling division)
+    num_packets = -(-len(audio) // size)
+    
+    # Use the seed for reproducible random packet drops
+    rng = np.random.default_rng(seed)
+    dropped = rng.random(num_packets) < loss_rate
+    
+    out = audio.copy()
+    # Zero out the dropped packets
+    for idx in np.flatnonzero(dropped):
+        out[idx * size: (idx + 1) * size] = 0.0
+        
+    return out
 
 
 def apply_clipping(
