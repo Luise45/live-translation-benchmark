@@ -1,10 +1,10 @@
-"""Tests for app/benchmark/text_normalization.py (decisions E3a, B1-B4)."""
+"""Tests for app/benchmark/text_normalization.py."""
 
 import pytest
 
 from app.benchmark.text_normalization import normalize, number_word_method
 
-# Layer B1: case, accents, currency, separators
+# Case, accents, currency, amounts, separators
 
 
 @pytest.mark.parametrize(
@@ -16,6 +16,13 @@ from app.benchmark.text_normalization import normalize, number_word_method
         ("dos cargos de 189,50 euros", "es", "dos cargos de 18950 eur"),
         ("IBAN DE00 4826 1937 0562 8419 73", "de", "iban de00482619370562841973"),
         ("die Nummer ist 5, 8, 3, 1, 7, 4", "de", "die nummer ist 583174"),
+        ("Vertrag 583174, 12 Monate", "de", "vertrag 583174, 12 monate"),
+        ("25 €", "de", "2500 eur"),
+        ("25,00 €", "de", "2500 eur"),
+        ("189,5 €", "de", "18950 eur"),
+        ("€24.90", "en", "2490 eur"),
+        ("1.000 €", "de", "100000 eur"),
+        ("583-174", "de", "583174"),
         ("el Número de contrato", "es", "el numero de contrato"),
         ("  zwei   Leerzeichen ", "de", "zwei leerzeichen"),
         ("إجابة", "ar", "اجابه"),  # Arabic letter variants unified
@@ -25,7 +32,7 @@ def test_basic_normalisation(text, language, expected):
     assert normalize(text, language) == expected
 
 
-# Layer B2: number words with text2num (de, en, es, fr)
+# Number words with text2num (de, en, es, fr)
 
 
 @pytest.mark.parametrize(
@@ -41,7 +48,7 @@ def test_text2num_number_words(text, language, expected):
     assert normalize(text, language) == expected
 
 
-# Layer B3: dates
+# Dates
 
 
 @pytest.mark.parametrize(
@@ -79,7 +86,7 @@ def test_date_rules(text, language, expected):
     assert normalize(text, language) == expected
 
 
-# Layer B4: number words with num2words (ar, bn, ru, tr)
+# Number words with num2words (ar, bn, ru, tr)
 
 
 @pytest.mark.parametrize(
@@ -90,12 +97,12 @@ def test_date_rules(text, language, expected):
         ("bir kasım iki bin yirmi beş", "tr", "d1101y2025"),
         ("ikibinyirmibeş", "tr", "2025"),
         ("сто восемьдесят девять евро пятьдесят", "ru", "18950 eur"),
-        ("по ста восьмидесяти девяти евро", "ru", "по 189 eur"),
+        ("по ста восьмидесяти девяти евро", "ru", "по 18900 eur"),
         ("пять, восемь, три, один, семь, четыре", "ru", "583174"),
-        ("مائة وتسعة وثمانون يورو", "ar", "189 eur"),
+        ("مائة وتسعة وثمانون يورو", "ar", "18900 eur"),
         ("ألفين وخمسة وعشرين", "ar", "2025"),
         ("خمسة، ثمانية، ثلاثة", "ar", "583"),
-        ("একশো উননব্বই ইউরো", "bn", "189 eur"),
+        ("একশো উননব্বই ইউরো", "bn", "18900 eur"),
         ("দুই হাজার পঁচিশ", "bn", "2025"),
     ],
 )
@@ -110,6 +117,8 @@ def test_num2words_number_words(text, language, expected):
         ("один вопрос", "ru", "один вопрос"),
         ("beş sekiz", "tr", "58"),  # digits read one by one: 5 and 8, not 13
         ("kolm, viis", "et", "kolm, viis"),  # Estonian: digits only
+        # two digits right after an amount are read as spoken cents
+        ("25 Euro 12 Monate", "de", "2512 eur monate"),
     ],
 )
 def test_number_word_limits(text, language, expected):

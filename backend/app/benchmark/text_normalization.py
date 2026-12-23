@@ -3,7 +3,8 @@ Text normalisation for comparing reference values with translated text.
 
 purpose: bring numbers, number words, dates, currencies and letter variants
 into one form, so that "24,90 €" and "vierundzwanzig Euro neunzig" compare
-equal (decisions E3a, B1-B4).
+equal. Content checks need this because candidates write the same fact in
+many forms (digits or words, different separators, date formats).
 
 used by:
 - performance_checks/content.py
@@ -19,8 +20,8 @@ from text_to_num import alpha2digit
 # Languages written in Latin script; accents are removed only for these.
 LATIN_SCRIPT_LANGUAGES = {"de", "en", "es", "et", "fr", "tr"}
 
-# Languages whose number words are read with a lexicon built from num2words
-# (decision B4): covers what text2num cannot; et is not available in num2words.
+# Languages whose number words are read with a lexicon built from num2words,
+# because text2num does not support them; et is not available in num2words.
 NUM2WORDS_LANGUAGES = {"ar", "bn", "ru", "tr"}
 
 # Languages for which number words are converted to digits (library text2num).
@@ -29,12 +30,34 @@ NUMBER_WORD_LANGUAGES = {"de", "en", "es", "fr"}
 # Currency words in the client languages, normalised to "eur".
 CURRENCY_PATTERN = re.compile(r"(?<!\w)(?:euros?|eurot?|eur|avro|евро|يورو|ইউরো)(?!\w)")
 
-# Spaces, dots, commas, apostrophes, hyphens or Arabic separators between two digits.
-DIGIT_SEPARATOR_PATTERN = re.compile(r"(?<=\d)[\s.,'\-\u066b\u066c]+(?=\d)")
+# Euro part of an amount: plain digits or groups of three with a thousands
+# separator ("1.000", "1 000", "1'000").
+EUROS = r"\d{1,3}(?:[.,'\u066c]\d{3}|[ \u00a0\u202f]\d{3})+(?![\d.,]\d)|\d+"
 
-# Amount spoken as "<euros> eur [con|und|and|et|ja] <cents>".
-SPOKEN_AMOUNT_PATTERN = re.compile(
-    r"(?<!\d)(\d+) eur (?:(?:con|und|and|et|ja|ve) )?(\d{2})(?!\d)"
+# Amounts in all written and spoken forms, converted to cents ("2500 eur"),
+# so "25 €", "25,00 €" and "25 Euro 00" compare equal:
+# - "<euros>[,<cents>] eur [<spoken cents>]": "24,90 eur", "24 eur con 90"
+# - "eur <euros>[,<cents>]": "eur 24.90" (English "€24.90")
+AMOUNT_PATTERN = re.compile(
+    r"(?<![\d.,])(?P<euros>" + EUROS + r")(?:[.,\u066b](?P<cents>\d{1,2}))?\s*eur(?!\w)"
+    r"(?:\s+(?:(?:con|und|and|et|ja|ve)\s+)?(?P<spoken>\d{2})(?![\d.,]?\d))?"
+    r"|(?<!\w)eur\s*(?P<euros2>"
+    + EUROS
+    + r")(?:[.,\u066b](?P<cents2>\d{1,2}))?(?![\d])"
+)
+
+# Separators inside one number without spaces: "583-174", "12.5", "1.000".
+INNER_SEPARATOR_PATTERN = re.compile(r"(?<=\d)[.,'\-\u066b\u066c](?=\d)")
+
+# Single digits read one by one: "5 8 3", "5, 8, 3", "5-8-3".
+# Separate numbers stay apart: "583174, 12" is not joined.
+SINGLE_DIGITS_PATTERN = re.compile(
+    r"(?<![\d.,])\d(?:(?:\s*[,\-]\s*|\s+)\d(?!\d))+(?![.,]?\d)"
+)
+
+# IBAN written in groups: "de00 4826 1937 0562 8419 73".
+IBAN_GROUPS_PATTERN = re.compile(
+    r"(?<![a-z0-9])[a-z]{2}\d{2}(?:[ \-]?[a-z0-9]{4}){2,7}(?:[ \-]?[a-z0-9]{1,3})?(?![a-z0-9])"
 )
 
 
@@ -58,7 +81,8 @@ DAY_SUFFIX = r"(?:\.|º|ª|er|re|st|nd|rd|th|-?го|-?е|-?ого)?"
 # Words allowed between day and month: "1 de noviembre", "1st of November".
 DAY_MONTH_LINK = r"(?:\s*(?:de|of|the|من)\s+|\s*)"
 
-# Numeric dates, always read as day.month.year (decision B3).
+# Numeric dates, always read as day.month.year; the US form month/day/year
+# would make "01.11.2025" ambiguous.
 NUMERIC_DATE_PATTERN = re.compile(r"(?<![\d.,])(\d{1,2})[./](\d{1,2})[./](\d{4})(?!\d)")
 NUMERIC_DATE_NO_YEAR_PATTERN = re.compile(r"(?<![\d.,])(\d{1,2})\.(\d{1,2})\.(?!\d)")
 
@@ -210,7 +234,7 @@ def _convert_day_word(word: str, language: str) -> str:
 
 
 def _normalize_dates(text: str, language: str) -> str:
-    """Turn dates into the canonical form of _date_token (decision B3)."""
+    """Turn dates into the canonical form of _date_token."""
     if language in DAY_WORD_PATTERNS:
         text = DAY_WORD_PATTERNS[language].sub(
             lambda m: _convert_day_word(m.group(1), language), text
@@ -408,7 +432,7 @@ def _combine(
 
 
 def _number_words_to_digits(text: str, language: str) -> str:
-    """Replace number words with digits using the num2words lexicon (decision B4).
+    """Replace number words with digits using the num2words lexicon.
 
     Text must already be normalised with _normalize_letters. Neighbouring
     number words are combined by _combine. A lone "bir" / "один" (also an
@@ -461,7 +485,7 @@ def _number_words_to_digits(text: str, language: str) -> str:
 
 
 def normalize(text: str, language: str) -> str:
-    """Bring text into a comparable form (decision E3a).
+    """Bring text into a comparable form.
 
     - digits of other scripts converted: "٢٠٢٥" / "২০২৫" -> "2025"
     - number words converted to digits for NUMBER_WORD_LANGUAGES:
@@ -475,9 +499,12 @@ def normalize(text: str, language: str) -> str:
     - dates: "01.11.2025" / "1 de noviembre de 2025" -> "d1101y2025",
       "1. November" -> "d1101" (see _normalize_dates)
     - currency: "€", "euro", "euros", "eurot" ... -> "eur"
-    - separators between digits removed: "24,90" / "24.90" -> "2490",
-      "5, 8, 3" -> "583", "DE00 4826" -> "de004826"
-    - spoken amounts: "24 eur 90" / "24 eur con 90" -> "2490 eur"
+    - amounts in cents: "24,90 €" / "24 Euro 90" / "€24.90" -> "2490 eur",
+      "25 €" / "25,00 €" -> "2500 eur"
+    - separators inside one number removed: "583-174" -> "583174"
+    - single digits read one by one joined: "5, 8, 3" -> "583"
+    - IBAN groups joined: "DE00 4826 ..." -> "de004826..."
+    - separate numbers stay apart: "583174, 12" stays "583174, 12"
     """
     text = _to_ascii_digits(unicodedata.normalize("NFC", text))
     if language in NUMBER_WORD_LANGUAGES:
@@ -488,15 +515,29 @@ def normalize(text: str, language: str) -> str:
     text = _normalize_dates(text, language)
     text = text.replace("€", " eur ")
     text = CURRENCY_PATTERN.sub("eur", text)
-    text = DIGIT_SEPARATOR_PATTERN.sub("", text)
-    text = SPOKEN_AMOUNT_PATTERN.sub(r"\1\2 eur", text)
+    text = AMOUNT_PATTERN.sub(_amount_in_cents, text)
+    text = IBAN_GROUPS_PATTERN.sub(lambda m: re.sub(r"[ \-]", "", m.group(0)), text)
+    text = SINGLE_DIGITS_PATTERN.sub(lambda m: re.sub(r"\D", "", m.group(0)), text)
+    text = INNER_SEPARATOR_PATTERN.sub("", text)
     return " ".join(text.split())
+
+
+def _amount_in_cents(match: re.Match) -> str:
+    """Write a matched amount as cents: "1.000,5 eur" -> "100050 eur"."""
+    euros = match.group("euros") or match.group("euros2")
+    cents = (
+        match.group("cents") or match.group("cents2") or match.group("spoken") or "0"
+    )
+    if len(cents) == 1:
+        cents += "0"
+    value = int(re.sub(r"\D", "", euros)) * 100 + int(cents)
+    return f" {value} eur "
 
 
 def number_word_method(language: str) -> str | None:
     """How number words are read for a language: "text2num", "num2words" or None (digits only).
 
-    "num2words" covers fewer spellings than "text2num" (decision B4), so
+    "num2words" covers fewer spellings than "text2num", so
     results between these groups are not fully comparable.
     """
     if language in NUMBER_WORD_LANGUAGES:

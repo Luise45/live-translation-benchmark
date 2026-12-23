@@ -1,4 +1,9 @@
-"""Unit tests for performance_checks/content.py (layer A: recall)."""
+"""Unit tests for performance_checks/content.py.
+
+Layer A (recall), matching on normalised text, layer C (classes, false
+positives, precision) and layer D (F1, macro-F1). Normalisation itself is
+tested in test_text_normalization.py.
+"""
 
 import json
 import os
@@ -111,9 +116,35 @@ def test_failed_run_is_not_scored():
 
 
 def test_missing_text_is_na():
-    output = entities([_record("")], REFERENCES)
+    output = entities([_record(None)], REFERENCES)
     assert output["aggregated"][0]["turns_no_text"] == 1
     assert output["per_turn"][0]["status"] == "N/A"
+
+
+def test_empty_text_is_scored_with_all_items_missed():
+    output = entities([_record("")], REFERENCES)
+    assert output["aggregated"][0]["turns_scored"] == 1
+    assert output["per_turn"][0]["status"] == "VALID"
+    assert len(output["per_turn"][0]["missed"]) == 4
+
+
+def test_language_falls_back_to_metadata():
+    record = _record("Laura Neumann")
+    del record["result"]["source_language"], record["result"]["target_language"]
+    output = entities([record], REFERENCES)
+    assert output["aggregated"][0]["direction"] == "es-de"
+
+
+def test_provider_language_codes_are_ignored():
+    record = _record("Laura Neumann, fünf, acht, drei, eins, sieben, vier")
+    record["result"]["source_language"], record["result"]["target_language"] = (
+        "ES",
+        "DE",
+    )
+    output = entities([record], REFERENCES)
+    assert output["aggregated"][0]["direction"] == "es-de"
+    assert output["aggregated"][0]["number_words"] == "text2num"
+    assert "t03_fact_02" not in output["per_turn"][0]["missed"]
 
 
 def test_unknown_case_id_is_missing():
@@ -125,8 +156,8 @@ def test_unknown_case_id_is_missing():
 def test_status_by_number_of_items():
     counts = _counts(entities([_record("x")], REFERENCES))
     assert counts["value"]["status"] == "INSUFFICIENT_DATA"  # 2 < MIN_ITEMS
-    three_runs = [_record("x", repetition=r) for r in (1, 2)]
-    counts = _counts(entities(three_runs, REFERENCES))
+    two_runs = [_record("x", repetition=r) for r in (1, 2)]
+    counts = _counts(entities(two_runs, REFERENCES))
     assert counts["value"]["status"] == "VALID"  # 4 >= MIN_ITEMS
 
 
@@ -149,6 +180,22 @@ def test_load_references_rejects_duplicate_case_ids(tmp_path):
         load_references([first, second])
 
 
+def test_load_references_accepts_byte_order_mark(tmp_path):
+    path = tmp_path / "metadata.json"
+    metadata = {"dialogue_id": "d01", "turns": [TURN]}
+    path.write_text(json.dumps(metadata), encoding="utf-8-sig")
+    assert list(load_references([path])) == ["d01_t03"]
+
+
+def _is_dialogue_metadata(path):
+    """True for readable dialogue metadata; other or broken JSON files are skipped."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return False
+    return isinstance(data, dict) and "dialogue_id" in data
+
+
 @pytest.mark.skipif(
     "BENCHMARK_DATA_DIR" not in os.environ, reason="needs local metadata"
 )
@@ -158,11 +205,7 @@ def test_reference_translation_finds_all_items():
     Fails if accepted_target_variants do not match the reference_translation.
     """
     root = Path(os.environ["BENCHMARK_DATA_DIR"])
-    paths = [
-        p
-        for p in root.rglob("*.json")
-        if "dialogue_id" in json.loads(p.read_text(encoding="utf-8"))
-    ]
+    paths = [p for p in root.rglob("*.json") if _is_dialogue_metadata(p)]
     problems = []
     for path in paths:
         references = load_references([path])
@@ -448,3 +491,61 @@ def test_macro_f1_is_none_without_entities():
     output = entities([_record("x", error="TIMEOUT")], REFERENCES)
     row = _aggregated(output)
     assert (row["macro_f1"], row["macro_f1_status"]) == (None, "N/A")
+
+
+# Review fixes: separate numbers, amounts in cents, grouped numbers
+
+
+def test_separate_numbers_are_not_joined():
+    text = "Laura Neumann, Vertragsnummer 583174, 12 Monate"
+    output = entities([_record(text)], REFERENCES)
+    assert "t03_fact_02" not in output["per_turn"][0]["missed"]
+    assert output["per_turn"][0]["false_positives"] == ["12"]
+
+
+@pytest.mark.parametrize(
+    "expected, text",
+    [
+        ("25,00 €", "25 Euro"),
+        ("25 €", "25,00 €"),
+        ("189,50 €", "189,5 €"),
+        ("24,90 €", "€24.90"),
+        ("1.000 €", "1000 Euro"),
+    ],
+)
+def test_amounts_with_and_without_cents_match(expected, text):
+    assert _found(expected, text)
+
+
+def test_number_read_in_groups_is_found_without_false_positives():
+    output = entities([_record("Laura Neumann, 58 31 74")], REFERENCES)
+    assert "t03_fact_02" not in output["per_turn"][0]["missed"]
+    assert output["per_turn"][0]["false_positives"] == []
+
+
+def test_false_positive_counts_against_missed_class():
+    turn = {
+        "turn_id": "t01",
+        "source_language": "es",
+        "target_language": "de",
+        "reference_translation": "Vertrag 583174, Kunde 991122.",
+        "critical_information": [
+            {
+                "id": "t01_fact_01",
+                "meaning": "contract",
+                "expected_value": "583174",
+                "entity_class": "CONTRACT_ID",
+            },
+            {
+                "id": "t01_fact_02",
+                "meaning": "customer",
+                "expected_value": "991122",
+                "entity_class": "CUSTOMER_ID",
+            },
+        ],
+        "terminology": [],
+    }
+    record = _record("Vertrag 583174, Kunde 991133.", case_id="d01_t01")
+    classes = entities([record], {"d01_t01": turn})["aggregated"][0]["classes"]
+    assert classes["CUSTOMER_ID"]["false_positives"] == 1
+    assert classes["CONTRACT_ID"]["false_positives"] == 0

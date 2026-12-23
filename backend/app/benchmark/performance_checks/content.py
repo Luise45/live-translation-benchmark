@@ -12,10 +12,12 @@ import re
 
 from app.benchmark.text_normalization import normalize, number_word_method
 
-# Minimum number of expected items per group for status VALID (decision E5).
+# Minimum number of expected items per group for status VALID; below this a
+# single hit or miss decides the value, so it is marked INSUFFICIENT_DATA.
 MIN_ITEMS = 3
 
-# Formatted values found by regex in normalised text (layer C, decision E3).
+# Formatted values found by regex in normalised text (layer C). Regex keeps
+# precision deterministic and testable; names and terms get recall only.
 # Order matters: earlier patterns take their text span first, so the digits
 # of an amount or IBAN are not counted again as NUMBER.
 VALUE_PATTERNS = {
@@ -116,6 +118,15 @@ def _false_positives(
     translation are allowed: "12 monate" in the reference is not a false
     positive even if it is no critical fact.
     """
+    # found items are removed first, so a number read in groups ("58 31 74")
+    # does not count as three extra numbers
+    for item in items:
+        for candidate in item["candidates"]:
+            normalized = normalize(candidate, language)
+            if normalized:
+                normalized_text = _candidate_pattern(normalized).sub(
+                    lambda m: " " * len(m.group(0)), normalized_text
+                )
     allowed = [
         value
         for _, value in _extract_values(
@@ -202,25 +213,43 @@ def _collect_items(turn: dict) -> list[dict]:
     return items
 
 
-def _is_found(item: dict, normalized_text: str, language: str) -> bool:
-    """True if any candidate appears in the text.
+def _candidate_pattern(normalized: str) -> re.Pattern:
+    """Regex for one normalised candidate in normalised text.
 
     Numbers must not be part of a longer number ("20" does not match "2026").
+    Between two digits, spaces and separators are allowed, so a number read
+    in groups still matches ("58 31 74" for "583174").
     Words may be part of a longer word, so inflections and compounds still
     match ("cargo" in "cargos", "rechnung" in "handyrechnung").
     """
+    pattern = ""
+    for index, char in enumerate(normalized):
+        pattern += re.escape(char)
+        following = normalized[index + 1 : index + 2]
+        if char.isdigit() and following.isdigit():
+            pattern += r"[\s.,'\-]*"
+    if normalized[0].isdigit():
+        pattern = r"(?<![\d.,])" + pattern
+    if normalized[-1].isdigit():
+        pattern = pattern + r"(?![.,]?\d)"
+    return re.compile(pattern)
+
+
+def _find(item: dict, normalized_text: str, language: str) -> re.Match | None:
+    """First match of any candidate of an item in the text, or None."""
     for candidate in item["candidates"]:
         normalized = normalize(candidate, language)
         if not normalized:
             continue
-        pattern = re.escape(normalized)
-        if normalized[0].isdigit():
-            pattern = r"(?<!\d)" + pattern
-        if normalized[-1].isdigit():
-            pattern = pattern + r"(?!\d)"
-        if re.search(pattern, normalized_text):
-            return True
-    return False
+        match = _candidate_pattern(normalized).search(normalized_text)
+        if match:
+            return match
+    return None
+
+
+def _is_found(item: dict, normalized_text: str, language: str) -> bool:
+    """True if any candidate appears in the text (see _candidate_pattern)."""
+    return _find(item, normalized_text, language) is not None
 
 
 def _class_counts(group: dict, entity_class: str, measured: bool) -> dict:
@@ -315,7 +344,7 @@ def _condition_label(condition: dict | None) -> str:
 
 
 def _status(expected: int) -> str:
-    """Return the status for a count of expected items (decision E5).
+    """Return the status for a count of expected items.
 
     N/A: nothing to check in this group.
     INSUFFICIENT_DATA: fewer than MIN_ITEMS; value is reported but marked.
@@ -340,7 +369,10 @@ def entities(records: list[dict], references: dict[str, dict]) -> dict:
     precision for classes with a regex format.
     Layer D: F1 per class and the macro critical entity F1 (0-100) per group.
 
-    Text source: result.translated_transcript (decision E4, text_source "candidate").
+    Text source: result.translated_transcript (text_source "candidate"); a
+    switch to an evaluation ASR transcript of the final audio follows separately.
+    A missing transcript (None) is N/A; an empty one ("") is scored with all
+    items missed, like in the translation quality checks.
     Records with an error are not scored (they belong to reliability).
 
     Returns {"aggregated": [...], "per_turn": [...]}; one aggregated entry per candidate,
@@ -352,15 +384,14 @@ def entities(records: list[dict], references: dict[str, dict]) -> dict:
     for record in records:
         reference = references.get(record["case_id"])
         result = record.get("result")
-        source = (
-            result["source_language"]
-            if result
-            else (reference or {}).get("source_language")
+        # Languages come from the metadata: candidates store provider codes
+        # ("DE", "en-US") that normalize() does not know. The result is only a
+        # fallback for turns without reference.
+        source = (reference or {}).get("source_language") or (result or {}).get(
+            "source_language"
         )
-        target = (
-            result["target_language"]
-            if result
-            else (reference or {}).get("target_language")
+        target = (reference or {}).get("target_language") or (result or {}).get(
+            "target_language"
         )
         key = (
             record["candidate"],
@@ -404,7 +435,7 @@ def entities(records: list[dict], references: dict[str, dict]) -> dict:
             per_turn.append({**turn_entry, "status": "FAILED"})
             continue
         text = result.get("translated_transcript")
-        if not text:
+        if text is None:
             group["turns_no_text"] += 1
             per_turn.append({**turn_entry, "status": "N/A"})
             continue
@@ -427,9 +458,12 @@ def entities(records: list[dict], references: dict[str, dict]) -> dict:
         false_positives = _false_positives(
             normalized_text, items, reference.get("reference_translation"), target
         )
-        # a false positive counts against the class the turn expects for that format
+        # A false positive counts against the class the turn expects for that
+        # format. If several classes share a format (contract and customer
+        # number), a missed one is preferred: a wrong number usually replaces
+        # the right one.
         format_to_class = {}
-        for item in items:
+        for item in sorted(items, key=lambda item: item["id"] not in missed):
             format_to_class.setdefault(item["format_class"], item["class"])
         for format_class, _ in false_positives:
             _class_counts(group, format_to_class.get(format_class, format_class), True)[

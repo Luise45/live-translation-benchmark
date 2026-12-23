@@ -44,8 +44,8 @@ CHECKS: dict[str, Check] = {
     "cometkiwi": cometkiwi,
     "wer": wer,
     "entities": entities,
-    # "negation": negation, - need to be imported from not content
-    # "terminology": terminology,  - need to be imported from not content
+    # "negation": covered by translation accuracy (COMET), see XY-294
+    # "terminology": part of entities() (class DOMAIN_TERM)
 }
 
 
@@ -68,7 +68,7 @@ def load_references(metadata_paths: list[Path]) -> dict[str, dict]:
     references: dict[str, dict] = {}
     sources: dict[str, Path] = {}
     for path in metadata_paths:
-        metadata = json.loads(Path(path).read_text(encoding="utf-8"))
+        metadata = json.loads(Path(path).read_text(encoding="utf-8-sig"))
         dialogue_id = metadata["dialogue_id"]
         for turn in metadata["turns"]:
             case_id = f"{dialogue_id}_{turn['turn_id']}"
