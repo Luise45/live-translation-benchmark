@@ -20,8 +20,8 @@ What is scored:
 
 Scores are reported per language direction (e.g. "de-es" and "es-de"), so a weak
 direction is not hidden in an average. The direction comes from source_language and
-target_language in the dialogue metadata, because candidates store provider-specific
-language codes in their results; the result is only used when the metadata has none.
+target_language in the dialogue metadata, so it is the same for every candidate; the
+result is only used when the metadata has none.
 
 Not implemented:
 - Scoring the final target audio with a fixed evaluation ASR (e.g. Whisper large-v3)
