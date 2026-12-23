@@ -69,13 +69,41 @@ class SonioxTranslatingSTTProvider:
     name = "soniox"
 
     def __init__(
-        self, *, target_language: str, max_endpoint_delay_ms: int = 1500
+        self,
+        *,
+        target_language: str,
+        max_endpoint_delay_ms: int = 1500,
+        terms: list[str] | None = None,
+        translation_terms: list[tuple[str, str]] | None = None,
     ) -> None:
         if not 500 <= max_endpoint_delay_ms <= 3000:
             raise ValueError("max_endpoint_delay_ms must be between 500 and 3000.")
         self.target_language = base_language(target_language)
         self.max_endpoint_delay_ms = max_endpoint_delay_ms
+        # Domain terms for recognition and their fixed translations (Soniox context).
+        self.terms = [term.strip() for term in terms or [] if term.strip()]
+        self.translation_terms = [
+            (source.strip(), target.strip())
+            for source, target in translation_terms or []
+            if source.strip() and target.strip()
+        ]
         self.metadata: SonioxStreamMetadata | None = None
+
+    def _context(self) -> dict:
+        """Soniox context with terms and translation terms; empty without a glossary.
+
+        Soniox rejects a context above about 8,000 tokens with an error, so
+        terms are never dropped silently.
+        """
+        context: dict = {}
+        if self.terms:
+            context["terms"] = self.terms
+        if self.translation_terms:
+            context["translation_terms"] = [
+                {"source": source, "target": target}
+                for source, target in self.translation_terms
+            ]
+        return context
 
     def stream(
         self,
@@ -117,23 +145,23 @@ class SonioxTranslatingSTTProvider:
             header=[f"Authorization: Bearer {api_key}"],
             timeout=10,
         )
-        ws.send(
-            json.dumps(
-                {
-                    "model": MODEL,
-                    "audio_format": "pcm_s16le",
-                    "sample_rate": sample_rate,
-                    "num_channels": 1,
-                    "language_hints": [language],
-                    "enable_endpoint_detection": True,
-                    "max_endpoint_delay_ms": self.max_endpoint_delay_ms,
-                    "translation": {
-                        "type": "one_way",
-                        "target_language": self.target_language,
-                    },
-                }
-            )
-        )
+        config = {
+            "model": MODEL,
+            "audio_format": "pcm_s16le",
+            "sample_rate": sample_rate,
+            "num_channels": 1,
+            "language_hints": [language],
+            "enable_endpoint_detection": True,
+            "max_endpoint_delay_ms": self.max_endpoint_delay_ms,
+            "translation": {
+                "type": "one_way",
+                "target_language": self.target_language,
+            },
+        }
+        context = self._context()
+        if context:
+            config["context"] = context
+        ws.send(json.dumps(config))
 
         stop = threading.Event()
         sender_done = threading.Event()

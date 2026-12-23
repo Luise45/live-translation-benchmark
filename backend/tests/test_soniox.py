@@ -149,10 +149,39 @@ def test_provider_delivers_one_translated_segment_per_endpoint(monkeypatch, tmp_
     assert config["enable_endpoint_detection"] is True
     assert config["audio_format"] == "pcm_s16le" and config["sample_rate"] == 16000
     assert "test-key" not in socket.sent_text[0]
+    assert "context" not in config
     assert socket.sent_text[-1] == ""
     assert b"".join(socket.sent_audio) == b"\x00\x00" * 3200
     assert provider.metadata.audio_finished_at_seconds is not None
     assert socket.closed
+
+
+def test_provider_sends_glossary_terms_as_context(monkeypatch, tmp_path):
+    monkeypatch.setenv("SONIOX_API_KEY", "test-key")
+    audio_path = tmp_path / "input.wav"
+    write_wav(audio_path, frames=160)
+    socket = FakeWebSocket([{"tokens": [], "finished": True}])
+    connect_with(monkeypatch, socket)
+
+    i_soniox.SonioxTranslatingSTTProvider(
+        target_language="en",
+        terms=["Abschlagszahlung", " ", "Mobil Flex 20"],
+        translation_terms=[("Abschlagszahlung", "installment payment"), ("", "x")],
+    ).stream(
+        audio_path,
+        lambda segment: None,
+        started_at=time.perf_counter(),
+        source_language="de",
+        cancel_event=Event(),
+    )
+
+    config = json.loads(socket.sent_text[0])
+    assert config["context"] == {
+        "terms": ["Abschlagszahlung", "Mobil Flex 20"],
+        "translation_terms": [
+            {"source": "Abschlagszahlung", "target": "installment payment"}
+        ],
+    }
 
 
 def test_provider_error_keeps_only_status_code_and_type(monkeypatch, tmp_path):
