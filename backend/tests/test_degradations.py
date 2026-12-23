@@ -26,3 +26,11 @@ def test_apply_volume_peak():
     
     # Original was normalized to -1 dBFS, then -20 dB applied -> -21 dBFS
     assert peak_dbfs == pytest.approx(-21, abs=0.05)
+
+
+def test_apply_volume_silent_audio():
+    """Silent audio should remain silent and not cause division by zero."""
+    audio = np.zeros(SR)
+    out = apply_volume(audio, SR, {"gain_db": -20}, 42)
+    
+    assert np.all(out == 0.0)
