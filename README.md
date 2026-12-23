@@ -363,6 +363,14 @@ A candidate supports terms by declaring `glossary_support = GlossarySupport(stt=
 `glossary.terms_for(language)` and `glossary.pairs_for(source, target)` per turn.
 Candidates without this declaration are recorded as `not_supported` for both stages.
 
+| Candidate | Recognition (`stt`) | Translation (`translation`) |
+| --- | --- | --- |
+| `cascade_deepgram_deepl_elevenlabs` | Deepgram Nova-3 keyterms (`keyterm` parameter, up to 500 tokens per request) | DeepL glossary for the language pair, created before the measurement and deleted afterwards |
+| all other candidates | `not_supported` | `not_supported` |
+
+In the Deepgram cascade, `metadata.glossary_keyterms` and
+`metadata.glossary_translation_entries` give the number of terms sent per turn.
+
 ### Language support
 
 | Benchmark language | Code | DeepL text translation | ElevenLabs Flash v2.5 output |

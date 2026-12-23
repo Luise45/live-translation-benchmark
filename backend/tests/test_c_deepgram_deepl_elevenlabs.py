@@ -22,8 +22,10 @@ def make_wav(frames: int, rate: int = 24000) -> bytes:
 
 class FakeSTT:
     name = "fake-stt"
+    init_kwargs = None
 
-    def __init__(self, *, smart_format=True):
+    def __init__(self, *, smart_format=True, keyterms=None):
+        FakeSTT.init_kwargs = {"smart_format": smart_format, "keyterms": keyterms}
         self.metadata = None
 
     def stream(
@@ -43,6 +45,10 @@ class FakeSTT:
 class FakeTranslator:
     name = "fake-translation"
     calls = []
+    glossaries = []
+
+    def use_glossary(self, entries, *, source_language, target_language):
+        FakeTranslator.glossaries.append((entries, source_language, target_language))
 
     def translate(self, text, *, source_language, target_language):
         FakeTranslator.calls.append((source_language, target_language))
@@ -78,6 +84,7 @@ class FakeTTS:
 @pytest.fixture
 def fake_providers(monkeypatch):
     FakeTranslator.calls = []
+    FakeTranslator.glossaries = []
     monkeypatch.setattr(c_deepgram_deepl_elevenlabs, "_load_env", lambda: None)
     monkeypatch.delenv("ELEVENLABS_SPEED", raising=False)
     monkeypatch.delenv("CASCADE_SEGMENT_PAUSE_MS", raising=False)
@@ -358,3 +365,78 @@ def test_cost_is_unknown_without_price_config(tmp_path, fake_providers, monkeypa
     assert result.cost_usd is None
     assert result.metadata["costs"] is None
     assert result.metadata["usage"]["mt"]["characters"] == 9
+
+
+def _glossary(tmp_path):
+    from app.benchmark.glossary import load_glossary
+
+    path = tmp_path / "glossary.json"
+    path.write_text(
+        '{"terms": [{"de": "Abschlagszahlung", "en": "installment payment"},'
+        ' {"de": "Zählerstand"}]}',
+        encoding="utf-8",
+    )
+    return load_glossary(path)
+
+
+def test_glossary_terms_go_to_deepgram_and_deepl(tmp_path, fake_providers):
+    audio_path = tmp_path / "input.wav"
+    audio_path.write_bytes(make_wav(10, rate=16000))
+    candidate = c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate()
+    candidate.set_glossary(_glossary(tmp_path))
+
+    result = candidate.translate(audio_path, "de", "en")
+
+    assert FakeSTT.init_kwargs["keyterms"] == ["Abschlagszahlung", "Zählerstand"]
+    assert FakeTranslator.glossaries == [
+        ({"Abschlagszahlung": "installment payment"}, "de", "en")
+    ]
+    assert result.metadata["glossary_keyterms"] == 2
+    assert result.metadata["glossary_translation_entries"] == 1
+
+
+def test_reverse_direction_uses_the_same_glossary(tmp_path, fake_providers):
+    audio_path = tmp_path / "input.wav"
+    audio_path.write_bytes(make_wav(10, rate=16000))
+    candidate = c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate()
+    candidate.set_glossary(_glossary(tmp_path))
+
+    candidate.translate(audio_path, "en", "de")
+
+    assert FakeSTT.init_kwargs["keyterms"] == ["installment payment"]
+    assert FakeTranslator.glossaries == [
+        ({"installment payment": "Abschlagszahlung"}, "en", "de")
+    ]
+
+
+def test_no_deepl_glossary_without_translations_for_the_pair(tmp_path, fake_providers):
+    audio_path = tmp_path / "input.wav"
+    audio_path.write_bytes(make_wav(10, rate=16000))
+    candidate = c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate()
+    candidate.set_glossary(_glossary(tmp_path))
+
+    result = candidate.translate(audio_path, "de", "es")
+
+    assert FakeSTT.init_kwargs["keyterms"] == ["Abschlagszahlung", "Zählerstand"]
+    assert FakeTranslator.glossaries == []
+    assert result.metadata["glossary_translation_entries"] == 0
+
+
+def test_without_glossary_nothing_is_sent(tmp_path, fake_providers):
+    audio_path = tmp_path / "input.wav"
+    audio_path.write_bytes(make_wav(10, rate=16000))
+
+    result = (
+        c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate().translate(
+            audio_path, "de", "en"
+        )
+    )
+
+    assert FakeSTT.init_kwargs["keyterms"] == []
+    assert FakeTranslator.glossaries == []
+    assert result.metadata["glossary_keyterms"] == 0
+
+
+def test_candidate_declares_glossary_support():
+    support = c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate.glossary_support
+    assert support.stt and support.translation

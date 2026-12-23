@@ -25,6 +25,7 @@ from dotenv import load_dotenv
 from app.benchmark.cascade_metrics import segment_metrics_ms
 from app.benchmark.cascade_pipeline import run_cascade
 from app.benchmark.costs import calculate_costs, load_price_config, total_usd
+from app.benchmark.glossary import Glossary, GlossarySupport
 from app.core.interfaces import Candidate
 from app.core.models import (
     CandidateResult,
@@ -104,6 +105,8 @@ class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
     name = "cascade_deepgram_deepl_elevenlabs"
     provider = "deepgram+deepl+elevenlabs"
     architecture = "cascade"
+    # Deepgram gets the terms as keyterms, DeepL as a glossary.
+    glossary_support = GlossarySupport(stt=True, translation=True)
 
     def __init__(
         self,
@@ -133,6 +136,11 @@ class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
         ):
             raise ValueError("Segment pause must be between 0 and 2000 ms.")
         self.price_config = load_price_config(self.name)
+        self.glossary: Glossary | None = None
+
+    def set_glossary(self, glossary: Glossary) -> None:
+        """Use the glossary terms for every following turn."""
+        self.glossary = glossary
 
     def translate(
         self,
@@ -147,6 +155,14 @@ class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
         source_code = normalize_language(source_language)
         target_code = normalize_language(target_language)
         deepl_target = "EN-US" if target_code == "en" else target_code.upper()
+        # Glossary terms for this turn's direction (base codes, e.g. "de" for "de-DE").
+        source_base, target_base = source_code.split("-")[0], target_code.split("-")[0]
+        keyterms = self.glossary.terms_for(source_base) if self.glossary else []
+        glossary_entries = (
+            dict(self.glossary.pairs_for(source_base, target_base))
+            if self.glossary
+            else {}
+        )
 
         stt_segments: list[STTSegment] = []
         audio_segments: list[bytes] = []
@@ -196,7 +212,9 @@ class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
                 {"segment_id": segment.segment_id, "reason": reason}
             )
 
-        stt_provider = DeepgramSTTProvider(smart_format=self.smart_format)
+        stt_provider = DeepgramSTTProvider(
+            smart_format=self.smart_format, keyterms=keyterms
+        )
         preparation_started = time.perf_counter()
         with ExitStack() as resources:
             # Create TTS first so unsupported languages fail before any API call.
@@ -208,6 +226,13 @@ class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
             resources.callback(tts_provider.close)
             translation_provider = DeepLTranslationProvider()
             resources.callback(translation_provider.close)
+            # Creating the glossary is an API request, so it runs before the measurement.
+            if glossary_entries:
+                translation_provider.use_glossary(
+                    glossary_entries,
+                    source_language=source_base,
+                    target_language=target_base,
+                )
             if self.warm_up:
                 translation_provider.warm_up()
             started_at = time.perf_counter()
@@ -305,6 +330,8 @@ class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
                 "total_including_setup_ms": (finished_at - preparation_started)
                 * 1000.0,
                 "warm_up_enabled": self.warm_up,
+                "glossary_keyterms": len(keyterms),
+                "glossary_translation_entries": len(glossary_entries),
                 "tts_speed": self.tts_speed,
                 "segment_pause_ms": self.segment_pause_ms,
                 "deepl_target_language": deepl_target,
