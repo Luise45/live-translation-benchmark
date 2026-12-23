@@ -177,8 +177,69 @@ def test_provider_error_keeps_only_error_type(monkeypatch, tmp_path):
             source_language="en",
             cancel_event=Event(),
         )
-    assert "unauthenticated" in str(caught.value)
+    assert "HTTP 401, unauthenticated" in str(caught.value)
     assert "private" not in str(caught.value)
+
+
+class ClosingWebSocket(FakeWebSocket):
+    """Closes the connection at once, while audio is still being sent."""
+
+    def recv(self):
+        return ""
+
+
+def test_connection_closed_during_audio_raises(monkeypatch, tmp_path):
+    monkeypatch.setenv("SONIOX_API_KEY", "test-key")
+    audio_path = tmp_path / "input.wav"
+    write_wav(audio_path, frames=48000)  # 3 s of audio, sent in real time
+    connect_with(monkeypatch, ClosingWebSocket([]))
+
+    with pytest.raises(RuntimeError, match="closed during audio transmission"):
+        i_soniox.SonioxTranslatingSTTProvider(target_language="de").stream(
+            audio_path,
+            lambda segment: None,
+            started_at=time.perf_counter(),
+            source_language="en",
+            cancel_event=Event(),
+        )
+
+
+def test_connection_closed_before_finished_raises(monkeypatch, tmp_path):
+    monkeypatch.setenv("SONIOX_API_KEY", "test-key")
+    audio_path = tmp_path / "input.wav"
+    write_wav(audio_path, frames=160)
+    # tokens arrive, but the connection closes without "finished": true
+    socket = FakeWebSocket(
+        [
+            {
+                "tokens": [
+                    {
+                        "text": "Hallo",
+                        "is_final": True,
+                        "translation_status": "original",
+                    },
+                    {
+                        "text": "Hello",
+                        "is_final": True,
+                        "translation_status": "translation",
+                    },
+                ]
+            }
+        ]
+    )
+    connect_with(monkeypatch, socket)
+    segments = []
+
+    with pytest.raises(RuntimeError, match="before the session finished"):
+        i_soniox.SonioxTranslatingSTTProvider(target_language="en").stream(
+            audio_path,
+            segments.append,
+            started_at=time.perf_counter(),
+            source_language="de",
+            cancel_event=Event(),
+        )
+    assert segments == []
+    assert socket.closed
 
 
 def test_provider_requires_api_key(monkeypatch, tmp_path):

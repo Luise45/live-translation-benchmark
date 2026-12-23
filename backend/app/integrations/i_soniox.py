@@ -223,14 +223,29 @@ class SonioxTranslatingSTTProvider:
                 except websocket.WebSocketConnectionClosedException:
                     message = ""
                 if not message:
-                    break
+                    if cancel_event.is_set():
+                        break
+                    # A closed connection without "finished" would otherwise count as a
+                    # successful run with a partial translation.
+                    if not sender_done.wait(timeout=1.0):
+                        raise RuntimeError(
+                            "WebSocket closed during audio transmission."
+                        )
+                    if sender_errors:
+                        raise RuntimeError(
+                            "Audio transmission failed."
+                        ) from sender_errors[0]
+                    raise RuntimeError(
+                        "Soniox closed the connection before the session finished."
+                    )
 
                 event = json.loads(message)
                 if event.get("error_code") is not None:
-                    # Keep the error type only; messages can contain request data.
-                    raise RuntimeError(
-                        f"Soniox reported an error ({event.get('error_type') or event['error_code']})."
-                    )
+                    # Keep status code and error type only; messages can contain request data.
+                    details = f"HTTP {event['error_code']}"
+                    if event.get("error_type"):
+                        details += f", {event['error_type']}"
+                    raise RuntimeError(f"Soniox reported an error ({details}).")
                 for token in event.get("tokens", []):
                     if not token.get("is_final"):
                         continue
