@@ -318,6 +318,47 @@ uv run --locked python -m app.benchmark.runner --candidates azure_live_interpret
   --metadata ../testdata/d1_metadata.json
 ```
 
+### Soniox cascade candidate
+
+`cascade_soniox` (`app/candidates/c_cascade_soniox.py`) takes every stage from one provider:
+Soniox real-time speech recognition with built-in one-way translation (`stt-rt-v6`) and
+Soniox real-time text-to-speech (`tts-rt-v2`). Soniox detects endpoints and returns the
+translation of each segment; the segment is synthesized right away as its own TTS stream.
+Recognition and translation come from the same call, so they share one stage (`stt_mt`);
+the translation stage of the shared pipeline only forwards the text and `translation_ms`
+is close to zero. Input is paced in real time like the Deepgram cascade, and TTFA and
+`metadata.completion_lag_ms` are measured the same way. `target_language` is the requested
+language; the normalized code is in `metadata.service_target_language`. The result also
+has a timeline in seconds since the input started: `source_start` (0), `source_end`,
+`first_target_audio` and `target_end` (first and last audible output chunk).
+
+Set `SONIOX_API_KEY` in `.env`. Optional: `SONIOX_TTS_VOICE_<LANG>` (for example
+`SONIOX_TTS_VOICE_DE`) or `SONIOX_TTS_VOICE` selects a built-in voice (default `Adrian`),
+`SONIOX_TTS_SPEED` (0.7 to 1.3) the speech speed, and `CASCADE_SEGMENT_PAUSE_MS` the pause
+between joined segments. `SONIOX_MAX_ENDPOINT_DELAY_MS` (500 to 3000, default 1500) limits how long
+Soniox waits after speech ends before closing a segment. In one run of dialogue 1,
+500 ms split turns at short pauses and translated them in fragments; with 1500 ms
+most turns arrived as one segment, and the translation started about 1 s after the
+speaker stopped (median). Before the measurement starts, the candidate opens the TTS
+connection (`warm_up=True` by default), so the first segment does not include the
+connection setup. While no stream is active, a keepalive message is sent every 20 s,
+because Soniox closes an idle TTS connection after about 40 s. If Soniox closes the
+connection before the session has finished, the run fails instead of keeping a partial
+translation. Costs are recorded per stage (`stt_mt`, `tts`) with the prices in
+`app/benchmark/configs/prices/cascade_soniox.yaml`.
+
+The end of the stream is signalled right after the last audio chunk. The test files have
+only 0 to 0.8 s of silence at the end, so the last segment of a turn is usually closed by
+this signal and not by the endpoint delay. Live, up to `SONIOX_MAX_ENDPOINT_DELAY_MS` could
+be added before the last segment. The Deepgram cascade ends the stream the same way
+(`CloseStream` right after the last chunk).
+
+```sh
+cd backend
+uv run --locked python -m app.benchmark.runner --candidates cascade_soniox \
+  --metadata ../testdata/d1_metadata.json
+```
+
 ### Terminology (glossary)
 
 `--glossary <file>` passes domain terms to candidates that support them. The glossary
