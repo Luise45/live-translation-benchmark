@@ -80,3 +80,14 @@ def test_apply_packet_loss_drops_packets():
             break
             
     assert dropped_found, "Expected at least one packet to be dropped"
+
+
+def test_apply_packet_loss_deterministic():
+    """Same seed should produce exactly the same packet drops."""
+    audio = tone(5)
+    params = {"loss_rate": 0.10, "packet_ms": 20}
+    
+    out1 = apply_packet_loss(audio, SR, params, 42)
+    out2 = apply_packet_loss(audio, SR, params, 42)
+    
+    assert np.array_equal(out1, out2)
