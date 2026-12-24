@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from app.benchmark.data_prep.degradations import apply_clipping, apply_volume
+from app.benchmark.data_prep.degradations import apply_clipping, apply_packet_loss, apply_volume
 
 SR = 24_000
 
@@ -58,3 +58,25 @@ def test_apply_clipping_silent_audio():
     out = apply_clipping(audio, SR, {"clip_fraction": 0.10}, 42)
     
     assert np.all(out == 0.0)
+
+
+def test_apply_packet_loss_drops_packets():
+    """Packet loss should zero out random segments of the audio."""
+    # Create a long audio signal (10 seconds) so we have enough packets for statistics
+    audio = tone(10)
+    
+    # Apply 10% packet loss with 20ms packets
+    out = apply_packet_loss(audio, SR, {"loss_rate": 0.10, "packet_ms": 20}, 42)
+    
+    # Check that some parts are actually silent (zero)
+    # A 20ms packet at 24kHz is 480 samples.
+    packet_size = SR * 20 // 1000
+    
+    # Find the first dropped packet (a block of zeros)
+    dropped_found = False
+    for i in range(0, len(out) - packet_size, packet_size):
+        if np.all(out[i:i+packet_size] == 0.0):
+            dropped_found = True
+            break
+            
+    assert dropped_found, "Expected at least one packet to be dropped"
