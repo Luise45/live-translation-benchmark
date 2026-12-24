@@ -23,6 +23,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
+from scipy.signal import fftconvolve
 
 if TYPE_CHECKING:
     from app.core.models import Condition
@@ -97,6 +98,24 @@ def apply_clipping(
     
     # Amplify the signal and hard-clip it to the [-1.0, 1.0] range.
     return np.clip(audio * gain, -1.0, 1.0)
+
+
+def _make_rir(sr: int, rt60_s: float, drr_db: float, rng: np.random.Generator) -> np.ndarray:
+    """Generate a synthetic Room Impulse Response (RIR).
+    
+    Creates an exponentially decaying noise tail with a direct sound spike.
+    """
+    n = int(sr * rt60_s * 1.2)
+    t = np.arange(n) / sr
+    # Exponentially decaying noise
+    tail = rng.normal(0, 1, n) * np.exp(-6.908 * t / rt60_s)
+    # Leave the first 5ms after the direct sound free
+    tail[: int(0.005 * sr)] = 0.0
+    # Scale to achieve the desired Direct-to-Reverberant Ratio (DRR)
+    tail *= np.sqrt(10 ** (-drr_db / 10) / np.sum(tail**2))
+    # Direct sound (energy = 1)
+    tail[0] = 1.0
+    return tail
 
 
 def apply_reverb(
