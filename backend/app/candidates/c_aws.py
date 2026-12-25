@@ -3,6 +3,7 @@
 import os
 import time
 from contextlib import ExitStack
+from copy import deepcopy
 from dataclasses import dataclass, field
 from pathlib import Path
 from struct import iter_unpack
@@ -11,6 +12,7 @@ from dotenv import load_dotenv
 
 from app.benchmark.cascade_metrics import segment_metrics_ms
 from app.benchmark.cascade_pipeline import run_cascade
+from app.benchmark.costs import calculate_costs, load_price_config, total_usd
 from app.core.audio_polly import pcm_to_wav
 from app.core.interfaces import Candidate
 from app.core.models import CandidateResult, SynthesizedSegment, TranslatedSegment
@@ -70,6 +72,21 @@ class AWSCascadeCandidate(Candidate):
 
     def __init__(self, *, region: str | None = None) -> None:
         self.region = region
+        self.price_config = load_price_config(self.name)
+
+    def _calculate_stage_costs(
+        self, usage: dict, *, region: str, polly_engine: str
+    ) -> dict | None:
+        """Select rates for this run without changing the saved price configuration."""
+        if self.price_config is None:
+            return None
+
+        config = deepcopy(self.price_config)
+        stt = config["stages"]["stt"]
+        tts = config["stages"]["tts"]
+        stt["unit_price"] = stt["region_unit_prices"].get(region)
+        tts["unit_price"] = tts["engine_unit_prices"].get(polly_engine)
+        return calculate_costs(usage, config)
 
     def translate(
         self,
@@ -130,6 +147,18 @@ class AWSCascadeCandidate(Candidate):
         input_start = session.audio_started_at_seconds
         # polly returns mono PCM16: two bytes per sample
         duration = len(output.pcm) / (2 * tts.sample_rate)
+        usage = {
+            "stt": {"audio_seconds": session.audio_duration_seconds},
+            "mt": {"characters": mt.request_characters},
+            "tts": {
+                "characters": tts.request_characters,
+                "audio_seconds": duration,
+            },
+        }
+        costs = self._calculate_stage_costs(
+            usage, region=region, polly_engine=tts.voice.engine
+        )
+
         return CandidateResult(
             candidate=self.name,
             provider=self.provider,
@@ -145,7 +174,7 @@ class AWSCascadeCandidate(Candidate):
             output_sample_rate=tts.sample_rate,
             time_to_first_audio_ms=_ms(output.first_audible_at, since=input_start),
             total_processing_time_ms=(finished_at - output.started_at) * 1000,
-            cost_usd=None,
+            cost_usd=total_usd(costs) if costs is not None else None,
             metadata={
                 "region": region,
                 "stt_language": stt_language,
@@ -163,14 +192,7 @@ class AWSCascadeCandidate(Candidate):
                 "last_output_audio_at_ms": _ms(output.last_chunk_at),
                 "segments": segment_metrics_ms(translated),
                 "audio_segments": output.segments,
-                "usage": {
-                    "stt": {"audio_seconds": session.audio_duration_seconds},
-                    "mt": {"characters": mt.request_characters},
-                    "tts": {
-                        "characters": tts.request_characters,
-                        "audio_seconds": duration,
-                    },
-                },
-                "costs": None,
+                "usage": usage,
+                "costs": costs,
             },
         )
