@@ -41,7 +41,7 @@ CANDIDATES: dict[str, tuple[str, str]] = {
     "gemini_4_live_translate": ("app.candidates.c_gemini_4", "Gemini4Candidate"),
     "cascade_google": ("app.candidates.c_cascade_google", "CascadeCandidate"),
     "deepl_voice_s2s": ("app.candidates.c_deepl_voice", "DeepLVoiceCandidate"),
-    # "soniox": ("app.candidates.c_soniox", "<KLASSENNAME>"),
+    "cascade_soniox": ("app.candidates.c_cascade_soniox", "SonioxCascadeCandidate"),
 }
 
 
