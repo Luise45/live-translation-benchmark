@@ -2,14 +2,13 @@
 # speech to text v2
 # Source of stt Information: https://docs.cloud.google.com/speech-to-text/docs/overview?hl=de
 # Documentation: https://aylinbuekuelmez.github.io/vier-live-translation-docs/phase-1-modellrecherche/google-cloud/
+import bisect
 import os
 import queue
 import re
 import threading
 import time
 import wave
-import bisect
-import os
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -99,11 +98,11 @@ class AudioActivity:
         if loud:
             self.last_voice_end = self.position
         self.chunks.append((self.position, loud))
-       
+
     # how much silence is at the end of the audio that was sent until now.
     def trailing_silence(self) -> float:
         return self.position - self.last_voice_end
-    
+
     def silence_after(self, t: float) -> float:
         n = len(self.chunks)
         first = bisect.bisect_right(self.chunks, t, hi=n, key=lambda c: c[0])
@@ -119,6 +118,7 @@ class AudioActivity:
             stop += 1
         run_start = self.chunks[start - 1][0] if start > 0 else 0.0
         return self.chunks[stop - 1][0] - run_start
+
 
 # Chirp 3 only sends one is_final at the end of a turn. To get smaller pieces
 # (like Deepgram endpointing=300) a stable interim text is promoted to a final
