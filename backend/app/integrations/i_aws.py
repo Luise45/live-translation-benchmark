@@ -1,12 +1,17 @@
 """AWS service adapters for the streaming cascade"""
 
+import asyncio
+import sys
+import time
 import wave
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from threading import Event
 
 from app.core.audio_polly import pcm_to_wav
+from app.core.models import STTSegment
 from app.core.pcm16_to_mono import to_mono
 
 MAX_TRANSLATE_TEXT_BYTES = 10_000
@@ -18,6 +23,9 @@ MAX_POLLY_TEXT_CHARACTERS = 3000
 TRANSCRIBE_CHUNK_MS = 100
 TRANSCRIBE_MIN_SAMPLE_RATE_HZ = 8_000
 TRANSCRIBE_MAX_SAMPLE_RATE_HZ = 48_000
+
+TRANSCRIBE_TIMEOUT_MARGIN_SECONDS = 20
+TRANSCRIBE_CANCEL_CHECK_SECONDS = 0.05
 
 # defaults for source languages without a regional code
 TRANSCRIBE_DEFAULT_LANGUAGE_CODES = {
@@ -210,6 +218,270 @@ def open_transcribe_audio(
     with audio:
         info = _read_transcribe_audio_info(audio)
         yield info, _iter_transcribe_audio_chunks(audio, info)
+
+@dataclass
+class AWSTranscribeStreamMetadata:
+    """Audio properties and send times for one Transcribe session."""
+
+    original_channels: int
+    sample_rate: int
+    audio_duration_seconds: float
+    chunks_sent: int = 0
+    audio_started_at_seconds: float | None = None
+    audio_finished_at_seconds: float | None = None
+    session_id: str | None = None
+
+
+async def _wait_for_transcribe_cancel(cancel_event: Event) -> None:
+    """Watch for cancellation even while the SDK is waiting for a response."""
+    while not cancel_event.is_set():
+        await asyncio.sleep(TRANSCRIBE_CANCEL_CHECK_SECONDS)
+
+
+async def _cancel_transcribe_tasks(*tasks: asyncio.Task[None]) -> None:
+    """Stop unfinished tasks and wait for their cleanup before returning."""
+    for task in tasks:
+        if not task.done():
+            task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
+
+
+class AWSTranscribeProvider:
+    """Stream WAV audio to Amazon Transcribe through the synchronous STT interface."""
+
+    name = "amazon-transcribe"
+
+    def __init__(self, *, region: str) -> None:
+        self.region = region.strip()
+        if not self.region:
+            raise ValueError("Amazon Transcribe requires an AWS region.")
+        self.metadata: AWSTranscribeStreamMetadata | None = None
+
+    def stream(
+        self,
+        audio_path: Path,
+        on_segment: Callable[[STTSegment], None],
+        *,
+        started_at: float,
+        source_language: str,
+        cancel_event: Event,
+    ) -> None:
+        self.metadata = None
+        if cancel_event.is_set():
+            return
+
+        if sys.version_info < (3, 12):
+            raise RuntimeError("Amazon Transcribe streaming requires Python 3.12 or newer.")
+
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            pass
+        else:
+            raise RuntimeError(
+                "Run AWSTranscribeProvider.stream() outside an active asyncio event loop."
+            )
+
+        language_code = transcribe_language_code(source_language)
+        with open_transcribe_audio(Path(audio_path)) as (info, chunks):
+            metadata = AWSTranscribeStreamMetadata(
+                original_channels=info.original_channels,
+                sample_rate=info.sample_rate_hz,
+                audio_duration_seconds=info.duration_seconds,
+            )
+            self.metadata = metadata
+            asyncio.run(
+                self._run_stream(
+                    chunks=chunks,
+                    metadata=metadata,
+                    language_code=language_code,
+                    started_at=started_at,
+                    on_segment=on_segment,
+                    cancel_event=cancel_event,
+                )
+            )
+
+    async def _run_stream(
+        self,
+        *,
+        chunks: Iterator[bytes],
+        metadata: AWSTranscribeStreamMetadata,
+        language_code: str,
+        started_at: float,
+        on_segment: Callable[[STTSegment], None],
+        cancel_event: Event,
+    ) -> None:
+        """Wait for the stream to finish, the cascade to cancel, or the timeout to expire."""
+        if cancel_event.is_set():
+            return
+
+        stream_task = asyncio.create_task(
+            self._exchange_audio_and_transcripts(
+                chunks=chunks,
+                metadata=metadata,
+                language_code=language_code,
+                started_at=started_at,
+                on_segment=on_segment,
+                cancel_event=cancel_event,
+            )
+        )
+        cancel_task = asyncio.create_task(_wait_for_transcribe_cancel(cancel_event))
+        timeout = metadata.audio_duration_seconds + TRANSCRIBE_TIMEOUT_MARGIN_SECONDS
+
+        try:
+            done, _ = await asyncio.wait(
+                {stream_task, cancel_task},
+                timeout=timeout,
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+
+            if stream_task in done:
+                # Propagate errors from the stream instead of reporting success.
+                await stream_task
+            elif not done:
+                raise TimeoutError(
+                    f"Amazon Transcribe did not finish within {timeout:g} seconds."
+                )
+        finally:
+            await _cancel_transcribe_tasks(stream_task, cancel_task)
+
+    async def _exchange_audio_and_transcripts(
+        self,
+        *,
+        chunks: Iterator[bytes],
+        metadata: AWSTranscribeStreamMetadata,
+        language_code: str,
+        started_at: float,
+        on_segment: Callable[[STTSegment], None],
+        cancel_event: Event,
+    ) -> None:
+        """Send audio and receive transcripts concurrently over one AWS stream."""
+        try:
+            from aws_sdk_transcribe_streaming import (
+                AsyncTranscribeStreamingClient,
+                AsyncTranscribeStreamingConfig,
+            )
+            from aws_sdk_transcribe_streaming.models import (
+                AudioEvent,
+                AudioStreamAudioEvent,
+                MediaEncoding,
+                TranscriptResultStreamTranscriptEvent,
+            )
+            from smithy_http.aio.crt import AWSCRTHTTPClient
+        except ImportError as error:
+            raise RuntimeError(
+                "Amazon Transcribe streaming dependencies are missing. "
+                "Run uv sync --python 3.12 --extra aws."
+            ) from error
+
+        config = await AsyncTranscribeStreamingConfig.resolve(
+            region=self.region,
+            transport=AWSCRTHTTPClient(),
+            max_attempts=1,
+        )
+        async with AsyncTranscribeStreamingClient(config=config) as client:
+            stream = await client.start_stream_transcription(
+                language_code=language_code,
+                media_sample_rate_hertz=metadata.sample_rate,
+                media_encoding=MediaEncoding.PCM,
+            )
+
+            async with stream:
+                async def send_audio() -> None:
+                    send_started = time.perf_counter()
+                    metadata.audio_started_at_seconds = send_started - started_at
+                    samples_ready = 0
+
+                    try:
+                        for chunk in chunks:
+                            if cancel_event.is_set():
+                                return
+
+                            # Each mono PCM16 sample occupies two bytes.
+                            samples_ready += len(chunk) // 2
+
+                            # Match the send time to the end of this audio chunk.
+                            deadline = send_started + samples_ready / metadata.sample_rate
+                            await asyncio.sleep(max(0.0, deadline - time.perf_counter()))
+
+                            if cancel_event.is_set():
+                                return
+
+                            await stream.input_stream.send(
+                                AudioStreamAudioEvent(value=AudioEvent(audio_chunk=chunk))
+                            )
+                            metadata.chunks_sent += 1
+
+                        metadata.audio_finished_at_seconds = time.perf_counter() - started_at
+                    finally:
+                        await stream.input_stream.close()
+
+                async def receive_transcripts() -> None:
+                    response, output = await stream.await_output()
+                    if output is None:
+                        raise RuntimeError("Amazon Transcribe returned no transcript stream.")
+
+                    metadata.session_id = response.session_id
+                    final_result_ids: set[str] = set()
+                    next_segment_id = 1
+
+                    async for event in output:
+                        received_at = time.perf_counter() - started_at
+                        if not isinstance(event, TranscriptResultStreamTranscriptEvent):
+                            raise RuntimeError(
+                                f"Unexpected Amazon Transcribe event: {type(event).__name__}."
+                            )
+
+                        transcript = event.value.transcript
+                        if transcript is None:
+                            continue
+
+                        for result in transcript.results or []:
+                            if cancel_event.is_set():
+                                return
+
+                            if not result.alternatives or result.result_id in final_result_ids:
+                                continue
+
+                            text = (result.alternatives[0].transcript or "").strip()
+                            if not text:
+                                continue
+
+                            start = result.start_time
+                            end = result.end_time
+                            duration = (
+                                end - start
+                                if start is not None and end is not None and end >= start
+                                else None
+                            )
+                            is_final = result.is_partial is False
+
+                            on_segment(
+                                STTSegment(
+                                    segment_id=next_segment_id,
+                                    text=text,
+                                    is_final=is_final,
+                                    start_seconds=start,
+                                    duration_seconds=duration,
+                                    received_at_seconds=received_at,
+                                )
+                            )
+
+                            if is_final:
+                                if result.result_id:
+                                    final_result_ids.add(result.result_id)
+                                next_segment_id += 1
+
+                    if metadata.audio_finished_at_seconds is None and not cancel_event.is_set():
+                        raise RuntimeError("Amazon Transcribe closed before all audio was sent.")
+
+                sender = asyncio.create_task(send_audio())
+                receiver = asyncio.create_task(receive_transcripts())
+                try:
+                    await asyncio.gather(sender, receiver)
+                finally:
+                    await _cancel_transcribe_tasks(sender, receiver)
+
 
 def create_aws_client(service: str, region: str):
     # create_aws_client("polly", region)
