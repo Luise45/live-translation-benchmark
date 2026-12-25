@@ -1,15 +1,58 @@
 """AWS service adapters for the streaming cascade"""
 
-from collections.abc import Callable
+import wave
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
+from pathlib import Path
 
 from app.core.audio_polly import pcm_to_wav
+from app.core.pcm16_to_mono import to_mono
 
 MAX_TRANSLATE_TEXT_BYTES = 10_000
 
 POLLY_SAMPLE_RATE = 16000
 POLLY_CHUNK_BYTES = 3200
 MAX_POLLY_TEXT_CHARACTERS = 3000
+
+TRANSCRIBE_CHUNK_MS = 100
+TRANSCRIBE_MIN_SAMPLE_RATE_HZ = 8_000
+TRANSCRIBE_MAX_SAMPLE_RATE_HZ = 48_000
+
+# defaults for source languages without a regional code
+TRANSCRIBE_DEFAULT_LANGUAGE_CODES = {
+    "ar": "ar-SA",
+    "bg": "bg-BG",
+    "bn": "bn-IN",
+    "de": "de-DE",
+    "en": "en-US",
+    "es": "es-ES",
+    "et": "et-ET",
+    "fr": "fr-FR",
+    "it": "it-IT",
+    "pl": "pl-PL",
+    "ru": "ru-RU",
+    "tr": "tr-TR",
+}
+
+# keep an explicitly requested variant, such as "en-GB", instead of using "en-US"
+TRANSCRIBE_LANGUAGE_VARIANTS = (
+    "ar-AE",
+    "de-CH",
+    "en-AU",
+    "en-GB",
+    "es-MX",
+    "es-US",
+    "fr-CA",
+)
+
+TRANSCRIBE_LANGUAGE_ALIASES = {
+    # AWS uses et-ET for streaming and et-EE for batch transcription
+    "et-ee": "et-ET",
+    # use modern standard Arabic for these project codes
+    "ar-xa": "ar-SA",
+    "arb": "ar-SA",
+}
 
 TRANSLATE_LANGUAGE_CODES = frozenset({
     "ar",
@@ -53,7 +96,6 @@ TRANSLATE_LANGUAGE_ALIASES = {
     "tr-tr": "tr",
 }
 
-
 def translate_language_code(language: str) -> str:
     """Resolve a configured language to an Amazon Translate language code."""
 
@@ -71,10 +113,107 @@ def translate_language_code(language: str) -> str:
 
     return aws_code
 
+def transcribe_language_code(language: str) -> str:
+    """Resolve the source language without silently changing an explicit dialect."""
+    code = language.strip().replace("_", "-").lower()
+
+    if code in TRANSCRIBE_DEFAULT_LANGUAGE_CODES:
+        return TRANSCRIBE_DEFAULT_LANGUAGE_CODES[code]
+
+    if code in TRANSCRIBE_LANGUAGE_ALIASES:
+        return TRANSCRIBE_LANGUAGE_ALIASES[code]
+
+    supported_codes = (
+        *TRANSCRIBE_DEFAULT_LANGUAGE_CODES.values(),
+        *TRANSCRIBE_LANGUAGE_VARIANTS,
+    )
+    for language_code in supported_codes:
+        if code == language_code.lower():
+            return language_code
+
+    raise ValueError(f"No Amazon Transcribe streaming language configured for {language!r}.")
+
+
+@dataclass(frozen=True)
+class TranscribeAudioInfo:
+    """WAV properties needed to configure the stream and measure its duration."""
+
+    sample_rate_hz: int
+    original_channels: int
+    frame_count: int
+
+    @property
+    def duration_seconds(self) -> float:
+        return self.frame_count / self.sample_rate_hz
+
+
+def _read_transcribe_audio_info(audio: wave.Wave_read) -> TranscribeAudioInfo:
+    if audio.getcomptype() != "NONE" or audio.getsampwidth() != 2:
+        raise ValueError("Amazon Transcribe requires uncompressed PCM16 WAV input.")
+
+    channels = audio.getnchannels()
+    if channels not in (1, 2):
+        raise ValueError(f"Expected mono or stereo WAV audio, got {channels} channels.")
+
+    sample_rate_hz = audio.getframerate()
+    if not (
+        TRANSCRIBE_MIN_SAMPLE_RATE_HZ <= sample_rate_hz <= TRANSCRIBE_MAX_SAMPLE_RATE_HZ
+    ):
+        raise ValueError(
+            f"Amazon Transcribe requires {TRANSCRIBE_MIN_SAMPLE_RATE_HZ:,} to "
+            f"{TRANSCRIBE_MAX_SAMPLE_RATE_HZ:,} Hz, got {sample_rate_hz} Hz."
+        )
+
+    frame_count = audio.getnframes()
+    if frame_count == 0:
+        raise ValueError("The WAV file contains no audio frames.")
+
+    return TranscribeAudioInfo(
+        sample_rate_hz=sample_rate_hz,
+        original_channels=channels,
+        frame_count=frame_count,
+    )
+def _iter_transcribe_audio_chunks(
+    audio: wave.Wave_read,
+    info: TranscribeAudioInfo,
+) -> Iterator[bytes]:
+    """Yield mono PCM16 chunks, including a shorter final chunk if needed."""
+    frames_per_chunk = round(info.sample_rate_hz * TRANSCRIBE_CHUNK_MS / 1000)
+    bytes_per_frame = info.original_channels * audio.getsampwidth()
+    frames_remaining = info.frame_count
+
+    while frames_remaining:
+        frames_to_read = min(frames_per_chunk, frames_remaining)
+        raw_chunk = audio.readframes(frames_to_read)
+        expected_bytes = frames_to_read * bytes_per_frame
+
+        if len(raw_chunk) != expected_bytes:
+            raise ValueError(
+                f"Truncated WAV data: expected {expected_bytes} bytes in this chunk, "
+                f"got {len(raw_chunk)}."
+            )
+
+        frames_remaining -= frames_to_read
+        yield to_mono(raw_chunk, info.original_channels)
+
+
+@contextmanager
+def open_transcribe_audio(
+    audio_path: Path,
+) -> Iterator[tuple[TranscribeAudioInfo, Iterator[bytes]]]:
+    """Keep the WAV file open while the caller consumes its audio chunks."""
+    try:
+        audio = wave.open(str(audio_path), "rb")
+    except (wave.Error, EOFError) as error:
+        raise ValueError(f"Cannot read WAV header in {audio_path.name}.") from error
+
+    with audio:
+        info = _read_transcribe_audio_info(audio)
+        yield info, _iter_transcribe_audio_chunks(audio, info)
 
 def create_aws_client(service: str, region: str):
-    """ create_aws_client("polly", region)"""
-    """Create an AWS client using the standard credential provider chain."""
+    # create_aws_client("polly", region)
+    # create an AWS client using the standard credential provider chain
 
     try:
         import boto3
@@ -208,6 +347,7 @@ def polly_voice_for_language(language: str) -> PollyVoice:
     )
 
 
+
 class AWSPollyProvider:
     """Stream synthesized speech for individual translated segments."""
 
@@ -232,6 +372,7 @@ class AWSPollyProvider:
         if self._client is not None:
             client, self._client = self._client, None
             client.close()
+
 
     def _record_character_usage(
         self,
