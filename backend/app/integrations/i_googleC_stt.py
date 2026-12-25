@@ -8,6 +8,8 @@ import re
 import threading
 import time
 import wave
+import bisect
+import os
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -89,16 +91,34 @@ class AudioActivity:
         self.voice_rms = voice_rms
         self.position = 0.0  # seconds of audio sent so far
         self.last_voice_end = 0.0  # audio position where the last loud chunk ended
+        self.chunks: list[tuple[float, bool]] = []
 
     def add_chunk(self, mono_pcm: bytes, seconds: float) -> None:
         self.position += seconds
-        if _rms(mono_pcm) >= self.voice_rms:
+        loud = _rms(mono_pcm) >= self.voice_rms
+        if loud:
             self.last_voice_end = self.position
-
+        self.chunks.append((self.position, loud))
+       
     # how much silence is at the end of the audio that was sent until now.
     def trailing_silence(self) -> float:
         return self.position - self.last_voice_end
-
+    
+    def silence_after(self, t: float) -> float:
+        n = len(self.chunks)
+        first = bisect.bisect_right(self.chunks, t, hi=n, key=lambda c: c[0])
+        start = None
+        for j in range(first, min(first + END_TOLERANCE_CHUNKS + 1, n)):
+            if not self.chunks[j][1]:
+                start = j
+                break
+        if start is None:
+            return 0.0
+        stop = start
+        while stop < n and not self.chunks[stop][1]:
+            stop += 1
+        run_start = self.chunks[start - 1][0] if start > 0 else 0.0
+        return self.chunks[stop - 1][0] - run_start
 
 # Chirp 3 only sends one is_final at the end of a turn. To get smaller pieces
 # (like Deepgram endpointing=300) a stable interim text is promoted to a final
@@ -380,7 +400,7 @@ class GoogleStreamingSTTProvider:
                             # Google's final: drop the words we already sent.
                             visible = segmenter.finish(text)
                         else:
-                            segmenter.observe(text, time.perf_counter())
+                            segmenter.observe(text, time.perf_counter(), end)
                             visible = segmenter.remainder(text)
 
                         # nothing new left (everything was already sent as final).

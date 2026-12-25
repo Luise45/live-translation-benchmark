@@ -248,6 +248,7 @@ def translate(audio_path: Path, output_path: Path, target_language: str = "en"):
         ),
         "input_duration_seconds": round(input_duration, 3),
         "source_start": since_start("input_start"),
+        "source_end": since_start("input_end"),
         "first_target_audio": since_start("first_output_audio"),
         "target_end": since_start("last_output_audio"),
     }
