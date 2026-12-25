@@ -10,12 +10,12 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-import numpy as np
 from google.api_core.client_options import ClientOptions
 from google.cloud.speech_v2 import SpeechClient
 from google.cloud.speech_v2.types import cloud_speech
 
 from app.core.models import STTSegment
+from app.core.pcm16_to_mono import to_mono
 from app.integrations.i_google_common import (
     close_client,
     default_project,
@@ -29,14 +29,14 @@ RECEIVE_TIMEOUT = 20
 
 
 # helper to convert to mono if needed.
-def to_mono(pcm_data: bytes, channels: int) -> bytes:
-    if channels == 1:
-        return pcm_data
-    if channels != 2 or len(pcm_data) % 4:
-        raise ValueError("Expected complete stereo PCM16 frames.")
-    samples = np.frombuffer(pcm_data, dtype="<i2").reshape(-1, 2).astype(np.int32)
-    mono = (samples[:, 0] + samples[:, 1]) // 2
-    return mono.astype("<i2").tobytes()
+#def to_mono(pcm_data: bytes, channels: int) -> bytes:
+#    if channels == 1:
+#        return pcm_data
+#    if channels != 2 or len(pcm_data) % 4:
+#        raise ValueError("Expected complete stereo PCM16 frames.")
+#    samples = np.frombuffer(pcm_data, dtype="<i2").reshape(-1, 2).astype(np.int32)
+#    mono = (samples[:, 0] + samples[:, 1]) // 2
+#    return mono.astype("<i2").tobytes()
 
 
 # turns the offset time delta in a float number of seconds.
