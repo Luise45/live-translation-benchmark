@@ -470,6 +470,8 @@ are added as a phrase list (`PhraseListGrammar`), because the service detects th
 language itself. `metadata.glossary_stt_terms` gives the number of terms per turn. The
 Azure documentation describes phrase lists for real-time transcription and does not
 mention speech translation or Live Interpreter.
+The status `applied` means that the terms were passed to the service; an effect on
+recognition has not been shown for Live Interpreter yet.
 
 ### Language support
 
