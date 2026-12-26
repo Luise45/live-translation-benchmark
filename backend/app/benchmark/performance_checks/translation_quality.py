@@ -4,7 +4,7 @@ Translation quality metrics.
 purpose: compare candidate translations with reference translations.
 
 used by:
-- performance_checks/score.py
+- performance_checks/evaluate_run.py
 
 uses:
 - sacrebleu (chrF)

@@ -21,6 +21,11 @@ class TranslationResult:
     time_to_first_audio_ms: float | None
     total_processing_time_ms: float
 
+    source_start: float | None = field(default=None, kw_only=True)
+    source_end: float | None = field(default=None, kw_only=True)
+    first_target_audio: float | None = field(default=None, kw_only=True)
+    target_end: float | None = field(default=None, kw_only=True)
+
 
 @dataclass
 class CandidateResult(TranslationResult):
@@ -82,7 +87,7 @@ class Level:
     conditions: list[Condition] = field(default_factory=list)
     checks: list[str] = field(
         default_factory=list
-    )  # keys in performance_checks.score.CHECKS
+    )  # keys in performance_checks.evaluate_run.CHECKS
 
 
 @dataclass

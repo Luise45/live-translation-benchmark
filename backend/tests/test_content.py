@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from app.benchmark.performance_checks.content import entities
-from app.benchmark.performance_checks.score import load_references
+from app.benchmark.performance_checks.evaluate_run import load_references
 
 TURN = {
     "turn_id": "t03",

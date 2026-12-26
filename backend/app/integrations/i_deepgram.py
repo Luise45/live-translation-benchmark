@@ -13,26 +13,26 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlencode
 
-import numpy as np
 import websocket
 
 from app.core.models import STTSegment
+from app.core.pcm16_to_mono import to_mono
 
 DEEPGRAM_URL = "wss://api.deepgram.com/v1/listen"
 CHUNK_MS = 100
 RECEIVE_TIMEOUT = 20
 
 
-def to_mono(pcm_data: bytes, channels: int) -> bytes:
-    """Convert stereo PCM16 to mono when needed."""
-    if channels == 1:
-        return pcm_data
+# def to_mono(pcm_data: bytes, channels: int) -> bytes:
+#    """Convert stereo PCM16 to mono when needed."""
+#    if channels == 1:
+#        return pcm_data
 
-    if channels != 2 or len(pcm_data) % 4:
-        raise ValueError("Expected complete stereo PCM16 frames.")
-    samples = np.frombuffer(pcm_data, dtype="<i2").reshape(-1, 2).astype(np.int32)
-    mono = (samples[:, 0] + samples[:, 1]) // 2
-    return mono.astype("<i2").tobytes()
+#    if channels != 2 or len(pcm_data) % 4:
+#        raise ValueError("Expected complete stereo PCM16 frames.")
+#   samples = np.frombuffer(pcm_data, dtype="<i2").reshape(-1, 2).astype(np.int32)
+#    mono = (samples[:, 0] + samples[:, 1]) // 2
+#    return mono.astype("<i2").tobytes()
 
 
 @dataclass

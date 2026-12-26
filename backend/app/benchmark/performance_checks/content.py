@@ -5,7 +5,7 @@ purpose: check whether the facts and terms from the metadata fields
 critical_information and terminology appear in the translated text.
 
 used by:
-- performance_checks/score.py
+- performance_checks/evaluate_run.py
 """
 
 import re
