@@ -220,6 +220,41 @@ def test_provider_sends_language_and_smart_format(
     parameters = parse_qs(urlparse(urls[0]).query)
     assert parameters["language"] == [source]
     assert parameters["smart_format"] == [str(smart_format).lower()]
+    assert parameters["endpointing"] == ["300"]
+
+
+def test_provider_sends_configured_endpointing(monkeypatch, tmp_path):
+    from urllib.parse import parse_qs, urlparse
+
+    monkeypatch.setenv("DEEPGRAM_API_KEY", "test-key")
+    audio_path = tmp_path / "input.wav"
+    with wave.open(str(audio_path), "wb") as audio:
+        audio.setnchannels(1)
+        audio.setsampwidth(2)
+        audio.setframerate(16000)
+        audio.writeframes(b"\x00\x00" * 160)
+    urls = []
+
+    def connect(url, **kwargs):
+        urls.append(url)
+        raise ConnectionError("no connection in tests")
+
+    monkeypatch.setattr(i_deepgram.websocket, "create_connection", connect)
+    with pytest.raises(ConnectionError):
+        i_deepgram.DeepgramSTTProvider(endpointing_ms=500).stream(
+            str(audio_path),
+            on_segment=lambda segment: None,
+            started_at=time.perf_counter(),
+            source_language="de",
+            cancel_event=Event(),
+        )
+    assert parse_qs(urlparse(urls[0]).query)["endpointing"] == ["500"]
+
+
+@pytest.mark.parametrize("value", [0, -300, 300.5, True])
+def test_invalid_endpointing_is_rejected(value):
+    with pytest.raises(ValueError, match="Endpointing"):
+        i_deepgram.DeepgramSTTProvider(endpointing_ms=value)
 
 
 @pytest.mark.parametrize("language", ["", "Russian", "../de"])

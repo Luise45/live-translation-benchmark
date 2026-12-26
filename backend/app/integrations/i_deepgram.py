@@ -21,6 +21,7 @@ from app.core.models import STTSegment
 DEEPGRAM_URL = "wss://api.deepgram.com/v1/listen"
 CHUNK_MS = 100
 RECEIVE_TIMEOUT = 20
+DEFAULT_ENDPOINTING_MS = 300
 
 
 def to_mono(pcm_data: bytes, channels: int) -> bytes:
@@ -61,8 +62,18 @@ class DeepgramSTTProvider:
 
     name = "deepgram"
 
-    def __init__(self, *, smart_format: bool = True) -> None:
+    def __init__(
+        self, *, smart_format: bool = True, endpointing_ms: int = DEFAULT_ENDPOINTING_MS
+    ) -> None:
+        # Deepgram expects whole milliseconds; it checks the upper limit itself.
+        if (
+            isinstance(endpointing_ms, bool)
+            or not isinstance(endpointing_ms, int)
+            or endpointing_ms <= 0
+        ):
+            raise ValueError("Endpointing must be a positive whole number of ms.")
         self.smart_format = smart_format
+        self.endpointing_ms = endpointing_ms
         self.metadata: DeepgramStreamMetadata | None = None
 
     def stream(
@@ -113,7 +124,8 @@ class DeepgramSTTProvider:
                 "sample_rate": sample_rate,
                 "channels": 1,
                 "interim_results": "true",
-                "endpointing": 300,
+                # Silence in ms after which Deepgram marks the end of speech (speech_final).
+                "endpointing": self.endpointing_ms,
                 # Formatting affects WER/entity evaluation; keep references consistent.
                 "smart_format": str(self.smart_format).lower(),
             }
