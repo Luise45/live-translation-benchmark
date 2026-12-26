@@ -436,3 +436,46 @@ def test_invalid_endpointing_is_rejected(fake_providers, monkeypatch, value):
     monkeypatch.setenv("DEEPGRAM_ENDPOINTING_MS", value)
     with pytest.raises(ValueError, match="Endpointing"):
         c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate()
+
+
+def test_result_has_timeline_since_input_start(tmp_path, fake_providers):
+    audio_path = tmp_path / "input.wav"
+    audio_path.write_bytes(make_wav(10, rate=16000))
+
+    result = (
+        c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate().translate(
+            audio_path, "de", "en"
+        )
+    )
+
+    assert result.source_start == 0.0
+    assert result.source_end == 0.0
+    assert result.first_target_audio == pytest.approx(
+        result.time_to_first_audio_ms / 1000
+    )
+    # Two segments, each with one audible chunk: the last one ends the output.
+    assert result.target_end >= result.first_target_audio
+    assert result.target_end * 1000 <= result.total_processing_time_ms
+
+
+def test_timeline_has_no_target_values_without_audible_output(
+    tmp_path, fake_providers, monkeypatch
+):
+    class SilentTTS(FakeTTS):
+        def synthesize_stream(self, text, *, on_chunk):
+            on_chunk(b"\x01\x00" * 120)
+            return make_wav(240)
+
+    monkeypatch.setattr(c_deepgram_deepl_elevenlabs, "ElevenLabsTTSProvider", SilentTTS)
+    audio_path = tmp_path / "input.wav"
+    audio_path.write_bytes(make_wav(10, rate=16000))
+
+    result = (
+        c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate().translate(
+            audio_path, "de", "en"
+        )
+    )
+
+    assert result.source_start == 0.0
+    assert result.first_target_audio is None
+    assert result.target_end is None

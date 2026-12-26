@@ -172,6 +172,7 @@ class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
         skipped_segments: list[dict[str, object]] = []
         first_chunk_at: float | None = None
         first_audible_chunk_at: float | None = None
+        last_audible_chunk_at: float | None = None
         first_segment_at: float | None = None
         last_segment_at: float | None = None
         tts_characters = 0
@@ -179,12 +180,14 @@ class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
         started_at = 0.0
 
         def receive_chunk(segment: TranslatedSegment, chunk: bytes) -> None:
-            nonlocal first_chunk_at, first_audible_chunk_at
+            nonlocal first_chunk_at, first_audible_chunk_at, last_audible_chunk_at
             received_at = time.perf_counter() - started_at
             if first_chunk_at is None:
                 first_chunk_at = received_at
-            if first_audible_chunk_at is None and is_audible(chunk):
-                first_audible_chunk_at = received_at
+            if is_audible(chunk):
+                if first_audible_chunk_at is None:
+                    first_audible_chunk_at = received_at
+                last_audible_chunk_at = received_at
 
         def receive_audio(segment: SynthesizedSegment) -> None:
             nonlocal \
@@ -310,6 +313,11 @@ class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
             translated_transcript=translated_transcript or None,
             translated_audio=translated_audio,
             time_to_first_audio_ms=_ms(since_input(first_audible_chunk_at)),
+            # Timeline in seconds since the input started (source_start = 0).
+            source_start=0.0,
+            source_end=since_input(input_end),
+            first_target_audio=since_input(first_audible_chunk_at),
+            target_end=since_input(last_audible_chunk_at),
             total_processing_time_ms=(finished_at - started_at) * 1000.0,
             candidate=self.name,
             model=f"{STT_MODEL_ID} + deepl + {TTS_MODEL_ID}",
