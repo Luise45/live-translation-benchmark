@@ -43,13 +43,14 @@ class FakeSTT:
 class FakeTranslator:
     name = "fake-translation"
     calls = []
+    warm_ups = 0
 
     def translate(self, text, *, source_language, target_language):
         FakeTranslator.calls.append((source_language, target_language))
         return {"Hallo": "Hello", "Welt": "World"}[text]
 
     def warm_up(self):
-        pass
+        FakeTranslator.warm_ups += 1
 
     def close(self):
         pass
@@ -59,9 +60,13 @@ class FakeTTS:
     name = "fake-tts"
     audio_format = "wav"
     init_kwargs = None
+    warm_ups = 0
 
     def __init__(self, **kwargs):
         FakeTTS.init_kwargs = kwargs
+
+    def warm_up(self):
+        FakeTTS.warm_ups += 1
 
     def synthesize(self, text):
         return make_wav(240)
@@ -78,6 +83,8 @@ class FakeTTS:
 @pytest.fixture
 def fake_providers(monkeypatch):
     FakeTranslator.calls = []
+    FakeTranslator.warm_ups = 0
+    FakeTTS.warm_ups = 0
     monkeypatch.setattr(c_deepgram_deepl_elevenlabs, "_load_env", lambda: None)
     monkeypatch.delenv("ELEVENLABS_SPEED", raising=False)
     monkeypatch.delenv("CASCADE_SEGMENT_PAUSE_MS", raising=False)
@@ -358,3 +365,31 @@ def test_cost_is_unknown_without_price_config(tmp_path, fake_providers, monkeypa
     assert result.cost_usd is None
     assert result.metadata["costs"] is None
     assert result.metadata["usage"]["mt"]["characters"] == 9
+
+
+def test_warm_up_is_on_by_default_and_opens_translation_and_tts(
+    tmp_path, fake_providers
+):
+    audio_path = tmp_path / "input.wav"
+    audio_path.write_bytes(make_wav(10, rate=16000))
+
+    result = (
+        c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate().translate(
+            audio_path, "de", "en"
+        )
+    )
+
+    assert result.metadata["warm_up_enabled"] is True
+    assert (FakeTranslator.warm_ups, FakeTTS.warm_ups) == (1, 1)
+
+
+def test_warm_up_can_be_turned_off(tmp_path, fake_providers):
+    audio_path = tmp_path / "input.wav"
+    audio_path.write_bytes(make_wav(10, rate=16000))
+
+    result = c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate(
+        warm_up=False
+    ).translate(audio_path, "de", "en")
+
+    assert result.metadata["warm_up_enabled"] is False
+    assert (FakeTranslator.warm_ups, FakeTTS.warm_ups) == (0, 0)

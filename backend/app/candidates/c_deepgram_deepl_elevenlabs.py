@@ -6,7 +6,7 @@ and the segment texts into transcripts.
 time_to_first_audio_ms: input send start to the first non-silent ElevenLabs
 chunk (threshold i_openai.SILENCE_PEAK, as in the OpenAI candidate).
 completion_lag_ms: end of input sending to the end of the last TTS segment.
-total_processing_time_ms: starts after client setup and optional warm-up.
+total_processing_time_ms: starts after client setup and warm-up (on by default).
 metadata also holds the first chunk of any content, the first complete
 segment and the total including setup.
 """
@@ -108,7 +108,7 @@ class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
     def __init__(
         self,
         *,
-        warm_up: bool = False,
+        warm_up: bool = True,
         smart_format: bool = True,
         tts_timeout_seconds: float = 10.0,
         tts_speed: float | None = None,
@@ -208,8 +208,10 @@ class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
             resources.callback(tts_provider.close)
             translation_provider = DeepLTranslationProvider()
             resources.callback(translation_provider.close)
+            # Open the DeepL and ElevenLabs connections before the measurement starts.
             if self.warm_up:
                 translation_provider.warm_up()
+                tts_provider.warm_up()
             started_at = time.perf_counter()
             translated_segments = run_cascade(
                 audio_path,

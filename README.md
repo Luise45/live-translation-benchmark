@@ -127,11 +127,14 @@ closes both after worker shutdown, including initialization, warm-up and process
 failures. Client construction is outside segment latency but inside total run time.
 No automatic retries are made for synthesis requests.
 
-DeepL warm-up is opt-in (`DeepgramDeepLElevenLabsCascadeCandidate(warm_up=True)`): a `get_usage()` request
-runs before the measurement clock starts, without translating text. The result
-metadata records whether it ran. This attempts to establish a reusable connection but
-cannot guarantee that a later request reuses the same network connection.
-Without this option, the first translation may include connection establishment.
+Warm-up is on by default (`warm_up=True`), as for all candidates. Before the
+measurement clock starts, DeepL receives a `get_usage()` request and ElevenLabs a
+model list request (`GET /v1/models`); neither translates or synthesizes text.
+Deepgram is not warmed up, because its WebSocket opens a new recognition session.
+`metadata.warm_up_enabled` records whether the warm-up ran. It attempts to establish
+reusable connections but cannot guarantee that a later request reuses the same
+network connection. `DeepgramDeepLElevenLabsCascadeCandidate(warm_up=False)` turns it
+off; the first translation and synthesis may then include connection establishment.
 Do not combine cold and warmed results in the same comparison.
 
 ### Cascade structure
@@ -267,7 +270,7 @@ segment are kept in `metadata.time_to_first_chunk_ms` and
 time from the end of input sending to the end of the last TTS segment, as for the
 Azure and OpenAI candidates. `target_language` is the requested language; the
 normalized code is in `metadata.service_target_language`. `total_processing_time_ms` starts
-after client setup and optional warm-up, like OpenAI's timing around
+after client setup and warm-up, like OpenAI's timing around
 `i_openai.translate()`; `metadata.total_including_setup_ms` includes setup.
 Costs are recorded per pipeline stage (see "Cascade costs per stage").
 Optional `.env` settings: `ELEVENLABS_SPEED` (0.7 to 1.2, default 1.0) sets the speech
