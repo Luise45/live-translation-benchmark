@@ -2,7 +2,7 @@
 Speech recognition quality.
 purpose: compare the recognised source text with the reference transcript.
 used by:
-- performance_checks/score.py
+- performance_checks/evaluate_run.py
 
 uses:
 - jiwer
