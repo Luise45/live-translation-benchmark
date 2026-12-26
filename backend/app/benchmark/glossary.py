@@ -24,6 +24,9 @@ For a turn de -> es, recognition uses all German terms and translation uses all
 entries with both German and Spanish. The reverse turn es -> de uses the same file.
 """
 
+import argparse
+import csv
+import io
 import json
 import re
 from dataclasses import dataclass
@@ -175,3 +178,36 @@ def _stage_status(supported: bool, term_count: int) -> str:
     if not supported:
         return NOT_SUPPORTED
     return APPLIED if term_count else NO_TERMS
+
+
+def to_csv(glossary: Glossary) -> str:
+    """The glossary as a CSV with one column per language and one row per term.
+
+    This is the "equivalent term sets" format of Cloud Translation glossaries:
+    a header row with the language codes, empty cells for missing languages.
+    """
+    languages = sorted({language for entry in glossary.entries for language in entry})
+    buffer = io.StringIO()
+    writer = csv.writer(buffer, lineterminator="\n")
+    writer.writerow(languages)
+    for entry in glossary.entries:
+        writer.writerow([entry.get(language, "") for language in languages])
+    return buffer.getvalue()
+
+
+def main() -> None:
+    """Validate a glossary file and write it as CSV for a Cloud Translation glossary."""
+    parser = argparse.ArgumentParser(description=main.__doc__)
+    parser.add_argument("glossary", type=Path, help="Glossary JSON file.")
+    parser.add_argument("--csv", type=Path, required=True, help="CSV file to write.")
+    args = parser.parse_args()
+    try:
+        glossary = load_glossary(args.glossary)
+    except ValueError as exc:
+        parser.error(str(exc))
+    args.csv.write_text(to_csv(glossary), encoding="utf-8")
+    print(f"{len(glossary.entries)} terms written to {args.csv}")
+
+
+if __name__ == "__main__":
+    main()

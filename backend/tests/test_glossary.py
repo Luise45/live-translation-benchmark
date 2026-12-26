@@ -266,3 +266,31 @@ def test_cli_rejects_invalid_glossary_before_running(tmp_path, monkeypatch, caps
         runner.main()
     assert exc_info.value.code == 2
     assert "non-empty list" in capsys.readouterr().err
+
+
+def test_csv_has_one_column_per_language_and_empty_cells_for_missing_terms():
+    from app.benchmark.glossary import Glossary, to_csv
+
+    glossary = Glossary(
+        file="g.json",
+        entries=(
+            {"de": "Zählerstand", "en": "meter reading"},
+            {"de": "Abschlag, monatlich", "es": "pago a cuenta"},
+        ),
+    )
+    assert to_csv(glossary) == (
+        'de,en,es\nZählerstand,meter reading,\n"Abschlag, monatlich",,pago a cuenta\n'
+    )
+
+
+def test_csv_command_writes_the_file(tmp_path, monkeypatch, capsys):
+    import sys
+
+    from app.benchmark import glossary as glossary_module
+
+    source = write(tmp_path, {"terms": [{"de": "Tarif", "en": "plan"}]})
+    target = tmp_path / "glossary.csv"
+    monkeypatch.setattr(sys, "argv", ["glossary", str(source), "--csv", str(target)])
+    glossary_module.main()
+    assert target.read_text(encoding="utf-8") == "de,en\nTarif,plan\n"
+    assert "1 terms written" in capsys.readouterr().out
