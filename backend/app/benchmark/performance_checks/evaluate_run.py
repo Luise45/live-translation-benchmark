@@ -10,7 +10,7 @@ from collections import defaultdict
 from collections.abc import Callable
 from pathlib import Path
 
-from app.benchmark.performance_checks.content import entities, negation, terminology
+from app.benchmark.performance_checks.content import entities
 from app.benchmark.performance_checks.latency import latency
 from app.benchmark.performance_checks.stability import stability
 from app.benchmark.performance_checks.transcription_quality import wer
@@ -35,8 +35,8 @@ CHECKS: dict[str, Check] = {
     "cometkiwi": cometkiwi,
     "wer": wer,
     "entities": entities,
-    "negation": negation,
-    "terminology": terminology,
+    # "negation": not checked yet, planned as part of COMET (XY-294)
+    # "terminology": part of entities() (class DOMAIN_TERM)
 }
 
 
@@ -71,8 +71,30 @@ def load_results(run_dir: Path) -> list[dict]:
 
 
 def load_references(metadata_paths: list[Path]) -> dict[str, dict]:
-    """Read reference data per case id from the dialogue metadata files."""
-    raise NotImplementedError
+    """Read reference data per case id from the dialogue metadata files.
+
+    Key convention: "<dialogue_id>_<turn_id>", e.g. "d01_t03". It must match
+    RunRecord.case_id written by the runner. Value: the turn dict from the
+    metadata file, unchanged.
+
+    Raises ValueError if two files produce the same key (e.g. the same dialogue
+    in two languages or variants loaded together), so references are never
+    silently overwritten.
+    """
+    references: dict[str, dict] = {}
+    sources: dict[str, Path] = {}
+    for path in metadata_paths:
+        metadata = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+        dialogue_id = metadata["dialogue_id"]
+        for turn in metadata["turns"]:
+            case_id = f"{dialogue_id}_{turn['turn_id']}"
+            if case_id in references:
+                raise ValueError(
+                    f"duplicate case id {case_id!r} in {path} and {sources[case_id]}"
+                )
+            references[case_id] = turn
+            sources[case_id] = path
+    return references
 
 
 def _condition_key(condition: dict | None) -> str:
