@@ -89,3 +89,26 @@ def test_mixed_candidates_raise():
             ],
             {},
         )
+
+
+# --review points--
+# 6 words; vowel signs / virama are combining marks and must stay inside the word
+def test_bengali_combining_marks_keep_word_count():
+    text = "আমি আজ বাজারে যাচ্ছি ভাত খেতে"
+    assert len(normalise(text).split()) == 6
+    # one wrong word out of six = 16.7 % (not 7.7 % as with split words)
+    out = wer([rec("d1_t01", "আমি আজ বাজারে যাচ্ছি ভাত দেখতে")], {"d1_t01": ref(text)})
+    assert out["wer"] == pytest.approx(1 / 6)
+
+
+def test_turkish_dotted_capital_i():
+    assert normalise("İyi günler") == normalise("iyi günler") == "iyi günler"
+    out = wer([rec("d1_t01", "iyi günler")], {"d1_t01": ref("İyi günler")})
+    assert out["wer"] == 0.0
+
+  # vocalised vs plain text is the same words
+def test_arabic_vowel_marks_are_ignored():
+    assert normalise("مَرْحَبًا بِكُمْ") == normalise("مرحبا بكم") == "مرحبا بكم"
+    assert normalise("مرحبـا") == "مرحبا"
+    out = wer([rec("d1_t01", "مرحبا بكم")], {"d1_t01": ref("مَرْحَبًا بِكُمْ")})
+    assert out["wer"] == 0.0
