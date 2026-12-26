@@ -137,3 +137,40 @@ def test_warm_up_is_explicit_and_uses_usage_request(monkeypatch):
     assert calls == ["usage", "close"]
     with pytest.raises(RuntimeError, match="closed"):
         provider.warm_up()
+
+
+def test_warm_up_does_not_fail_when_the_key_may_not_read_usage(monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setenv("DEEPL_API_KEY", "test-placeholder")
+
+    def forbidden():
+        raise i_deepl.deepl.AuthorizationException("Forbidden")
+
+    monkeypatch.setattr(
+        i_deepl.deepl,
+        "DeepLClient",
+        lambda *a, **k: SimpleNamespace(get_usage=forbidden, close=lambda: None),
+    )
+    with i_deepl.DeepLTranslationProvider() as provider:
+        provider.warm_up()
+
+
+def test_warm_up_still_reports_other_errors(monkeypatch):
+    from types import SimpleNamespace
+
+    import pytest
+
+    monkeypatch.setenv("DEEPL_API_KEY", "test-placeholder")
+
+    def unavailable():
+        raise i_deepl.deepl.ConnectionException("no connection")
+
+    monkeypatch.setattr(
+        i_deepl.deepl,
+        "DeepLClient",
+        lambda *a, **k: SimpleNamespace(get_usage=unavailable, close=lambda: None),
+    )
+    with i_deepl.DeepLTranslationProvider() as provider:
+        with pytest.raises(i_deepl.deepl.ConnectionException):
+            provider.warm_up()

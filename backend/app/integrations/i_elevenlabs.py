@@ -94,6 +94,7 @@ class ElevenLabsTTSProvider:
                 "Missing environment variable: ELEVENLABS_VOICE_ID (or legacy VOICE_ID)"
             )
         self._audio_format = audio_format
+        self._voice_id = voice_id
         self._language = language
         self._timeout = timeout_seconds
         # Data residency accounts use their own host, e.g. https://api.eu.residency.elevenlabs.io.
@@ -102,6 +103,7 @@ class ElevenLabsTTSProvider:
         ) or DEFAULT_API_URL
         if not api_url.startswith("https://"):
             raise ValueError("ELEVENLABS_API_URL must start with https://.")
+        self._api_url = api_url
         self._url = f"{api_url}/v1/text-to-speech/{quote(voice_id, safe='')}"
         # Keep paid POST retries disabled (Requests default).
         self._session = requests.Session()
@@ -110,6 +112,26 @@ class ElevenLabsTTSProvider:
     @property
     def audio_format(self) -> str:
         return self._audio_format
+
+    @property
+    def voice_id(self) -> str:
+        """ElevenLabs voice ID used for synthesis; recorded in the result metadata."""
+        return self._voice_id
+
+    def warm_up(self) -> None:
+        """Open the HTTP connection before measurement with a model list request; synthesizes no text.
+
+        The status code is not checked: the request only opens the connection,
+        and a key without permission for the model list must not stop the run.
+        """
+        if self._session is None:
+            raise RuntimeError("ElevenLabs provider is closed.")
+        with self._session.get(
+            f"{self._api_url}/v1/models",
+            timeout=self._timeout,
+            allow_redirects=False,
+        ):
+            pass
 
     def synthesize(self, text: str) -> bytes:
         return self._synthesize(text)

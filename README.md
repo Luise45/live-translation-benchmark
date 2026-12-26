@@ -127,11 +127,16 @@ closes both after worker shutdown, including initialization, warm-up and process
 failures. Client construction is outside segment latency but inside total run time.
 No automatic retries are made for synthesis requests.
 
-DeepL warm-up is opt-in (`DeepgramDeepLElevenLabsCascadeCandidate(warm_up=True)`): a `get_usage()` request
-runs before the measurement clock starts, without translating text. The result
-metadata records whether it ran. This attempts to establish a reusable connection but
-cannot guarantee that a later request reuses the same network connection.
-Without this option, the first translation may include connection establishment.
+Warm-up is on by default (`warm_up=True`), as for all candidates. Before the
+measurement clock starts, DeepL receives a `get_usage()` request and ElevenLabs a
+model list request (`GET /v1/models`); neither translates or synthesizes text. Keys without
+permission for these requests get an error status (for DeepL HTTP 403); the connection is open
+after that response as well, so the warm-up does not stop the run.
+Deepgram is not warmed up, because its WebSocket opens a new recognition session.
+`metadata.warm_up_enabled` records whether the warm-up ran. It attempts to establish
+reusable connections but cannot guarantee that a later request reuses the same
+network connection. `DeepgramDeepLElevenLabsCascadeCandidate(warm_up=False)` turns it
+off; the first translation and synthesis may then include connection establishment.
 Do not combine cold and warmed results in the same comparison.
 
 ### Cascade structure
@@ -267,14 +272,26 @@ segment are kept in `metadata.time_to_first_chunk_ms` and
 time from the end of input sending to the end of the last TTS segment, as for the
 Azure and OpenAI candidates. `target_language` is the requested language; the
 normalized code is in `metadata.service_target_language`. `total_processing_time_ms` starts
-after client setup and optional warm-up, like OpenAI's timing around
+after client setup and warm-up, like OpenAI's timing around
 `i_openai.translate()`; `metadata.total_including_setup_ms` includes setup.
+The result also has a timeline in seconds since the input started: `source_start` (0),
+`source_end`, `first_target_audio` and `target_end` (first and last audible output chunk).
+`metadata.tts_voice` is the ElevenLabs voice ID. As in the Google cascade,
+`metadata.turn_gap_ms` is the time from the end of input to the first audible output and
+`metadata.tail_latency_ms` the time from the end of input to the end of simulated playback
+(each segment starts when it has arrived and the previous one has finished).
 Costs are recorded per pipeline stage (see "Cascade costs per stage").
 Optional `.env` settings: `ELEVENLABS_SPEED` (0.7 to 1.2, default 1.0) sets the speech
-speed; `CASCADE_SEGMENT_PAUSE_MS` (default 0) inserts silence between joined segments.
-Both values are recorded in the result metadata.
+speed; `CASCADE_SEGMENT_PAUSE_MS` (default 0) inserts silence between joined segments;
+`DEEPGRAM_ENDPOINTING_MS` (whole milliseconds, default 300) sets the silence after which
+Deepgram marks the end of speech (`speech_final`). All three values are recorded in the
+result metadata.
 Unsupported TTS target languages (for example `bn`, `et`) fail before any paid
 call and are recorded as errors by the runner.
+Deepgram errors contain only the status code and Deepgram's error code, not the error
+message: a rejected connection as `HTTP <status>, <err_code>`, an error during streaming
+as `WebSocket <close code>, <code>` (for example `WebSocket 1011, NET-0000`). A close
+code other than 1000 counts as an error, so a broken stream is not recorded as a result.
 
 ### Cascade costs per stage
 

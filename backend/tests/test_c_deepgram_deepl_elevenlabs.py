@@ -22,8 +22,10 @@ def make_wav(frames: int, rate: int = 24000) -> bytes:
 
 class FakeSTT:
     name = "fake-stt"
+    init_kwargs = None
 
-    def __init__(self, *, smart_format=True):
+    def __init__(self, **kwargs):
+        FakeSTT.init_kwargs = kwargs
         self.metadata = None
 
     def stream(
@@ -43,13 +45,14 @@ class FakeSTT:
 class FakeTranslator:
     name = "fake-translation"
     calls = []
+    warm_ups = 0
 
     def translate(self, text, *, source_language, target_language):
         FakeTranslator.calls.append((source_language, target_language))
         return {"Hallo": "Hello", "Welt": "World"}[text]
 
     def warm_up(self):
-        pass
+        FakeTranslator.warm_ups += 1
 
     def close(self):
         pass
@@ -59,9 +62,14 @@ class FakeTTS:
     name = "fake-tts"
     audio_format = "wav"
     init_kwargs = None
+    warm_ups = 0
+    voice_id = "fake-voice"
 
     def __init__(self, **kwargs):
         FakeTTS.init_kwargs = kwargs
+
+    def warm_up(self):
+        FakeTTS.warm_ups += 1
 
     def synthesize(self, text):
         return make_wav(240)
@@ -78,9 +86,12 @@ class FakeTTS:
 @pytest.fixture
 def fake_providers(monkeypatch):
     FakeTranslator.calls = []
+    FakeTranslator.warm_ups = 0
+    FakeTTS.warm_ups = 0
     monkeypatch.setattr(c_deepgram_deepl_elevenlabs, "_load_env", lambda: None)
     monkeypatch.delenv("ELEVENLABS_SPEED", raising=False)
     monkeypatch.delenv("CASCADE_SEGMENT_PAUSE_MS", raising=False)
+    monkeypatch.delenv("DEEPGRAM_ENDPOINTING_MS", raising=False)
     monkeypatch.setattr(c_deepgram_deepl_elevenlabs, "DeepgramSTTProvider", FakeSTT)
     monkeypatch.setattr(
         c_deepgram_deepl_elevenlabs, "DeepLTranslationProvider", FakeTranslator
@@ -225,7 +236,9 @@ def test_speed_and_pause_come_from_env_and_reach_provider(
         assert audio.getnframes() == 480 + 7200
 
 
-@pytest.mark.parametrize("name", ["ELEVENLABS_SPEED", "CASCADE_SEGMENT_PAUSE_MS"])
+@pytest.mark.parametrize(
+    "name", ["ELEVENLABS_SPEED", "CASCADE_SEGMENT_PAUSE_MS", "DEEPGRAM_ENDPOINTING_MS"]
+)
 def test_invalid_env_number_names_the_variable(fake_providers, monkeypatch, name):
     monkeypatch.setenv(name, "fast")
     with pytest.raises(ValueError, match=name):
@@ -358,3 +371,182 @@ def test_cost_is_unknown_without_price_config(tmp_path, fake_providers, monkeypa
     assert result.cost_usd is None
     assert result.metadata["costs"] is None
     assert result.metadata["usage"]["mt"]["characters"] == 9
+
+
+def test_warm_up_is_on_by_default_and_opens_translation_and_tts(
+    tmp_path, fake_providers
+):
+    audio_path = tmp_path / "input.wav"
+    audio_path.write_bytes(make_wav(10, rate=16000))
+
+    result = (
+        c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate().translate(
+            audio_path, "de", "en"
+        )
+    )
+
+    assert result.metadata["warm_up_enabled"] is True
+    assert (FakeTranslator.warm_ups, FakeTTS.warm_ups) == (1, 1)
+
+
+def test_warm_up_can_be_turned_off(tmp_path, fake_providers):
+    audio_path = tmp_path / "input.wav"
+    audio_path.write_bytes(make_wav(10, rate=16000))
+
+    result = c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate(
+        warm_up=False
+    ).translate(audio_path, "de", "en")
+
+    assert result.metadata["warm_up_enabled"] is False
+    assert (FakeTranslator.warm_ups, FakeTTS.warm_ups) == (0, 0)
+
+
+def test_endpointing_defaults_to_300_ms(tmp_path, fake_providers):
+    audio_path = tmp_path / "input.wav"
+    audio_path.write_bytes(make_wav(10, rate=16000))
+
+    result = (
+        c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate().translate(
+            audio_path, "de", "en"
+        )
+    )
+
+    assert FakeSTT.init_kwargs["endpointing_ms"] == 300
+    assert result.metadata["endpointing_ms"] == 300
+
+
+def test_endpointing_comes_from_env_and_reaches_provider(
+    tmp_path, fake_providers, monkeypatch
+):
+    monkeypatch.setenv("DEEPGRAM_ENDPOINTING_MS", "500")
+    audio_path = tmp_path / "input.wav"
+    audio_path.write_bytes(make_wav(10, rate=16000))
+
+    result = (
+        c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate().translate(
+            audio_path, "de", "en"
+        )
+    )
+
+    assert FakeSTT.init_kwargs["endpointing_ms"] == 500
+    assert result.metadata["endpointing_ms"] == 500
+
+
+@pytest.mark.parametrize("value", ["0", "-300", "300.5"])
+def test_invalid_endpointing_is_rejected(fake_providers, monkeypatch, value):
+    monkeypatch.setenv("DEEPGRAM_ENDPOINTING_MS", value)
+    with pytest.raises(ValueError, match="Endpointing"):
+        c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate()
+
+
+def test_result_has_timeline_since_input_start(tmp_path, fake_providers):
+    audio_path = tmp_path / "input.wav"
+    audio_path.write_bytes(make_wav(10, rate=16000))
+
+    result = (
+        c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate().translate(
+            audio_path, "de", "en"
+        )
+    )
+
+    assert result.source_start == 0.0
+    assert result.source_end == 0.0
+    assert result.first_target_audio == pytest.approx(
+        result.time_to_first_audio_ms / 1000
+    )
+    # Two segments, each with one audible chunk: the last one ends the output.
+    assert result.target_end >= result.first_target_audio
+    assert result.target_end * 1000 <= result.total_processing_time_ms
+
+
+def test_timeline_has_no_target_values_without_audible_output(
+    tmp_path, fake_providers, monkeypatch
+):
+    class SilentTTS(FakeTTS):
+        def synthesize_stream(self, text, *, on_chunk):
+            on_chunk(b"\x01\x00" * 120)
+            return make_wav(240)
+
+    monkeypatch.setattr(c_deepgram_deepl_elevenlabs, "ElevenLabsTTSProvider", SilentTTS)
+    audio_path = tmp_path / "input.wav"
+    audio_path.write_bytes(make_wav(10, rate=16000))
+
+    result = (
+        c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate().translate(
+            audio_path, "de", "en"
+        )
+    )
+
+    assert result.source_start == 0.0
+    assert result.first_target_audio is None
+    assert result.target_end is None
+
+
+def test_tts_voice_is_recorded(tmp_path, fake_providers):
+    audio_path = tmp_path / "input.wav"
+    audio_path.write_bytes(make_wav(10, rate=16000))
+
+    result = (
+        c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate().translate(
+            audio_path, "de", "en"
+        )
+    )
+
+    assert result.metadata["tts_voice"] == "fake-voice"
+
+
+def test_turn_gap_and_tail_latency_are_recorded(tmp_path, fake_providers):
+    audio_path = tmp_path / "input.wav"
+    audio_path.write_bytes(make_wav(10, rate=16000))
+
+    result = (
+        c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate().translate(
+            audio_path, "de", "en"
+        )
+    )
+
+    # Input start and end are both 0 in FakeSTT, so the turn gap equals the TTFA.
+    assert result.metadata["turn_gap_ms"] == pytest.approx(
+        result.time_to_first_audio_ms
+    )
+    # Two segments of 10 ms each are played one after the other.
+    assert result.metadata["tail_latency_ms"] >= 20
+    assert result.metadata["tail_latency_ms"] >= result.metadata["completion_lag_ms"]
+
+
+def test_tail_latency_includes_segment_pause(tmp_path, fake_providers, monkeypatch):
+    monkeypatch.setenv("CASCADE_SEGMENT_PAUSE_MS", "300")
+    audio_path = tmp_path / "input.wav"
+    audio_path.write_bytes(make_wav(10, rate=16000))
+
+    result = (
+        c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate().translate(
+            audio_path, "de", "en"
+        )
+    )
+
+    assert result.metadata["tail_latency_ms"] >= 20 + 300
+
+
+def test_turn_gap_and_tail_latency_are_none_without_input_end(
+    tmp_path, fake_providers, monkeypatch
+):
+    class UnfinishedSTT(FakeSTT):
+        def stream(self, *args, **kwargs):
+            super().stream(*args, **kwargs)
+            self.metadata.audio_finished_at_seconds = None
+
+    monkeypatch.setattr(
+        c_deepgram_deepl_elevenlabs, "DeepgramSTTProvider", UnfinishedSTT
+    )
+    audio_path = tmp_path / "input.wav"
+    audio_path.write_bytes(make_wav(10, rate=16000))
+
+    result = (
+        c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate().translate(
+            audio_path, "de", "en"
+        )
+    )
+
+    assert result.metadata["turn_gap_ms"] is None
+    assert result.metadata["tail_latency_ms"] is None

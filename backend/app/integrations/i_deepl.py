@@ -39,10 +39,17 @@ class DeepLTranslationProvider:
         return result.text
 
     def warm_up(self) -> None:
-        """Send a usage request to open the connection before measurement; translates no text."""
+        """Send a usage request to open the connection before measurement; translates no text.
+
+        Keys with restricted permissions may not read the usage and get HTTP 403.
+        The connection is open after that response as well, so this does not stop the run.
+        """
         if self._client is None:
             raise RuntimeError("DeepL translator is closed.")
-        self._client.get_usage()
+        try:
+            self._client.get_usage()
+        except deepl.AuthorizationException:
+            pass
 
     def __enter__(self) -> "DeepLTranslationProvider":
         return self
