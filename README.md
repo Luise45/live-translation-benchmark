@@ -408,6 +408,7 @@ Candidates without this declaration are recorded as `not_supported` for both sta
 | --- | --- | --- |
 | `cascade_deepgram_deepl_elevenlabs` | Deepgram Nova-3 keyterms (`keyterm` parameter, up to 500 tokens per request) | DeepL glossary for the language pair, created before the measurement and deleted afterwards |
 | `cascade_soniox` | Soniox context `terms` | Soniox context `translation_terms` (source and target term) |
+| `cascade_google` | Google STT speech adaptation (inline phrase set, up to 1,000 phrases) | Cloud Translation glossary set in `GOOGLE_TRANSLATE_GLOSSARY_ID`, created beforehand |
 | all other candidates | `not_supported` | `not_supported` |
 
 In the Deepgram cascade, `metadata.glossary_keyterms` and
@@ -415,6 +416,53 @@ In the Deepgram cascade, `metadata.glossary_keyterms` and
 Soniox cascade, `metadata.glossary_terms` and `metadata.glossary_translation_terms`.
 Soniox accepts a context of up to about 8,000 tokens and rejects larger ones with an
 error.
+
+In the Google cascade, `metadata.glossary_stt_terms` and
+`metadata.glossary_translation_terms` give the number of terms per turn and
+`metadata.translate_glossary_id` the Cloud Translation glossary used (`null` when the
+glossary file has no entries for the direction). Chirp 3 accepts at most 1,000 phrases
+per request and ignores boost values; a glossary with more terms in one language is
+rejected before the run.
+
+Unlike the other candidates, Cloud Translation cannot take the terms with the request.
+The glossary is a resource in the Google Cloud project and has to be created once from
+the same glossary file:
+
+1. Write the glossary as CSV (one column per language, the "equivalent term sets"
+   format):
+
+   ```sh
+   cd backend
+   uv run --locked python -m app.benchmark.glossary ../testdata/glossary_d1.json --csv ../testdata/glossary_d1.csv
+   ```
+
+2. Upload the CSV to a Cloud Storage bucket the Cloud Translation service can read.
+3. Create the glossary in the location the cascade uses (`GOOGLE_TRANSLATE_LOCATION`,
+   default `europe-west1`) through the EU endpoint `translate-eu.googleapis.com`.
+   Resources created through the EU endpoint cannot be used through the global
+   endpoint, and the other way round. Request body for
+   `POST https://translate-eu.googleapis.com/v3/projects/PROJECT_ID/locations/europe-west1/glossaries`:
+
+   ```json
+   {
+     "name": "projects/PROJECT_ID/locations/europe-west1/glossaries/GLOSSARY_ID",
+     "languageCodesSet": {"languageCodes": ["de", "en", "es"]},
+     "inputConfig": {"gcsSource": {"inputUri": "gs://BUCKET/glossary_d1.csv"}}
+   }
+   ```
+
+   The language codes are the header row of the CSV. Creating a glossary needs the
+   role Cloud Translation API Editor and read access to the bucket.
+4. Set `GOOGLE_TRANSLATE_GLOSSARY_ID=GLOSSARY_ID` in `.env`.
+
+Glossary terms are matched without regard to case (`ignore_case`), so a term also
+applies at the start of a sentence.
+
+If the glossary file contains translations but `GOOGLE_TRANSLATE_GLOSSARY_ID` is not
+set, the run stops before any candidate is called, so the status never reports
+translation terms as applied without a glossary. A glossary with terms in one language
+only works without the ID; translation is then recorded as `no_terms`. When the glossary
+file changes, create a new Cloud Translation glossary and update the ID.
 
 ### Language support
 

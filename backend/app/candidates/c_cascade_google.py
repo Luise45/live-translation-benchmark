@@ -4,6 +4,7 @@
 # Cost use is still None! Cost is not calculated yet
 
 import math
+import os
 import time
 import wave
 from contextlib import ExitStack
@@ -13,6 +14,7 @@ from pathlib import Path
 # Uses the Function run streaming cascade provided in the repo
 from app.benchmark.cascade_pipeline import run_cascade
 from app.benchmark.costs import calculate_costs, load_price_config, total_usd
+from app.benchmark.glossary import Glossary, GlossarySupport
 from app.candidates.c_deepgram_deepl_elevenlabs import (
     _load_env,
     env_float,
@@ -27,7 +29,7 @@ from app.core.models import (
     TranslatedSegment,
 )
 from app.integrations.i_deepgram import normalize_language
-from app.integrations.i_googleC_stt import GoogleStreamingSTTProvider
+from app.integrations.i_googleC_stt import MAX_PHRASES, GoogleStreamingSTTProvider
 from app.integrations.i_googleC_translate import GoogleTranslationProvider
 from app.integrations.i_googleC_tts import MODEL_ID as TTS_MODEL_ID
 from app.integrations.i_googleC_tts import SAMPLE_RATE, GoogleTTSProvider
@@ -48,6 +50,9 @@ class CascadeCandidate(Candidate):
     name = "cascade_google"
     provider = "google+google+google"
     architecture = "cascade"
+    # STT: speech adaptation with the source terms. Translation: a Cloud Translation
+    # glossary that was created beforehand from the same glossary file (see README).
+    glossary_support = GlossarySupport(stt=True, translation=True)
 
     def __init__(
         self,
@@ -74,6 +79,27 @@ class CascadeCandidate(Candidate):
         ):
             raise ValueError("Segment pause must be between 0 and 2000 ms.")
         self.price_config = load_price_config(self.name)
+        self.glossary: Glossary | None = None
+        self.glossary_id = (os.getenv("GOOGLE_TRANSLATE_GLOSSARY_ID") or "").strip()
+
+    def set_glossary(self, glossary: Glossary) -> None:
+        """Use the glossary for every following turn; check the Google limits first."""
+        languages = {language for entry in glossary.entries for language in entry}
+        for language in sorted(languages):
+            count = len(glossary.terms_for(language))
+            if count > MAX_PHRASES:
+                raise ValueError(
+                    f"Google STT accepts at most {MAX_PHRASES} phrases; "
+                    f"the glossary has {count} for {language!r}."
+                )
+        # Without the ID the status would report translation terms as applied.
+        has_translations = any(len(entry) > 1 for entry in glossary.entries)
+        if has_translations and not self.glossary_id:
+            raise ValueError(
+                "The glossary contains translations, but GOOGLE_TRANSLATE_GLOSSARY_ID "
+                "is not set. Create the Cloud Translation glossary first (see README)."
+            )
+        self.glossary = glossary
 
     # runs the whole benchmark for one audio file and returns a CandidateResult
     def translate(
@@ -89,6 +115,14 @@ class CascadeCandidate(Candidate):
             raise FileNotFoundError(f"Audio file not found: {audio_path}")
         source_code = normalize_language(source_language)
         target_code = normalize_language(target_language)
+        # Glossary terms for this turn's direction (base codes, e.g. "de" for "de-DE").
+        source_base, target_base = source_code.split("-")[0], target_code.split("-")[0]
+        terms = self.glossary.terms_for(source_base) if self.glossary else []
+        pairs = (
+            self.glossary.pairs_for(source_base, target_base) if self.glossary else []
+        )
+        # The Google glossary is only used when the file has entries for this direction.
+        glossary_id = self.glossary_id if pairs else None
 
         # Collect transcripts and timing data
         stt_segments: list[STTSegment] = []
@@ -148,9 +182,9 @@ class CascadeCandidate(Candidate):
                 speaking_rate=self.tts_speed,
             )
             resources.callback(tts_provider.close)
-            stt_provider = GoogleStreamingSTTProvider()
+            stt_provider = GoogleStreamingSTTProvider(phrases=terms)
             resources.callback(stt_provider.close)
-            translation_provider = GoogleTranslationProvider()
+            translation_provider = GoogleTranslationProvider(glossary_id=glossary_id)
             resources.callback(translation_provider.close)
             # Optionally warm up the translation before measuring time starts.
             if self.warm_up:
@@ -268,6 +302,9 @@ class CascadeCandidate(Candidate):
                 "stt_model": stt_provider.model,
                 "stt_location": stt_provider.location,
                 "translate_location": translation_provider.location,
+                "glossary_stt_terms": len(terms),
+                "glossary_translation_terms": len(pairs),
+                "translate_glossary_id": glossary_id,
                 "tts_voice": tts_provider.voice,
                 "tts_speaking_rate": self.tts_speed,
                 "segment_pause_ms": self.segment_pause_ms,
