@@ -10,6 +10,16 @@ import pytest
 
 from app.integrations import i_deepgram, i_deepl
 
+CLOSE = i_deepgram.websocket.ABNF.OPCODE_CLOSE
+TEXT = i_deepgram.websocket.ABNF.OPCODE_TEXT
+
+
+def frame(message: str) -> tuple[int, bytes]:
+    """A received frame like websocket-client's recv_data(); "" is a normal close."""
+    if message == "":
+        return CLOSE, (1000).to_bytes(2, "big")
+    return TEXT, message.encode()
+
 
 def test_provider_delivers_segments(monkeypatch, tmp_path):
     """The provider receives IDs, order and STT timing."""
@@ -62,8 +72,8 @@ def test_provider_delivers_segments(monkeypatch, tmp_path):
                     self.messages.put(json.dumps(message))
                 self.messages.put("")
 
-        def recv(self):
-            return self.messages.get(timeout=5)
+        def recv_data(self):
+            return frame(self.messages.get(timeout=5))
 
         def close(self):
             self.closed = True
@@ -197,8 +207,8 @@ def test_provider_sends_language_and_smart_format(
             if json.loads(data).get("type") == "CloseStream":
                 self.messages.put("")
 
-        def recv(self):
-            return self.messages.get(timeout=5)
+        def recv_data(self):
+            return frame(self.messages.get(timeout=5))
 
         def close(self):
             pass
@@ -303,9 +313,9 @@ def test_worker_failure_cancels_audio_upload(monkeypatch, tmp_path, failure_stag
                     )
                 )
 
-        def recv(self):
+        def recv_data(self):
             try:
-                return self.messages.get(timeout=0.01)
+                return frame(self.messages.get(timeout=0.01))
             except queue.Empty:
                 raise i_deepgram.websocket.WebSocketTimeoutException()
 
@@ -361,3 +371,108 @@ def test_vectorized_stereo_conversion_preserves_pcm16_and_avoids_overflow():
     assert struct.unpack("<4h", result) == (32767, -32768, -2, 0)
     with pytest.raises(ValueError):
         i_deepgram.to_mono(b"abc", 2)
+
+
+def write_wav(path):
+    with wave.open(str(path), "wb") as audio:
+        audio.setnchannels(1)
+        audio.setsampwidth(2)
+        audio.setframerate(16000)
+        audio.writeframes(b"\x00\x00" * 160)
+
+
+def stream_once(path):
+    i_deepgram.DeepgramSTTProvider().stream(
+        str(path),
+        on_segment=lambda segment: None,
+        started_at=time.perf_counter(),
+        source_language="de",
+        cancel_event=Event(),
+    )
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        (
+            b'{"err_code": "INVALID_AUTH", "err_msg": "request detail"}',
+            "HTTP 401, INVALID_AUTH",
+        ),
+        (b"not json", "HTTP 401"),
+        (b'{"err_code": "invalid code with spaces"}', "HTTP 401"),
+    ],
+)
+def test_rejected_connection_reports_status_and_error_code_only(
+    monkeypatch, tmp_path, body, expected
+):
+    monkeypatch.setenv("DEEPGRAM_API_KEY", "test-key")
+    path = tmp_path / "input.wav"
+    write_wav(path)
+
+    def reject(url, **kwargs):
+        raise i_deepgram.websocket.WebSocketBadStatusException(
+            "Handshake status 401", 401, resp_body=body
+        )
+
+    monkeypatch.setattr(i_deepgram.websocket, "create_connection", reject)
+    with pytest.raises(RuntimeError) as error:
+        stream_once(path)
+    assert str(error.value) == f"Deepgram rejected the connection ({expected})."
+    assert "request detail" not in str(error.value)
+    assert error.value.__cause__ is None
+
+
+class ClosingSocket:
+    """Accepts audio and answers CloseStream with the given frames."""
+
+    def __init__(self, frames):
+        self.frames = queue.Queue()
+        self.reply = frames
+
+    def settimeout(self, timeout):
+        pass
+
+    def send_binary(self, data):
+        pass
+
+    def send(self, data):
+        for item in self.reply:
+            self.frames.put(item)
+
+    def recv_data(self):
+        return self.frames.get(timeout=5)
+
+    def close(self):
+        pass
+
+
+def test_abnormal_close_reports_close_code_and_error_code(monkeypatch, tmp_path):
+    monkeypatch.setenv("DEEPGRAM_API_KEY", "test-key")
+    path = tmp_path / "input.wav"
+    write_wav(path)
+    reason = b"NET-0000: Deepgram did not provide a response message"
+    socket = ClosingSocket([(CLOSE, (1011).to_bytes(2, "big") + reason)])
+    monkeypatch.setattr(
+        i_deepgram.websocket, "create_connection", lambda *a, **k: socket
+    )
+    with pytest.raises(RuntimeError) as error:
+        stream_once(path)
+    assert str(error.value) == "Deepgram closed the stream (WebSocket 1011, NET-0000)."
+
+
+def test_error_message_keeps_only_the_error_code(monkeypatch, tmp_path):
+    monkeypatch.setenv("DEEPGRAM_API_KEY", "test-key")
+    path = tmp_path / "input.wav"
+    write_wav(path)
+    event = {"type": "Error", "description": "DATA-0000: could not decode audio xyz"}
+    socket = ClosingSocket([(TEXT, json.dumps(event).encode())])
+    monkeypatch.setattr(
+        i_deepgram.websocket, "create_connection", lambda *a, **k: socket
+    )
+    with pytest.raises(RuntimeError) as error:
+        stream_once(path)
+    assert str(error.value) == "Deepgram reported an error (DATA-0000)."
+
+
+def test_close_details_without_code():
+    assert i_deepgram.close_details(b"") == (None, "WebSocket close without code")

@@ -282,6 +282,10 @@ Deepgram marks the end of speech (`speech_final`). All three values are recorded
 result metadata.
 Unsupported TTS target languages (for example `bn`, `et`) fail before any paid
 call and are recorded as errors by the runner.
+Deepgram errors contain only the status code and Deepgram's error code, not the error
+message: a rejected connection as `HTTP <status>, <err_code>`, an error during streaming
+as `WebSocket <close code>, <code>` (for example `WebSocket 1011, NET-0000`). A close
+code other than 1000 counts as an error, so a broken stream is not recorded as a result.
 
 ### Cascade costs per stage
 

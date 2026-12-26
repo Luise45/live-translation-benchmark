@@ -22,6 +22,9 @@ DEEPGRAM_URL = "wss://api.deepgram.com/v1/listen"
 CHUNK_MS = 100
 RECEIVE_TIMEOUT = 20
 DEFAULT_ENDPOINTING_MS = 300
+# Deepgram error codes such as DATA-0000 or NET-0001 in close reasons.
+ERROR_CODE = re.compile(r"\b[A-Z]+-\d{4}\b")
+NORMAL_CLOSURE = 1000
 
 
 def to_mono(pcm_data: bytes, channels: int) -> bytes:
@@ -47,6 +50,34 @@ class DeepgramStreamMetadata:
     audio_finished_at_seconds: float | None = None
     request_id: str | None = None
     audio_started_at_seconds: float | None = None
+
+
+def handshake_details(error: websocket.WebSocketBadStatusException) -> str:
+    """Status code and error code of a rejected connection, e.g. "HTTP 401, INVALID_AUTH".
+
+    The error message is left out, because it can contain request data.
+    """
+    details = f"HTTP {error.status_code}"
+    try:
+        body = json.loads(error.resp_body or b"")
+    except ValueError:
+        return details
+    code = body.get("err_code") if isinstance(body, dict) else None
+    if isinstance(code, str) and re.fullmatch(r"[A-Z_]{1,60}", code):
+        details += f", {code}"
+    return details
+
+
+def close_details(data: bytes) -> tuple[int | None, str]:
+    """Close code and Deepgram error code of a close frame, e.g. (1011, "WebSocket 1011, NET-0000")."""
+    if len(data) < 2:
+        return None, "WebSocket close without code"
+    code = int.from_bytes(data[:2], "big")
+    details = f"WebSocket {code}"
+    match = ERROR_CODE.search(data[2:].decode("utf-8", "replace"))
+    if match:
+        details += f", {match.group()}"
+    return code, details
 
 
 def normalize_language(language: str) -> str:
@@ -131,11 +162,16 @@ class DeepgramSTTProvider:
             }
         )
 
-        ws = websocket.create_connection(
-            f"{DEEPGRAM_URL}?{parameters}",
-            header=[f"Authorization: Token {api_key}"],
-            timeout=10,
-        )
+        try:
+            ws = websocket.create_connection(
+                f"{DEEPGRAM_URL}?{parameters}",
+                header=[f"Authorization: Token {api_key}"],
+                timeout=10,
+            )
+        except websocket.WebSocketBadStatusException as error:
+            raise RuntimeError(
+                f"Deepgram rejected the connection ({handshake_details(error)})."
+            ) from None
 
         stop = threading.Event()
         sender_done = threading.Event()
@@ -216,11 +252,22 @@ class DeepgramSTTProvider:
                     )
 
                 try:
-                    message = ws.recv()
+                    opcode, data = ws.recv_data()
                 except websocket.WebSocketTimeoutException:
                     continue
                 except websocket.WebSocketConnectionClosedException:
-                    message = ""
+                    opcode, data = websocket.ABNF.OPCODE_CLOSE, b""
+
+                message = ""
+                if opcode == websocket.ABNF.OPCODE_CLOSE:
+                    code, details = close_details(data)
+                    # Deepgram reports streaming errors with a close code other than 1000.
+                    if code is not None and code != NORMAL_CLOSURE:
+                        raise RuntimeError(f"Deepgram closed the stream ({details}).")
+                elif opcode == websocket.ABNF.OPCODE_TEXT:
+                    message = data.decode("utf-8")
+                else:
+                    continue
 
                 if not message:
                     # CloseStream may be answered
@@ -244,9 +291,11 @@ class DeepgramSTTProvider:
                     continue
 
                 if event.get("type") == "Error":
+                    # Only the error code is kept; the description can contain request data.
+                    match = ERROR_CODE.search(str(event.get("description", "")))
                     raise RuntimeError(
-                        "Deepgram reported an error: "
-                        + str(event.get("description", "Unknown"))
+                        "Deepgram reported an error"
+                        + (f" ({match.group()})." if match else ".")
                     )
 
                 if event.get("type") != "Results":
