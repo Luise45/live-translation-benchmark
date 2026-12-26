@@ -23,6 +23,15 @@ pytestmark = pytest.mark.skipif(
 def candidate():
     return AWSCascadeCandidate(region="test-region")
 
+@pytest.fixture
+def priced_candidate(candidate):
+    """use fixed test rates so changes to AWS list prices do not break tests"""
+    assert candidate.price_config is not None
+    stages = candidate.price_config["stages"]
+    stages["stt"]["region_unit_prices"] = {"test-region": 0.06}
+    stages["mt"]["unit_price"] = 20.0
+    stages["tts"]["engine_unit_prices"] = {"neural": 10.0, "standard": 5.0}
+    return candidate
 
 @pytest.fixture
 def audio_path(tmp_path):
@@ -149,3 +158,61 @@ def test_translation_error_closes_clients(candidate, audio_path, aws_services):
     polly.synthesize_speech.assert_not_called()
     translate.close.assert_called_once_with()
     polly.close.assert_called_once_with()
+
+@pytest.mark.parametrize(
+    ("engine", "expected_tts", "expected_total"),
+    [
+        ("neural", 0.00009, 0.00044),
+        ("standard", 0.000045, 0.000395),
+    ],
+)
+def test_costs_use_polly_engine(
+    priced_candidate,
+    audio_path,
+    aws_services,
+    monkeypatch,
+    engine,
+    expected_tts,
+    expected_total,
+):
+    voice = i_aws.PollyVoice("de-DE", "test-voice", engine)
+    monkeypatch.setitem(i_aws.POLLY_VOICES, "de", voice)
+
+    result = priced_candidate.translate(audio_path, "en-GB", "de")
+    costs = result.metadata["costs"]
+
+    assert costs["complete"] is True
+    assert costs["stages"]["stt"]["cost"] == pytest.approx(0.00015)
+    assert costs["stages"]["mt"]["cost"] == pytest.approx(0.0002)
+    assert costs["stages"]["tts"]["cost"] == pytest.approx(expected_tts)
+    assert result.cost_usd == pytest.approx(expected_total)
+
+
+def test_unknown_region_keeps_partial_costs(candidate, audio_path, aws_services):
+    result = candidate.translate(audio_path, "en-GB", "de")
+    costs = result.metadata["costs"]
+
+    assert costs["complete"] is False
+    assert costs["stages"]["stt"]["cost"] is None
+    assert costs["stages"]["mt"]["cost"] > 0
+    assert costs["stages"]["tts"]["cost"] > 0
+    assert result.cost_usd is None
+
+
+def test_missing_polly_usage_prevents_total(priced_candidate, audio_path, aws_services):
+    _, _, polly = aws_services
+    synthesize = polly.synthesize_speech.side_effect
+
+    def omit_last_character_count(**request):
+        response = synthesize(**request)
+        if request["Text"] == "Welt":
+            del response["RequestCharacters"]
+        return response
+
+    polly.synthesize_speech.side_effect = omit_last_character_count
+    result = priced_candidate.translate(audio_path, "en-GB", "de")
+
+    assert result.metadata["usage"]["tts"]["characters"] is None
+    assert result.metadata["costs"]["stages"]["tts"]["cost"] is None
+    assert result.metadata["costs"]["complete"] is False
+    assert result.cost_usd is None
