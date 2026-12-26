@@ -301,3 +301,9 @@ def test_warm_up_after_close_is_rejected(sessions):
     provider.close()
     with pytest.raises(RuntimeError, match="closed"):
         provider.warm_up()
+
+
+def test_voice_id_is_exposed(monkeypatch, sessions):
+    monkeypatch.setenv("ELEVENLABS_VOICE_ID_DE", "german-voice")
+    with i_elevenlabs.ElevenLabsTTSProvider(target_language="de") as provider:
+        assert provider.voice_id == "german-voice"

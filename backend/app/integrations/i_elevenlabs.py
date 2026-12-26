@@ -94,6 +94,7 @@ class ElevenLabsTTSProvider:
                 "Missing environment variable: ELEVENLABS_VOICE_ID (or legacy VOICE_ID)"
             )
         self._audio_format = audio_format
+        self._voice_id = voice_id
         self._language = language
         self._timeout = timeout_seconds
         # Data residency accounts use their own host, e.g. https://api.eu.residency.elevenlabs.io.
@@ -111,6 +112,11 @@ class ElevenLabsTTSProvider:
     @property
     def audio_format(self) -> str:
         return self._audio_format
+
+    @property
+    def voice_id(self) -> str:
+        """ElevenLabs voice ID used for synthesis; recorded in the result metadata."""
+        return self._voice_id
 
     def warm_up(self) -> None:
         """Open the HTTP connection before measurement with a model list request; synthesizes no text.
