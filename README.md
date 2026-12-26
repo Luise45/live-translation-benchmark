@@ -274,7 +274,10 @@ after client setup and warm-up, like OpenAI's timing around
 `i_openai.translate()`; `metadata.total_including_setup_ms` includes setup.
 The result also has a timeline in seconds since the input started: `source_start` (0),
 `source_end`, `first_target_audio` and `target_end` (first and last audible output chunk).
-`metadata.tts_voice` is the ElevenLabs voice ID.
+`metadata.tts_voice` is the ElevenLabs voice ID. As in the Google cascade,
+`metadata.turn_gap_ms` is the time from the end of input to the first audible output and
+`metadata.tail_latency_ms` the time from the end of input to the end of simulated playback
+(each segment starts when it has arrived and the previous one has finished).
 Costs are recorded per pipeline stage (see "Cascade costs per stage").
 Optional `.env` settings: `ELEVENLABS_SPEED` (0.7 to 1.2, default 1.0) sets the speech
 speed; `CASCADE_SEGMENT_PAUSE_MS` (default 0) inserts silence between joined segments;

@@ -493,3 +493,60 @@ def test_tts_voice_is_recorded(tmp_path, fake_providers):
     )
 
     assert result.metadata["tts_voice"] == "fake-voice"
+
+
+def test_turn_gap_and_tail_latency_are_recorded(tmp_path, fake_providers):
+    audio_path = tmp_path / "input.wav"
+    audio_path.write_bytes(make_wav(10, rate=16000))
+
+    result = (
+        c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate().translate(
+            audio_path, "de", "en"
+        )
+    )
+
+    # Input start and end are both 0 in FakeSTT, so the turn gap equals the TTFA.
+    assert result.metadata["turn_gap_ms"] == pytest.approx(
+        result.time_to_first_audio_ms
+    )
+    # Two segments of 10 ms each are played one after the other.
+    assert result.metadata["tail_latency_ms"] >= 20
+    assert result.metadata["tail_latency_ms"] >= result.metadata["completion_lag_ms"]
+
+
+def test_tail_latency_includes_segment_pause(tmp_path, fake_providers, monkeypatch):
+    monkeypatch.setenv("CASCADE_SEGMENT_PAUSE_MS", "300")
+    audio_path = tmp_path / "input.wav"
+    audio_path.write_bytes(make_wav(10, rate=16000))
+
+    result = (
+        c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate().translate(
+            audio_path, "de", "en"
+        )
+    )
+
+    assert result.metadata["tail_latency_ms"] >= 20 + 300
+
+
+def test_turn_gap_and_tail_latency_are_none_without_input_end(
+    tmp_path, fake_providers, monkeypatch
+):
+    class UnfinishedSTT(FakeSTT):
+        def stream(self, *args, **kwargs):
+            super().stream(*args, **kwargs)
+            self.metadata.audio_finished_at_seconds = None
+
+    monkeypatch.setattr(
+        c_deepgram_deepl_elevenlabs, "DeepgramSTTProvider", UnfinishedSTT
+    )
+    audio_path = tmp_path / "input.wav"
+    audio_path.write_bytes(make_wav(10, rate=16000))
+
+    result = (
+        c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate().translate(
+            audio_path, "de", "en"
+        )
+    )
+
+    assert result.metadata["turn_gap_ms"] is None
+    assert result.metadata["tail_latency_ms"] is None

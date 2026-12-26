@@ -175,6 +175,7 @@ class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
         last_audible_chunk_at: float | None = None
         first_segment_at: float | None = None
         last_segment_at: float | None = None
+        playback_end = 0.0
         tts_characters = 0
         tts_audio_seconds = 0.0
         started_at = 0.0
@@ -193,16 +194,23 @@ class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
             nonlocal \
                 first_segment_at, \
                 last_segment_at, \
+                playback_end, \
                 tts_characters, \
                 tts_audio_seconds
+            now = time.perf_counter() - started_at
             if first_segment_at is None:
-                first_segment_at = time.perf_counter() - started_at
+                first_segment_at = now
             # Same clock as Deepgram's audio_finished_at_seconds (relative to started_at).
             last_segment_at = max(last_segment_at or 0.0, segment.completed_at_seconds)
+            with wave.open(BytesIO(segment.audio), "rb") as audio:
+                duration = audio.getnframes() / audio.getframerate()
+            # Simulated playback: a segment starts when it has arrived and the previous
+            # one (plus the configured pause) has finished, as in the Google cascade.
+            pause = self.segment_pause_ms / 1000.0 if audio_segments else 0.0
+            playback_end = max(playback_end + pause, now) + duration
             audio_segments.append(segment.audio)
             tts_characters += len(segment.source.text)
-            with wave.open(BytesIO(segment.audio), "rb") as audio:
-                tts_audio_seconds += audio.getnframes() / audio.getframerate()
+            tts_audio_seconds += duration
             audio_timings.append(
                 {
                     "segment_id": segment.source.source.segment_id,
@@ -265,6 +273,17 @@ class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
         completion_lag_ms = (
             _ms(last_segment_at - input_end)
             if last_segment_at is not None and input_end is not None
+            else None
+        )
+        # End of input to the first audible output and to the end of simulated playback.
+        turn_gap_ms = (
+            _ms(first_audible_chunk_at - input_end)
+            if first_audible_chunk_at is not None and input_end is not None
+            else None
+        )
+        tail_latency_ms = (
+            _ms(playback_end - input_end)
+            if audio_segments and input_end is not None
             else None
         )
 
@@ -330,7 +349,9 @@ class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
                 "silence_peak": SILENCE_PEAK,
                 "time_to_first_chunk_ms": _ms(since_input(first_chunk_at)),
                 "time_to_first_complete_segment_ms": _ms(since_input(first_segment_at)),
+                "turn_gap_ms": turn_gap_ms,
                 "completion_lag_ms": completion_lag_ms,
+                "tail_latency_ms": tail_latency_ms,
                 "setup_ms": (started_at - preparation_started) * 1000.0,
                 "total_including_setup_ms": (finished_at - preparation_started)
                 * 1000.0,
