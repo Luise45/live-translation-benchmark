@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from app.benchmark.performance_checks.evaluate_run import load_results
+from app.benchmark.performance_checks.evaluate_run import load_results, score_run
 
 
 def test_load_results_keeps_success_and_failure_in_order(tmp_path):
@@ -49,3 +49,91 @@ def test_load_results_rejects_empty_file(tmp_path):
 
     with pytest.raises(ValueError, match="no benchmark records"):
         load_results(tmp_path)
+
+
+def _record(candidate, case_id, ttfa_ms, condition=None):
+    return {
+        "candidate": candidate,
+        "case_id": case_id,
+        "repetition": 1,
+        "condition": condition,
+        "error": None,
+        "audio_file": f"audio/{candidate}__{case_id}.wav",
+        "result": {
+            "source_language": "de",
+            "target_language": "en",
+            "time_to_first_audio_ms": ttfa_ms,
+        },
+    }
+
+
+def _write_run(run_dir, cases, records):
+    (run_dir / "cases.json").write_text(json.dumps(cases), encoding="utf-8")
+    (run_dir / "results.jsonl").write_text(
+        "\n".join(json.dumps(record) for record in records), encoding="utf-8"
+    )
+
+
+def test_score_run_checks_coverage_per_candidate(tmp_path):
+    cases = [{"id": "turn_1"}, {"id": "turn_2"}]
+    records = [
+        _record("cascade_aws", "turn_1", 2750),
+        _record("openai_s2s", "turn_1", 1000),
+        _record("cascade_aws", "turn_2", 2750),
+    ]
+    _write_run(tmp_path, cases, records)
+
+    report = score_run(tmp_path, checks=["latency"], metadata_paths=[])
+    aws = report["candidates"]["cascade_aws"]
+    openai = report["candidates"]["openai_s2s"]
+
+    complete = aws["conditions"][0]
+    assert complete["missing_case_ids"] == []
+    assert complete["latency"]["status"] == "VALID"
+    assert complete["latency"]["conversational_latency"] == 75
+    assert aws["overall_score"] is None
+    assert "conversational_latency" not in aws["missing_criteria"]
+
+    incomplete = openai["conditions"][0]
+    assert incomplete["missing_case_ids"] == ["turn_2"]
+    assert incomplete["latency"]["status"] == "INSUFFICIENT_DATA"
+    assert incomplete["latency"]["conversational_latency"] is None
+    assert openai["overall_score"] is None
+    assert "conversational_latency" in openai["missing_criteria"]
+
+
+def test_score_run_separates_conditions_and_detects_missing_group(tmp_path):
+    noise = {"factor": "noise", "level": "moderate", "params": {"snr_db": 10}}
+    narrowband = {"factor": "narrowband", "level": "8k", "params": {}}
+    level = {"conditions": [noise, narrowband], "degrade_speakers": ["client"]}
+    (tmp_path / "level.json").write_text(json.dumps(level), encoding="utf-8")
+    cases = [
+        {"id": "turn_1", "tags": {"speaker": "client"}},
+        {"id": "turn_2", "tags": {"speaker": "agent"}},
+    ]
+    records = [
+        _record("cascade_aws", "turn_1", 5000, noise),
+        _record("cascade_aws", "turn_2", 2000),
+    ]
+    _write_run(tmp_path, cases, records)
+
+    report = score_run(tmp_path, checks=["latency"], metadata_paths=[])
+    groups = report["candidates"]["cascade_aws"]["conditions"]
+    by_factor = {
+        group["condition"]["factor"] if group["condition"] else "original": group
+        for group in groups
+    }
+
+    assert by_factor["noise"]["latency"]["conversational_latency"] == 0
+    assert by_factor["original"]["latency"]["conversational_latency"] == 100
+    assert by_factor["narrowband"]["missing_case_ids"] == ["turn_1"]
+    assert by_factor["narrowband"]["latency"]["conversational_latency"] is None
+
+
+@pytest.mark.parametrize(
+    ("check", "reason"),
+    [("unknown", "Unknown checks"), ("wer", "Only checks")],
+)
+def test_score_run_rejects_unavailable_checks(tmp_path, check, reason):
+    with pytest.raises(ValueError, match=reason):
+        score_run(tmp_path, checks=[check], metadata_paths=[])

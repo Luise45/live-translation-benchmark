@@ -5,6 +5,7 @@
 """
 
 import json
+from collections import defaultdict
 from collections.abc import Callable
 from pathlib import Path
 
@@ -18,6 +19,7 @@ from app.benchmark.performance_checks.translation_quality import (
     cometkiwi,
     xcomet,
 )
+from app.benchmark.scoring import CORE_CRITERIA
 
 # All checks share this signature: (records, references) -> results
 Check = Callable[[list[dict], dict[str, dict]], dict]
@@ -72,12 +74,103 @@ def load_references(metadata_paths: list[Path]) -> dict[str, dict]:
     raise NotImplementedError
 
 
-def score_run(run_dir: Path, checks: list[str], metadata_paths: list[Path]) -> dict:
-    """Run the selected checks, group by candidate and condition, write scores.json and scores.csv.
+def _condition_key(condition: dict | None) -> str:
+    """Group identical conditions regardless of JSON key order."""
+    return json.dumps(condition, sort_keys=True)
 
-    Raises ValueError for an unknown check name.
-    """
-    raise NotImplementedError
+
+def _expected_cases(run_dir: Path) -> dict[str, set[str]]:
+    """Read the planned turns for each condition from the saved run."""
+    cases = json.loads((run_dir / "cases.json").read_text(encoding="utf-8"))
+    if not isinstance(cases, list) or not cases:
+        raise ValueError("cases.json must contain a non-empty list of cases.")
+
+    level_path = run_dir / "level.json"
+    level = {}
+    if level_path.exists():
+        level = json.loads(level_path.read_text(encoding="utf-8"))
+        if not isinstance(level, dict):
+            raise ValueError("level.json must contain a JSON object.")
+
+    conditions = level.get("conditions", [])
+    degrade_speakers = level.get("degrade_speakers", ["client"])
+    expected = defaultdict(set)
+    seen = set()
+
+    for case in cases:
+        case_id = case.get("id") if isinstance(case, dict) else None
+        if not isinstance(case_id, str) or not case_id.strip() or case_id in seen:
+            raise ValueError("cases.json requires unique, non-empty case IDs.")
+        seen.add(case_id)
+
+        # runner sends affected turns only under the configured conditions
+        speaker = case.get("tags", {}).get("speaker")
+        planned = conditions if speaker in degrade_speakers else []
+        for condition in planned or [None]:
+            expected[_condition_key(condition)].add(case_id)
+
+    return dict(expected)
+
+
+def score_run(run_dir: Path, checks: list[str], metadata_paths: list[Path]) -> dict:
+    """Evaluate latency per candidate and condition without calculating an overall score."""
+    unknown = sorted(set(checks) - CHECKS.keys())
+    if unknown:
+        raise ValueError(f"Unknown checks: {unknown}")
+    if checks != ["latency"]:
+        raise ValueError("Only checks=['latency'] is supported in this version.")
+
+    # TTFA does not require the reference translations in metadata_paths
+    records = load_results(run_dir)
+    expected = _expected_cases(run_dir)
+    groups: dict[str, dict[str, list[dict]]] = {}
+
+    for record in records:
+        key = _condition_key(record.get("condition"))
+        if key not in expected:
+            raise ValueError(f"Unexpected condition {key}; check level.json.")
+        candidate_groups = groups.setdefault(record["candidate"], {})
+        candidate_groups.setdefault(key, []).append(record)
+
+    results = {}
+    for candidate, candidate_groups in sorted(groups.items()):
+        conditions = []
+        for key, expected_ids in expected.items():
+            group = candidate_groups.get(key, [])
+            observed = {
+                record["case_id"]
+                for record in group
+                if isinstance(record.get("case_id"), str) and record["case_id"].strip()
+            }
+            if observed - expected_ids:
+                raise ValueError(f"{candidate}: unexpected case for condition {key}")
+
+            # latency check cannot detect a turn with no record at all
+            missing = sorted(expected_ids - observed)
+            metrics = CHECKS["latency"](group, {})
+            if missing:
+                metrics["conversational_latency"] = None
+                metrics["status"] = "INSUFFICIENT_DATA"
+
+            conditions.append(
+                {
+                    "condition": json.loads(key),
+                    "missing_case_ids": missing,
+                    "latency": metrics,
+                }
+            )
+
+        missing_criteria = list(CORE_CRITERIA)
+        if all(item["latency"]["status"] == "VALID" for item in conditions):
+            missing_criteria.remove("conversational_latency")
+
+        results[candidate] = {
+            "conditions": conditions,
+            "overall_score": None,
+            "missing_criteria": missing_criteria,
+        }
+
+    return {"candidates": results}
 
 
 def main() -> None:
