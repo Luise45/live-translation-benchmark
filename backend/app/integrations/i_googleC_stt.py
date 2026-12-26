@@ -177,6 +177,51 @@ class PauseSegmenter:
         return remaining
 
 
+# Chirp 3 accepts at most 1,000 biasing phrases per request and ignores boost values.
+MAX_PHRASES = 1000
+
+
+def recognition_config(
+    *,
+    sample_rate: int,
+    language_code: str,
+    model: str,
+    phrases: list[str] | None = None,
+) -> cloud_speech.RecognitionConfig:
+    """Recognition config for streaming PCM16 mono audio, with optional glossary phrases.
+
+    The phrases are sent as an inline phrase set (speech adaptation), so no
+    PhraseSet resource has to be created in the Google Cloud project.
+    """
+    config = cloud_speech.RecognitionConfig(
+        explicit_decoding_config=cloud_speech.ExplicitDecodingConfig(
+            encoding=cloud_speech.ExplicitDecodingConfig.AudioEncoding.LINEAR16,
+            sample_rate_hertz=sample_rate,
+            audio_channel_count=1,
+        ),
+        language_codes=[language_code],
+        model=model,
+    )
+    if phrases:
+        if len(phrases) > MAX_PHRASES:
+            raise ValueError(
+                f"Google STT accepts at most {MAX_PHRASES} phrases, got {len(phrases)}."
+            )
+        config.adaptation = cloud_speech.SpeechAdaptation(
+            phrase_sets=[
+                cloud_speech.SpeechAdaptation.AdaptationPhraseSet(
+                    inline_phrase_set=cloud_speech.PhraseSet(
+                        phrases=[
+                            cloud_speech.PhraseSet.Phrase(value=phrase)
+                            for phrase in phrases
+                        ]
+                    )
+                )
+            ]
+        )
+    return config
+
+
 # It defines the GCloud project, Eu location, chrip 3 Model. Uses the global Endpoint or other region. Opens a gRPC stream.
 class GoogleStreamingSTTProvider:
     def __init__(
@@ -189,6 +234,7 @@ class GoogleStreamingSTTProvider:
         pause_ms: int | None = None,
         stable_ms: int | None = None,
         voice_rms: float | None = None,
+        phrases: list[str] | None = None,
     ) -> None:
 
         self.project = project or default_project()
@@ -212,6 +258,8 @@ class GoogleStreamingSTTProvider:
             else float(os.getenv("GOOGLE_STT_VOICE_RMS", "300"))
         )
 
+        # Glossary terms of the source language for speech adaptation.
+        self.phrases = [phrase.strip() for phrase in phrases or [] if phrase.strip()]
         self.metadata: GoogleStreamMetadata | None = None
         # Non-global locations need the matching regional endpoint.
         endpoint = (
@@ -270,14 +318,11 @@ class GoogleStreamingSTTProvider:
         metadata.segmentation = "pause_promotion" if use_pause else "google_final_only"
 
         # configure streaming request like Deepgram, but with Google STT v2
-        config = cloud_speech.RecognitionConfig(
-            explicit_decoding_config=cloud_speech.ExplicitDecodingConfig(
-                encoding=cloud_speech.ExplicitDecodingConfig.AudioEncoding.LINEAR16,
-                sample_rate_hertz=sample_rate,
-                audio_channel_count=1,
-            ),
-            language_codes=[language_code],
+        config = recognition_config(
+            sample_rate=sample_rate,
+            language_code=language_code,
             model=self.model,
+            phrases=self.phrases,
         )
         streaming_config = cloud_speech.StreamingRecognitionConfig(
             config=config,

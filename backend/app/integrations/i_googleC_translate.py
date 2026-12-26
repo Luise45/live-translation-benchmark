@@ -21,7 +21,7 @@ class GoogleTranslationProvider:
         project: str | None = None,
         location: str | None = None,
         endpoint: str | None = None,
-        # glossary id not provided yet.
+        # ID of a glossary created in the same project and location (see README).
         glossary_id: str | None = None,
         timeout_seconds: float = 30.0,
     ) -> None:
@@ -43,8 +43,9 @@ class GoogleTranslationProvider:
             client_options=ClientOptions(api_endpoint=endpoint)
         )
         self.parent = f"projects/{self.project}/locations/{self.location}"
+        self.glossary_id = (glossary_id or "").strip() or None
         self.glossary = (
-            f"{self.parent}/glossaries/{glossary_id}" if glossary_id else None
+            f"{self.parent}/glossaries/{self.glossary_id}" if self.glossary_id else None
         )
         # closes client with help of google common
 
@@ -53,10 +54,19 @@ class GoogleTranslationProvider:
 
     # warm up call with just Hello, since in that first call we have connection setup and authentication which would affect the lateny measurement.
     def warm_up(self) -> None:
-        self.translate("Hello", source_language="en", target_language="de")
+        # Without the glossary, because its languages may not include en and de.
+        self.translate(
+            "Hello", source_language="en", target_language="de", use_glossary=False
+        )
 
     # Translate text from source language to target language
-    def translate(self, text: str, source_language: str, target_language: str) -> str:
+    def translate(
+        self,
+        text: str,
+        source_language: str,
+        target_language: str,
+        use_glossary: bool = True,
+    ) -> str:
         # if the text is empty return without call
         if not text.strip():
             return ""
@@ -68,11 +78,13 @@ class GoogleTranslationProvider:
             "source_language_code": short_code(source_language),
             "target_language_code": short_code(target_language),
         }
-        # If a glossary is provided, add it to the request. !Currently we dont use the glossaries yet.
-        if self.glossary:
-            request["glossary_config"] = {"glossary": self.glossary}
+        # With a glossary, Google returns the glossary result in glossary_translations.
+        glossary = self.glossary if use_glossary else None
+        # ignore_case: a term also matches at the start of a sentence ("Plan change").
+        if glossary:
+            request["glossary_config"] = {"glossary": glossary, "ignore_case": True}
         response = self.client.translate_text(request=request, timeout=self.timeout)
         translations = (
-            response.glossary_translations if self.glossary else response.translations
+            response.glossary_translations if glossary else response.translations
         )
         return " ".join(t.translated_text for t in translations)
