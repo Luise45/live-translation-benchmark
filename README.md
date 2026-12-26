@@ -410,6 +410,7 @@ Candidates without this declaration are recorded as `not_supported` for both sta
 | `cascade_soniox` | Soniox context `terms` | Soniox context `translation_terms` (source and target term) |
 | `cascade_google` | Google STT speech adaptation (inline phrase set, up to 1,000 phrases) | Cloud Translation glossary set in `GOOGLE_TRANSLATE_GLOSSARY_ID`, created beforehand |
 | `azure_live_interpreter` | Azure Speech phrase list (up to 70,000 characters) | `not_supported` (Live Interpreter has no translation glossary) |
+| `openai_s2s` | `not_supported` | `not_supported` (the translation endpoint for `gpt-realtime-translate` only accepts the target language and the transcription model, no instructions or glossary) |
 | all other candidates | `not_supported` | `not_supported` |
 
 In the Deepgram cascade, `metadata.glossary_keyterms` and
