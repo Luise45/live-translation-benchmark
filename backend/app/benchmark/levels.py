@@ -11,7 +11,7 @@ uses:
 - configs/levels.yaml
 - core/models.py (Level, Condition)
 - data_prep/degradations.py (FACTORS, to validate factor names)
-- performance_checks/score.py (CHECKS, to validate check names)
+- performance_checks/evaluate_run.py (CHECKS, to validate check names)
 
 does not contain:
 - running candidates
@@ -25,7 +25,7 @@ from typing import Any
 import yaml
 
 from app.benchmark.data_prep.degradations import FACTORS
-from app.benchmark.performance_checks.score import CHECKS
+from app.benchmark.performance_checks.evaluate_run import CHECKS
 from app.core.models import Condition, Level
 
 DEFAULT_CONFIG = Path(__file__).parent / "configs" / "levels.yaml"

@@ -7,7 +7,7 @@ checks and write scores.json and scores.csv into the run folder.
 used by:
 - benchmark/runner.py (after a run)
 - command line, on an existing results folder:
-  python -m app.benchmark.performance_checks.score results/<run>
+  python -m app.benchmark.performance_checks.evaluate_run results/<run>
 
 uses:
 - performance_checks/latency.py, stability.py, translation_quality.py, transcription_quality.py, content.py
