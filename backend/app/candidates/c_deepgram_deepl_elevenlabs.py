@@ -336,6 +336,7 @@ class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
                 * 1000.0,
                 "warm_up_enabled": self.warm_up,
                 "tts_speed": self.tts_speed,
+                "tts_voice": tts_provider.voice_id,
                 "segment_pause_ms": self.segment_pause_ms,
                 "endpointing_ms": self.endpointing_ms,
                 "deepl_target_language": deepl_target,

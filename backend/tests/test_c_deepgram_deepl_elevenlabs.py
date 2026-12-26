@@ -63,6 +63,7 @@ class FakeTTS:
     audio_format = "wav"
     init_kwargs = None
     warm_ups = 0
+    voice_id = "fake-voice"
 
     def __init__(self, **kwargs):
         FakeTTS.init_kwargs = kwargs
@@ -479,3 +480,16 @@ def test_timeline_has_no_target_values_without_audible_output(
     assert result.source_start == 0.0
     assert result.first_target_audio is None
     assert result.target_end is None
+
+
+def test_tts_voice_is_recorded(tmp_path, fake_providers):
+    audio_path = tmp_path / "input.wav"
+    audio_path.write_bytes(make_wav(10, rate=16000))
+
+    result = (
+        c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate().translate(
+            audio_path, "de", "en"
+        )
+    )
+
+    assert result.metadata["tts_voice"] == "fake-voice"
