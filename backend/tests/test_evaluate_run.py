@@ -1,9 +1,14 @@
 import json
+import subprocess
 import sys
+import wave
+from pathlib import Path
 
 import pytest
 
 from app.benchmark.performance_checks.evaluate_run import load_results, main, score_run
+from app.benchmark.runner import run_benchmark
+from app.core.models import BenchmarkCase, BenchmarkConfig
 
 
 def test_load_results_keeps_success_and_failure_in_order(tmp_path):
@@ -171,3 +176,48 @@ def test_cli_reports_missing_results_on_stderr(tmp_path, monkeypatch, capsys):
     assert "results.jsonl" in output.err
     assert "Traceback" not in output.err
     assert output.out == ""
+
+
+def test_evaluate_cli_reads_saved_mock_run(tmp_path):
+    input_wav = tmp_path / "turn_1.wav"
+    with wave.open(str(input_wav), "wb") as audio:
+        audio.setnchannels(1)
+        audio.setsampwidth(2)
+        audio.setframerate(24000)
+        audio.writeframes(b"\x00\x00" * 2400)
+
+    config = BenchmarkConfig(
+        candidates=["mock_s2s"],
+        cases=[BenchmarkCase("turn_1", input_wav, "de", "en")],
+        output_dir=tmp_path / "runs",
+    )
+    records = run_benchmark(config)
+    assert len(records) == 1
+    assert records[0].error is None
+
+    (run_dir,) = config.output_dir.iterdir()
+    input_wav.unlink()
+
+    completed = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "app.benchmark.performance_checks.evaluate_run",
+            str(run_dir),
+        ],
+        cwd=Path(__file__).resolve().parents[1],
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    assert completed.returncode == 0, completed.stderr
+
+    report = json.loads(completed.stdout)
+    candidate = report["candidates"]["mock_s2s"]
+    (group,) = candidate["conditions"]
+    assert group["condition"] is None
+    assert group["missing_case_ids"] == []
+    assert group["latency"]["status"] == "VALID"
+    assert group["latency"]["valid_measurements"] == 1
+    assert group["latency"]["conversational_latency"] == 100
+    assert candidate["overall_score"] is None
