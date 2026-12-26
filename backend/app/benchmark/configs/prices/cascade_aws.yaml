@@ -1,0 +1,39 @@
+# based on public list prices, without credits, discounts
+candidate: cascade_aws
+retrieved: 2026-12-26
+stages:
+  stt:
+    provider: aws
+    model: Amazon Transcribe standard streaming
+    plan: pay-as-you-go
+    billing: audio_minutes
+    unit_price: null
+    region_unit_prices:
+      us-east-1: 0.01
+      eu-central-1: 0.01
+    currency: USD
+    vat_included: false
+    note: Use only the rate for the region that processed the audio.
+    source: https://aws.amazon.com/transcribe/pricing/
+  mt:
+    provider: aws
+    model: Amazon Translate standard text translation
+    plan: pay-as-you-go
+    billing: characters_per_million
+    unit_price: 15.00
+    currency: USD
+    vat_included: false
+    source: https://aws.amazon.com/translate/pricing/
+  tts:
+    provider: aws
+    model: Amazon Polly
+    plan: pay-as-you-go
+    billing: characters_per_million
+    unit_price: null
+    engine_unit_prices:
+      neural: 16.00
+      standard: 4.00
+    currency: USD
+    vat_included: false
+    note: Select the rate for the engine used by the requested voice.
+    source: https://aws.amazon.com/polly/pricing/

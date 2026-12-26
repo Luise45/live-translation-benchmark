@@ -12,6 +12,7 @@ import wave
 from collections.abc import Callable, Iterator
 from io import BytesIO
 
+from google.api_core.client_options import ClientOptions
 from google.cloud import texttospeech
 
 from app.integrations.i_google_common import close_client, to_bcp47
@@ -62,6 +63,7 @@ class GoogleTTSProvider:
 
         self.timeout_seconds = timeout_seconds
         self.speaking_rate = speaking_rate
+
         # Picks the voice from one of these or non
         full_name = voice or os.getenv("GOOGLE_TTS_VOICE") or None
         if full_name:
@@ -71,7 +73,14 @@ class GoogleTTSProvider:
             self.voice = f"{self.language_code}-Chirp3-HD-{short}"
             # supports_streaming to true only if the voice name contains Chirp3-HD
         self.supports_streaming = "Chirp3-HD" in self.voice
-        self.client = texttospeech.TextToSpeechClient()
+
+        # EU-Endpunkt für die Datenresidenz; ohne Angabe nutzt der Client den globalen Endpunkt
+        self.endpoint = os.getenv(
+            "GOOGLE_TTS_ENDPOINT", "eu-texttospeech.googleapis.com"
+        )
+        self.client = texttospeech.TextToSpeechClient(
+            client_options=ClientOptions(api_endpoint=self.endpoint)
+        )
 
     @property
     def audio_format(self) -> str:
