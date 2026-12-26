@@ -17,6 +17,8 @@ from app.integrations.i_openai import SILENCE_PEAK
 INPUT_SAMPLE_RATE = 16000
 DEFAULT_OUTPUT_SAMPLE_RATE = 16000
 CHUNK_MS = 100
+# Character limit of a phrase list in real-time recognition (Azure Speech documentation).
+MAX_PHRASE_LIST_CHARS = 70_000
 TARGET_LANGUAGE_MAP = {"zh": "zh-Hans"}
 
 
@@ -43,6 +45,16 @@ def _pcm_from_chunk(chunk: bytes) -> tuple[bytes, int]:
     return chunk, DEFAULT_OUTPUT_SAMPLE_RATE
 
 
+def check_phrase_list(phrases: list[str]) -> None:
+    """Raise ValueError if the phrases exceed the character limit of a phrase list."""
+    characters = sum(len(phrase) for phrase in phrases)
+    if characters > MAX_PHRASE_LIST_CHARS:
+        raise ValueError(
+            f"A phrase list allows at most {MAX_PHRASE_LIST_CHARS} characters, "
+            f"got {characters}."
+        )
+
+
 def target_language_code(language: str) -> str:
     code = language.strip().replace("_", "-").split("-")[0].lower()
     return TARGET_LANGUAGE_MAP.get(code, code)
@@ -57,10 +69,16 @@ def translate(
     voice_name: str,
     timeout_seconds: float = 30.0,
     sleep: Callable[[float], None] = time.sleep,
+    phrases: list[str] | None = None,
 ) -> dict:
-    """Stream mono 16 kHz PCM16 in real time and return transcripts, audio and timings."""
+    """Stream mono 16 kHz PCM16 in real time and return transcripts, audio and timings.
+
+    phrases are glossary terms for recognition; they are added as a phrase list.
+    """
     if not pcm16_16k or len(pcm16_16k) % 2:
         raise ValueError("Expected non-empty mono PCM16 input.")
+    phrases = [phrase.strip() for phrase in phrases or [] if phrase.strip()]
+    check_phrase_list(phrases)
     speechsdk = _sdk()
     target = target_language_code(target_language)
 
@@ -79,6 +97,10 @@ def translate(
         audio_config=speechsdk.audio.AudioConfig(stream=stream),
         auto_detect_source_language_config=auto_detect,
     )
+    if phrases:
+        phrase_list = speechsdk.PhraseListGrammar.from_recognizer(recognizer)
+        for phrase in phrases:
+            phrase_list.addPhrase(phrase)
 
     source_parts: list[str] = []
     target_parts: list[str] = []

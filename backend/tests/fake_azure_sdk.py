@@ -84,6 +84,17 @@ def fake_sdk(scenario):
             self.stopped = True
             return Done()
 
+    class PhraseList:
+        @staticmethod
+        def from_recognizer(recognizer):
+            sdk.created["phrase_list"] = phrase_list = PhraseList()
+            phrase_list.recognizer, phrase_list.phrases = recognizer, []
+            return phrase_list
+
+        def addPhrase(self, phrase):  # noqa: N802 (Speech SDK name)
+            self.phrases.append(phrase)
+
+    sdk.PhraseListGrammar = PhraseList
     sdk.translation = SimpleNamespace(
         SpeechTranslationConfig=Config, TranslationRecognizer=Recognizer
     )
