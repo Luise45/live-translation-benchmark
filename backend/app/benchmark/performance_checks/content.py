@@ -5,7 +5,7 @@ purpose: check entities, negations and terminology using the metadata fields
 critical_information and terminology.
 
 used by:
-- performance_checks/score.py
+- performance_checks/evaluate_run.py
 """
 
 

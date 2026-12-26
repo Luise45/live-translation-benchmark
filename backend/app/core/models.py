@@ -87,7 +87,7 @@ class Level:
     conditions: list[Condition] = field(default_factory=list)
     checks: list[str] = field(
         default_factory=list
-    )  # keys in performance_checks.score.CHECKS
+    )  # keys in performance_checks.evaluate_run.CHECKS
 
 
 @dataclass
