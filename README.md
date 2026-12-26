@@ -129,7 +129,9 @@ No automatic retries are made for synthesis requests.
 
 Warm-up is on by default (`warm_up=True`), as for all candidates. Before the
 measurement clock starts, DeepL receives a `get_usage()` request and ElevenLabs a
-model list request (`GET /v1/models`); neither translates or synthesizes text.
+model list request (`GET /v1/models`); neither translates or synthesizes text. Keys that may
+not read the usage or the model list get HTTP 403; the connection is open after that response
+as well, so the warm-up does not stop the run.
 Deepgram is not warmed up, because its WebSocket opens a new recognition session.
 `metadata.warm_up_enabled` records whether the warm-up ran. It attempts to establish
 reusable connections but cannot guarantee that a later request reuses the same
