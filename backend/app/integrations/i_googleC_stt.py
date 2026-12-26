@@ -37,7 +37,7 @@ END_TOLERANCE_CHUNKS = 2
 
 
 # helper to convert to mono if needed.
-#def to_mono(pcm_data: bytes, channels: int) -> bytes:
+# def to_mono(pcm_data: bytes, channels: int) -> bytes:
 #    if channels == 1:
 #        return pcm_data
 #    if channels != 2 or len(pcm_data) % 4:

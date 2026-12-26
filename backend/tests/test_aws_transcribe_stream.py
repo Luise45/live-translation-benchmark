@@ -68,7 +68,9 @@ def test_keeps_partial_and_final_ids_and_ignores_duplicate_finals(stream, run_st
     assert segments[0].received_at_seconds <= segments[1].received_at_seconds
 
 
-def test_receives_transcript_before_sending_second_chunk(stream, run_stream, monkeypatch):
+def test_receives_transcript_before_sending_second_chunk(
+    stream, run_stream, monkeypatch
+):
     received = asyncio.Event()
     send = stream.send
 

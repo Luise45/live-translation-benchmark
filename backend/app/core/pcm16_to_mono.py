@@ -19,7 +19,9 @@ def to_mono(pcm_data: bytes, channels: int) -> bytes:
         raise ValueError("Expected complete stereo PCM16 frames.")
 
     # add the samples as 32-bit integers: 30,000 + 30,000 would overflow a 16-bit integer
-    stereo_samples = np.frombuffer(pcm_data, dtype="<i2").reshape(-1, 2).astype(np.int32)
+    stereo_samples = (
+        np.frombuffer(pcm_data, dtype="<i2").reshape(-1, 2).astype(np.int32)
+    )
     mono_samples = (stereo_samples[:, 0] + stereo_samples[:, 1]) // 2
 
     return mono_samples.astype("<i2").tobytes()

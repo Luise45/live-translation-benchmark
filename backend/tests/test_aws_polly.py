@@ -11,9 +11,7 @@ from app.integrations import i_aws
 def polly_provider(monkeypatch):
     audio_stream = Mock()
 
-    audio_stream.iter_chunks.side_effect = (
-        lambda **kwargs: iter([b"\x01\x00"])
-    )
+    audio_stream.iter_chunks.side_effect = lambda **kwargs: iter([b"\x01\x00"])
 
     client = Mock()
 
@@ -102,17 +100,13 @@ def test_streams_complete_pcm_samples_and_returns_wav(
 
         yield b"\x00\x02\x00"
 
-        assert received_chunks == [
-            b"\x01\x00\x02\x00"
-        ]
+        assert received_chunks == [b"\x01\x00\x02\x00"]
 
         yield b"\x03\x00"
 
         assert received_chunks[-1] == b"\x03\x00"
 
-    audio_stream.iter_chunks.side_effect = (
-        lambda **kwargs: pcm_blocks()
-    )
+    audio_stream.iter_chunks.side_effect = lambda **kwargs: pcm_blocks()
 
     result = provider.synthesize_stream(
         "Hello",
@@ -129,9 +123,7 @@ def test_streams_complete_pcm_samples_and_returns_wav(
         assert audio.getnchannels() == 1
         assert audio.getsampwidth() == 2
 
-        assert audio.readframes(
-            audio.getnframes()
-        ) == b"".join(received_chunks)
+        assert audio.readframes(audio.getnframes()) == b"".join(received_chunks)
 
     client.synthesize_speech.assert_called_once_with(
         Text="Hello",
@@ -143,9 +135,7 @@ def test_streams_complete_pcm_samples_and_returns_wav(
         SampleRate="16000",
     )
 
-    audio_stream.iter_chunks.assert_called_once_with(
-        chunk_size=3200
-    )
+    audio_stream.iter_chunks.assert_called_once_with(chunk_size=3200)
 
     audio_stream.close.assert_called_once()
 
@@ -160,9 +150,7 @@ def test_accumulates_reported_character_usage(
         on_chunk=lambda _: None,
     )
 
-    client.synthesize_speech.return_value[
-        "RequestCharacters"
-    ] = 7
+    client.synthesize_speech.return_value["RequestCharacters"] = 7
 
     provider.synthesize_stream(
         "Goodbye",
@@ -178,9 +166,7 @@ def test_missing_character_usage_preserves_audio(
 ):
     provider, client, _ = polly_provider
 
-    del client.synthesize_speech.return_value[
-        "RequestCharacters"
-    ]
+    del client.synthesize_speech.return_value["RequestCharacters"]
 
     result = provider.synthesize_stream(
         "Hello",
@@ -190,9 +176,7 @@ def test_missing_character_usage_preserves_audio(
     assert result.startswith(b"RIFF")
     assert provider.request_characters is None
 
-    client.synthesize_speech.return_value[
-        "RequestCharacters"
-    ] = 5
+    client.synthesize_speech.return_value["RequestCharacters"] = 5
 
     provider.synthesize_stream(
         "Hello",
@@ -223,9 +207,7 @@ def test_missing_audio_stream_is_rejected(
 ):
     provider, client, _ = polly_provider
 
-    del client.synthesize_speech.return_value[
-        "AudioStream"
-    ]
+    del client.synthesize_speech.return_value["AudioStream"]
 
     with pytest.raises(ValueError, match="no audio stream"):
         provider.synthesize_stream(
@@ -244,9 +226,7 @@ def test_rejects_unexpected_audio_encoding(
 ):
     provider, client, audio_stream = polly_provider
 
-    client.synthesize_speech.return_value[
-        "ContentType"
-    ] = content_type
+    client.synthesize_speech.return_value["ContentType"] = content_type
 
     with pytest.raises(ValueError):
         provider.synthesize_stream(
@@ -270,9 +250,7 @@ def test_rejects_empty_or_incomplete_pcm_audio(
 ):
     provider, _, audio_stream = polly_provider
 
-    audio_stream.iter_chunks.side_effect = (
-        lambda **kwargs: iter(blocks)
-    )
+    audio_stream.iter_chunks.side_effect = lambda **kwargs: iter(blocks)
 
     with pytest.raises(ValueError):
         provider.synthesize_stream(
@@ -314,9 +292,7 @@ def test_closes_audio_stream_when_reading_fails(
         yield b"\x01\x00"
         raise TimeoutError("Simulated read timeout")
 
-    audio_stream.iter_chunks.side_effect = (
-        lambda **kwargs: failing_blocks()
-    )
+    audio_stream.iter_chunks.side_effect = lambda **kwargs: failing_blocks()
 
     with pytest.raises(TimeoutError):
         provider.synthesize_stream(

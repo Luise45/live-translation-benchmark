@@ -23,7 +23,7 @@ CHUNK_MS = 100
 RECEIVE_TIMEOUT = 20
 
 
-#def to_mono(pcm_data: bytes, channels: int) -> bytes:
+# def to_mono(pcm_data: bytes, channels: int) -> bytes:
 #    """Convert stereo PCM16 to mono when needed."""
 #    if channels == 1:
 #        return pcm_data

@@ -9,9 +9,7 @@ from app.integrations import i_aws
 def translation_provider(monkeypatch):
     client = Mock()
 
-    client.translate_text.return_value = {
-        "TranslatedText": "Hello"
-    }
+    client.translate_text.return_value = {"TranslatedText": "Hello"}
 
     monkeypatch.setattr(
         i_aws,
@@ -19,9 +17,7 @@ def translation_provider(monkeypatch):
         lambda service, region: client,
     )
 
-    provider = i_aws.AWSTranslationProvider(
-        region="eu-central-1"
-    )
+    provider = i_aws.AWSTranslationProvider(region="eu-central-1")
 
     yield provider, client
 
@@ -125,9 +121,7 @@ def test_empty_provider_translation_is_rejected(
 ):
     provider, client = translation_provider
 
-    client.translate_text.return_value = {
-        "TranslatedText": " "
-    }
+    client.translate_text.return_value = {"TranslatedText": " "}
 
     with pytest.raises(ValueError, match="usable translation"):
         provider.translate(
@@ -142,9 +136,7 @@ def test_provider_error_is_propagated(
 ):
     provider, client = translation_provider
 
-    client.translate_text.side_effect = TimeoutError(
-        "Simulated timeout"
-    )
+    client.translate_text.side_effect = TimeoutError("Simulated timeout")
 
     with pytest.raises(TimeoutError):
         provider.translate(
@@ -171,6 +163,7 @@ def test_close_is_idempotent(translation_provider):
             target_language="en",
         )
 
+
 def test_client_configuration_disables_retries(monkeypatch):
     boto3 = pytest.importorskip("boto3")
 
@@ -179,9 +172,7 @@ def test_client_configuration_disables_retries(monkeypatch):
 
     monkeypatch.setattr(boto3, "client", client_factory)
 
-    provider = i_aws.AWSTranslationProvider(
-        region="eu-central-1"
-    )
+    provider = i_aws.AWSTranslationProvider(region="eu-central-1")
 
     try:
         client_factory.assert_called_once()

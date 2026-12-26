@@ -62,22 +62,24 @@ TRANSCRIBE_LANGUAGE_ALIASES = {
     "arb": "ar-SA",
 }
 
-TRANSLATE_LANGUAGE_CODES = frozenset({
-    "ar",
-    "bg",
-    "bn",
-    "de",
-    "en",
-    "es",
-    "et",
-    "fr",
-    "it",
-    "pl",
-    "ru",
-    "tr",
-    "es-MX",
-    "fr-CA",
-})
+TRANSLATE_LANGUAGE_CODES = frozenset(
+    {
+        "ar",
+        "bg",
+        "bn",
+        "de",
+        "en",
+        "es",
+        "et",
+        "fr",
+        "it",
+        "pl",
+        "ru",
+        "tr",
+        "es-MX",
+        "fr-CA",
+    }
+)
 
 TRANSLATE_LANGUAGE_ALIASES = {
     "ar-xa": "ar",
@@ -104,6 +106,7 @@ TRANSLATE_LANGUAGE_ALIASES = {
     "tr-tr": "tr",
 }
 
+
 def translate_language_code(language: str) -> str:
     """Resolve a configured language to an Amazon Translate language code."""
 
@@ -120,6 +123,7 @@ def translate_language_code(language: str) -> str:
         )
 
     return aws_code
+
 
 def transcribe_language_code(language: str) -> str:
     """Resolve the source language without silently changing an explicit dialect."""
@@ -139,7 +143,9 @@ def transcribe_language_code(language: str) -> str:
         if code == language_code.lower():
             return language_code
 
-    raise ValueError(f"No Amazon Transcribe streaming language configured for {language!r}.")
+    raise ValueError(
+        f"No Amazon Transcribe streaming language configured for {language!r}."
+    )
 
 
 @dataclass(frozen=True)
@@ -181,6 +187,8 @@ def _read_transcribe_audio_info(audio: wave.Wave_read) -> TranscribeAudioInfo:
         original_channels=channels,
         frame_count=frame_count,
     )
+
+
 def _iter_transcribe_audio_chunks(
     audio: wave.Wave_read,
     info: TranscribeAudioInfo,
@@ -218,6 +226,7 @@ def open_transcribe_audio(
     with audio:
         info = _read_transcribe_audio_info(audio)
         yield info, _iter_transcribe_audio_chunks(audio, info)
+
 
 @dataclass
 class AWSTranscribeStreamMetadata:
@@ -271,7 +280,9 @@ class AWSTranscribeProvider:
             return
 
         if sys.version_info < (3, 12):
-            raise RuntimeError("Amazon Transcribe streaming requires Python 3.12 or newer.")
+            raise RuntimeError(
+                "Amazon Transcribe streaming requires Python 3.12 or newer."
+            )
 
         try:
             asyncio.get_running_loop()
@@ -387,6 +398,7 @@ class AWSTranscribeProvider:
             )
 
             async with stream:
+
                 async def send_audio() -> None:
                     send_started = time.perf_counter()
                     metadata.audio_started_at_seconds = send_started - started_at
@@ -401,25 +413,35 @@ class AWSTranscribeProvider:
                             samples_ready += len(chunk) // 2
 
                             # Match the send time to the end of this audio chunk.
-                            deadline = send_started + samples_ready / metadata.sample_rate
-                            await asyncio.sleep(max(0.0, deadline - time.perf_counter()))
+                            deadline = (
+                                send_started + samples_ready / metadata.sample_rate
+                            )
+                            await asyncio.sleep(
+                                max(0.0, deadline - time.perf_counter())
+                            )
 
                             if cancel_event.is_set():
                                 return
 
                             await stream.input_stream.send(
-                                AudioStreamAudioEvent(value=AudioEvent(audio_chunk=chunk))
+                                AudioStreamAudioEvent(
+                                    value=AudioEvent(audio_chunk=chunk)
+                                )
                             )
                             metadata.chunks_sent += 1
 
-                        metadata.audio_finished_at_seconds = time.perf_counter() - started_at
+                        metadata.audio_finished_at_seconds = (
+                            time.perf_counter() - started_at
+                        )
                     finally:
                         await stream.input_stream.close()
 
                 async def receive_transcripts() -> None:
                     response, output = await stream.await_output()
                     if output is None:
-                        raise RuntimeError("Amazon Transcribe returned no transcript stream.")
+                        raise RuntimeError(
+                            "Amazon Transcribe returned no transcript stream."
+                        )
 
                     metadata.session_id = response.session_id
                     final_result_ids: set[str] = set()
@@ -440,7 +462,10 @@ class AWSTranscribeProvider:
                             if cancel_event.is_set():
                                 return
 
-                            if not result.alternatives or result.result_id in final_result_ids:
+                            if (
+                                not result.alternatives
+                                or result.result_id in final_result_ids
+                            ):
                                 continue
 
                             text = (result.alternatives[0].transcript or "").strip()
@@ -451,7 +476,9 @@ class AWSTranscribeProvider:
                             end = result.end_time
                             duration = (
                                 end - start
-                                if start is not None and end is not None and end >= start
+                                if start is not None
+                                and end is not None
+                                and end >= start
                                 else None
                             )
                             is_final = result.is_partial is False
@@ -472,8 +499,13 @@ class AWSTranscribeProvider:
                                     final_result_ids.add(result.result_id)
                                 next_segment_id += 1
 
-                    if metadata.audio_finished_at_seconds is None and not cancel_event.is_set():
-                        raise RuntimeError("Amazon Transcribe closed before all audio was sent.")
+                    if (
+                        metadata.audio_finished_at_seconds is None
+                        and not cancel_event.is_set()
+                    ):
+                        raise RuntimeError(
+                            "Amazon Transcribe closed before all audio was sent."
+                        )
 
                 sender = asyncio.create_task(send_audio())
                 receiver = asyncio.create_task(receive_transcripts())
@@ -534,14 +566,10 @@ class AWSTranslationProvider:
     ) -> str:
 
         if self._client is None:
-            raise RuntimeError(
-                "Amazon Translate client has already been closed."
-            )
+            raise RuntimeError("Amazon Translate client has already been closed.")
 
         if not text.strip():
-            raise ValueError(
-                "Amazon Translate requires non-empty text."
-            )
+            raise ValueError("Amazon Translate requires non-empty text.")
 
         source_code = translate_language_code(source_language)
         target_code = translate_language_code(target_language)
@@ -565,9 +593,7 @@ class AWSTranslationProvider:
         translated_text = response.get("TranslatedText")
 
         if not isinstance(translated_text, str) or not translated_text.strip():
-            raise ValueError(
-                "Amazon Translate returned no usable translation."
-            )
+            raise ValueError("Amazon Translate returned no usable translation.")
 
         return translated_text
 
@@ -614,10 +640,7 @@ def polly_voice_for_language(language: str) -> PollyVoice:
         if voice.language_code.lower() == normalized_code:
             return voice
 
-    raise ValueError(
-        f"Unsupported or not configured Amazon Polly language: {language}"
-    )
-
+    raise ValueError(f"Unsupported or not configured Amazon Polly language: {language}")
 
 
 class AWSPollyProvider:
@@ -645,7 +668,6 @@ class AWSPollyProvider:
             client, self._client = self._client, None
             client.close()
 
-
     def _record_character_usage(
         self,
         response: dict[str, object],
@@ -667,14 +689,10 @@ class AWSPollyProvider:
     ) -> bytes:
 
         if self._client is None:
-            raise RuntimeError(
-                "Amazon Polly client has already been closed."
-            )
+            raise RuntimeError("Amazon Polly client has already been closed.")
 
         if not text.strip():
-            raise ValueError(
-                "Amazon Polly requires non-empty text."
-            )
+            raise ValueError("Amazon Polly requires non-empty text.")
 
         if len(text) > MAX_POLLY_TEXT_CHARACTERS:
             raise ValueError(
@@ -694,24 +712,18 @@ class AWSPollyProvider:
         body = response.get("AudioStream")
 
         if body is None:
-            raise ValueError(
-                "Amazon Polly returned no audio stream."
-            )
+            raise ValueError("Amazon Polly returned no audio stream.")
 
         collected_pcm = bytearray()
         pending = b""
 
         try:
             if response.get("ContentType") != "audio/pcm":
-                raise ValueError(
-                    "Amazon Polly returned an unexpected audio encoding."
-                )
+                raise ValueError("Amazon Polly returned an unexpected audio encoding.")
 
             self._record_character_usage(response)
 
-            for block in body.iter_chunks(
-                chunk_size=POLLY_CHUNK_BYTES
-            ):
+            for block in body.iter_chunks(chunk_size=POLLY_CHUNK_BYTES):
                 if not block:
                     continue
 
@@ -728,9 +740,7 @@ class AWSPollyProvider:
                     collected_pcm.extend(pcm_chunk)
 
             if pending or not collected_pcm:
-                raise ValueError(
-                    "Amazon Polly returned empty or incomplete PCM audio."
-                )
+                raise ValueError("Amazon Polly returned empty or incomplete PCM audio.")
 
         finally:
             body.close()

@@ -125,7 +125,9 @@ def test_invalid_wav_header_is_rejected(tmp_path: Path) -> None:
             pytest.fail("Invalid WAV header was accepted.")
 
 
-def test_truncated_audio_fails_when_the_incomplete_chunk_is_read(tmp_path: Path) -> None:
+def test_truncated_audio_fails_when_the_incomplete_chunk_is_read(
+    tmp_path: Path,
+) -> None:
     path = tmp_path / "truncated.wav"
     first_chunk = bytes(3200)
     write_wav(path, first_chunk + bytes(2))

@@ -23,6 +23,7 @@ pytestmark = pytest.mark.skipif(
 def candidate():
     return AWSCascadeCandidate(region="test-region")
 
+
 @pytest.fixture
 def priced_candidate(candidate):
     """use fixed test rates so changes to AWS list prices do not break tests"""
@@ -32,6 +33,7 @@ def priced_candidate(candidate):
     stages["mt"]["unit_price"] = 20.0
     stages["tts"]["engine_unit_prices"] = {"neural": 10.0, "standard": 5.0}
     return candidate
+
 
 @pytest.fixture
 def audio_path(tmp_path):
@@ -158,6 +160,7 @@ def test_translation_error_closes_clients(candidate, audio_path, aws_services):
     polly.synthesize_speech.assert_not_called()
     translate.close.assert_called_once_with()
     polly.close.assert_called_once_with()
+
 
 @pytest.mark.parametrize(
     ("engine", "expected_tts", "expected_total"),
