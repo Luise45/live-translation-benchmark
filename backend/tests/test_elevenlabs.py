@@ -40,6 +40,15 @@ def sessions(monkeypatch):
             response._content_consumed = True
             return response
 
+        def get(self, url, **kwargs):
+            assert not self.closed
+            self.calls.append((url, kwargs))
+            response = requests.Response()
+            response.status_code = self.status
+            response._content = b""
+            response._content_consumed = True
+            return response
+
         def close(self):
             self.closed = True
 
@@ -272,3 +281,23 @@ def test_benchmark_flash_languages_are_accepted(sessions, language):
     with i_elevenlabs.ElevenLabsTTSProvider(target_language=language):
         pass
     assert sessions[0].calls == []
+
+
+@pytest.mark.parametrize("status", [200, 401])
+def test_warm_up_requests_the_model_list_and_ignores_the_status(sessions, status):
+    with i_elevenlabs.ElevenLabsTTSProvider() as provider:
+        sessions[0].status = status
+        provider.warm_up()
+    assert sessions[0].calls == [
+        (
+            "https://api.elevenlabs.io/v1/models",
+            {"timeout": 10.0, "allow_redirects": False},
+        )
+    ]
+
+
+def test_warm_up_after_close_is_rejected(sessions):
+    provider = i_elevenlabs.ElevenLabsTTSProvider()
+    provider.close()
+    with pytest.raises(RuntimeError, match="closed"):
+        provider.warm_up()
