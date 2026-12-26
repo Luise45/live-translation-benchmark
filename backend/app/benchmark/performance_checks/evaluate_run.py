@@ -4,6 +4,7 @@
 - Loading records does not run providers or calculate scores
 """
 
+import argparse
 import json
 from collections import defaultdict
 from collections.abc import Callable
@@ -174,8 +175,21 @@ def score_run(run_dir: Path, checks: list[str], metadata_paths: list[Path]) -> d
 
 
 def main() -> None:
-    """Command line: score an existing results folder."""
-    raise NotImplementedError
+    """Print the latency report as JSON without modifying the saved run."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "run_dir",
+        type=Path,
+        help="Run folder containing results.jsonl and cases.json.",
+    )
+    args = parser.parse_args()
+
+    try:
+        report = score_run(args.run_dir, checks=["latency"], metadata_paths=[])
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+
+    print(json.dumps(report, indent=2, ensure_ascii=False))
 
 
 if __name__ == "__main__":

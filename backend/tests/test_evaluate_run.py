@@ -1,8 +1,9 @@
 import json
+import sys
 
 import pytest
 
-from app.benchmark.performance_checks.evaluate_run import load_results, score_run
+from app.benchmark.performance_checks.evaluate_run import load_results, main, score_run
 
 
 def test_load_results_keeps_success_and_failure_in_order(tmp_path):
@@ -137,3 +138,36 @@ def test_score_run_separates_conditions_and_detects_missing_group(tmp_path):
 def test_score_run_rejects_unavailable_checks(tmp_path, check, reason):
     with pytest.raises(ValueError, match=reason):
         score_run(tmp_path, checks=[check], metadata_paths=[])
+
+
+def test_cli_prints_json_without_changing_run(tmp_path, monkeypatch, capsys):
+    _write_run(
+        tmp_path,
+        [{"id": "turn_1"}],
+        [_record("cascade_aws", "turn_1", 2750)],
+    )
+    before = {path.name: path.read_bytes() for path in tmp_path.iterdir()}
+    monkeypatch.setattr(sys, "argv", ["evaluate_run", str(tmp_path)])
+
+    main()
+
+    output = capsys.readouterr()
+    report = json.loads(output.out)
+    candidate = report["candidates"]["cascade_aws"]
+    assert candidate["conditions"][0]["latency"]["conversational_latency"] == 75
+    assert candidate["overall_score"] is None
+    assert output.err == ""
+    assert {path.name: path.read_bytes() for path in tmp_path.iterdir()} == before
+
+
+def test_cli_reports_missing_results_on_stderr(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["evaluate_run", str(tmp_path)])
+
+    with pytest.raises(SystemExit) as exc:
+        main()
+
+    output = capsys.readouterr()
+    assert exc.value.code == 2
+    assert "results.jsonl" in output.err
+    assert "Traceback" not in output.err
+    assert output.out == ""
