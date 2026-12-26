@@ -9,8 +9,9 @@ uses:
 """
 
 import unicodedata
-from text_to_num import alpha2digit
+
 import jiwer
+from text_to_num import alpha2digit
 
 NUMBER_WORD_LANGUAGES = {"en", "de", "es", "fr", "it", "pt", "nl"}
 HYPOTHESIS_FIELD = "source_transcript"
@@ -20,7 +21,7 @@ REFERENCE_FIELD = "source_transcript"
 """Normalise a transcript before WER is computed.
     Rules: capitalisation is not a recognition error, Apostrophes are deleted, punctuation becomes space, currency symbols are dropped as well.
     !Differences in Number words and spelling variants count as errors.
-    Rules: 
+    Rules:
     1. Unicode NFKC, then lower case. Turkish "İ" lower-cases to "i" + combining
        dot (U+0307); that dot is removed so "İyi" == "iyi".
     2. Deleted (no space): apostrophes ("don't" -> "dont"), zero-width joiners
@@ -58,8 +59,10 @@ def normalise(text: str, lang: str | None = None) -> str:
         text = text.replace(ch, "")
     # rules 3 and 4
     text = "".join(
-        str(unicodedata.decimal(c, c)) if c.isdigit()
-        else c if c.isalnum() or c.isspace() or unicodedata.category(c).startswith("M")
+        str(unicodedata.decimal(c, c))
+        if c.isdigit()
+        else c
+        if c.isalnum() or c.isspace() or unicodedata.category(c).startswith("M")
         else " "
         for c in text
     )
