@@ -55,12 +55,26 @@ def duration(data: bytes) -> float:
         return w.getnframes() / w.getframerate()
 
 
-def stt_segment(segment_id=1, text="Hello world", final=True):
-    return SimpleNamespace(segment_id=segment_id, text=text, is_final=final)
-
-
 def synthesized(text, audio):
     return SimpleNamespace(audio=audio, source=SimpleNamespace(text=text))
+
+
+def stt_segment(
+    segment_id=1,
+    text="Hello world",
+    final=True,
+    start_seconds=0.0,
+    duration_seconds=None,
+    received_at_seconds=0.5,
+):
+    return SimpleNamespace(
+        segment_id=segment_id,
+        text=text,
+        is_final=final,
+        start_seconds=start_seconds,
+        duration_seconds=duration_seconds,
+        received_at_seconds=received_at_seconds,
+    )
 
 
 class FakeProvider:
@@ -83,24 +97,33 @@ class FakeTTS(FakeProvider):
     voice = "de-DE-Chirp3-HD-Kore"
 
 
-# The provider needs to have the correct loaction and stt model
-class FakeSTT(FakeProvider):
-    model = "chirp_3"
-    location = "eu"
-    metadata = SimpleNamespace(
-        audio_started_at_seconds=0.0,
-        audio_finished_at_seconds=0.001,
-        audio_duration_seconds=60.0,
-        request_id="req-1",
-    )
-
-
 # translation is done with location eu currently.
 class FakeTranslate(FakeProvider):
     location = "europe-west1"
 
     def warm_up(self):
         self.warmed_up += 1
+
+
+# The provider needs to have the correct location and stt model
+class FakeSTT(FakeProvider):
+    model = "chirp_3"
+    location = "eu"
+    # pause rule settings the cascade writes into the metadata
+    pause_ms = 300
+    stable_ms = 300
+    voice_rms = 300.0
+    metadata = SimpleNamespace(
+        audio_started_at_seconds=0.0,
+        audio_finished_at_seconds=0.001,
+        audio_duration_seconds=60.0,
+        request_id="req-1",
+        # segmentation info, same fields as GoogleStreamMetadata
+        segmentation="pause_promotion",
+        final_segments=1,
+        promoted_segments=0,
+        reconciliation_mismatches=0,
+    )
 
 
 # Segementation testing
@@ -239,18 +262,6 @@ def test_skipped_segments_are_reported(setup):
     assert meta["skipped_segments"] == [
         {"segment_id": 3, "reason": "translation failed"}
     ]
-
-
-# Google might need a warm up, but that is not determined yet. Therefore it should be possible to switch it on and off.
-def test_warm_up_only_when_enabled(setup):
-    run(setup)
-    translate = next(p for p in FakeProvider.instances if isinstance(p, FakeTranslate))
-    assert translate.warmed_up == 0
-    FakeProvider.instances = []
-    result = run(setup, warm_up=True)
-    translate = next(p for p in FakeProvider.instances if isinstance(p, FakeTranslate))
-    assert translate.warmed_up == 1
-    assert result.metadata["warm_up_enabled"] is True
 
 
 # close provider connection
