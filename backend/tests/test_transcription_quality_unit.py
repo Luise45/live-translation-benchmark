@@ -106,7 +106,8 @@ def test_turkish_dotted_capital_i():
     out = wer([rec("d1_t01", "iyi günler")], {"d1_t01": ref("İyi günler")})
     assert out["wer"] == 0.0
 
-  # vocalised vs plain text is the same words
+
+# vocalised vs plain text is the same words
 def test_arabic_vowel_marks_are_ignored():
     assert normalise("مَرْحَبًا بِكُمْ") == normalise("مرحبا بكم") == "مرحبا بكم"
     assert normalise("مرحبـا") == "مرحبا"
