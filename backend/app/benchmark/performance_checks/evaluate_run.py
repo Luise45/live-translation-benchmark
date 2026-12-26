@@ -1,21 +1,10 @@
-"""
-Entry point for performance checks.
+"""read saved benchmark records and register performance checks
 
-purpose: read a saved results folder plus reference metadata, run the selected
-checks and write scores.json and scores.csv into the run folder.
-
-used by:
-- benchmark/runner.py (after a run)
-- command line, on an existing results folder:
-  python -m app.benchmark.performance_checks.evaluate_run results/<run>
-
-uses:
-- performance_checks/latency.py, stability.py, translation_quality.py, transcription_quality.py, content.py
-
-does not contain:
-- running candidates
+- runner writes results.jsonl
+- Loading records does not run providers or calculate scores
 """
 
+import json
 from collections.abc import Callable
 from pathlib import Path
 
@@ -49,8 +38,33 @@ CHECKS: dict[str, Check] = {
 
 
 def load_results(run_dir: Path) -> list[dict]:
-    """Read results.jsonl from a run folder."""
-    raise NotImplementedError
+    """read all runner records, including failed attempts, in file order"""
+    path = run_dir / "results.jsonl"
+    records = []
+
+    with path.open(encoding="utf-8") as file:
+        for line_number, line in enumerate(file, start=1):
+            if not line.strip():
+                continue
+
+            try:
+                record = json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"{path}:{line_number}: invalid JSON") from exc
+
+            if not isinstance(record, dict):
+                raise ValueError(f"{path}:{line_number}: expected a JSON object")
+
+            candidate = record.get("candidate")
+            if not isinstance(candidate, str) or not candidate.strip():
+                raise ValueError(f"{path}:{line_number}: missing candidate")
+
+            records.append(record)
+
+    if not records:
+        raise ValueError(f"{path}: no benchmark records")
+
+    return records
 
 
 def load_references(metadata_paths: list[Path]) -> dict[str, dict]:
