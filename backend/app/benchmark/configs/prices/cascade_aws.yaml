@@ -10,6 +10,7 @@ stages:
     unit_price: null
     region_unit_prices:
       us-east-1: 0.01
+      eu-central-1: 0.01
     currency: USD
     vat_included: false
     note: Use only the rate for the region that processed the audio.
