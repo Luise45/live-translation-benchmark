@@ -409,6 +409,7 @@ Candidates without this declaration are recorded as `not_supported` for both sta
 | `cascade_deepgram_deepl_elevenlabs` | Deepgram Nova-3 keyterms (`keyterm` parameter, up to 500 tokens per request) | DeepL glossary for the language pair, created before the measurement and deleted afterwards |
 | `cascade_soniox` | Soniox context `terms` | Soniox context `translation_terms` (source and target term) |
 | `cascade_google` | Google STT speech adaptation (inline phrase set, up to 1,000 phrases) | Cloud Translation glossary set in `GOOGLE_TRANSLATE_GLOSSARY_ID`, created beforehand |
+| `azure_live_interpreter` | Azure Speech phrase list (up to 70,000 characters) | `not_supported` (Live Interpreter has no translation glossary) |
 | all other candidates | `not_supported` | `not_supported` |
 
 In the Deepgram cascade, `metadata.glossary_keyterms` and
@@ -463,6 +464,12 @@ set, the run stops before any candidate is called, so the status never reports
 translation terms as applied without a glossary. A glossary with terms in one language
 only works without the ID; translation is then recorded as `no_terms`. When the glossary
 file changes, create a new Cloud Translation glossary and update the ID.
+
+In Azure Live Interpreter, the terms of the source language from the dialogue metadata
+are added as a phrase list (`PhraseListGrammar`), because the service detects the spoken
+language itself. `metadata.glossary_stt_terms` gives the number of terms per turn. The
+Azure documentation describes phrase lists for real-time transcription and does not
+mention speech translation or Live Interpreter.
 
 ### Language support
 

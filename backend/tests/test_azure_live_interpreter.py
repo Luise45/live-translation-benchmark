@@ -162,8 +162,8 @@ def test_candidate_returns_wav_and_timings(tmp_path, monkeypatch):
     audio_path.write_bytes(wav_chunk(b"\x00\x00" * 24000, 24000))  # 1 s at 24 kHz.
     calls = []
 
-    def fake_translate(pcm, target, *, key, endpoint, voice_name):
-        calls.append((len(pcm), target, key, endpoint, voice_name))
+    def fake_translate(pcm, target, *, key, endpoint, voice_name, phrases):
+        calls.append((len(pcm), target, key, endpoint, voice_name, phrases))
         return {
             "source_transcript": "Hello.",
             "translated_transcript": "Hallo.",
@@ -188,7 +188,9 @@ def test_candidate_returns_wav_and_timings(tmp_path, monkeypatch):
         audio_path, "en", "de-DE"
     )
 
-    assert calls == [(32000, "de-DE", "test-key", "wss://example", "de-DE-KatjaNeural")]
+    assert calls == [
+        (32000, "de-DE", "test-key", "wss://example", "de-DE-KatjaNeural", [])
+    ]
     assert result.architecture == "s2s"
     assert result.target_language == "de-DE"
     assert result.metadata["service_target_language"] == "de"

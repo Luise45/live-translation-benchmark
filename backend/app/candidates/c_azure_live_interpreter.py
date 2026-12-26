@@ -17,6 +17,7 @@ from dotenv import load_dotenv
 from scipy.signal import resample_poly
 
 from app.benchmark.costs import calculate_costs, load_price_config, total_usd
+from app.benchmark.glossary import Glossary, GlossarySupport
 from app.candidates.c_openai import _read_wav_as_float
 from app.core.interfaces import Candidate
 from app.core.models import CandidateResult
@@ -90,10 +91,22 @@ class AzureLiveInterpreterCandidate(Candidate):
     name = "azure_live_interpreter"
     provider = "azure"
     architecture = "s2s"
+    # Recognition only: Live Interpreter has a phrase list but no translation glossary.
+    glossary_support = GlossarySupport(stt=True)
 
     def __init__(self) -> None:
         _load_env()
         self.price_config = load_price_config(self.name)
+        self.glossary: Glossary | None = None
+
+    def set_glossary(self, glossary: Glossary) -> None:
+        """Use the glossary terms for every following turn; check the size limit first."""
+        from app.integrations import i_azure_live_interpreter
+
+        languages = {language for entry in glossary.entries for language in entry}
+        for language in sorted(languages):
+            i_azure_live_interpreter.check_phrase_list(glossary.terms_for(language))
+        self.glossary = glossary
 
     def translate(
         self,
@@ -113,6 +126,12 @@ class AzureLiveInterpreterCandidate(Candidate):
         if not endpoint:
             raise RuntimeError("Missing environment variable: AZURE_SPEECH_ENDPOINT")
         voice = voice_for(target_language)
+        # The source language is detected by the service; the terms follow the metadata.
+        terms = (
+            self.glossary.terms_for(_primary_language(source_language))
+            if self.glossary
+            else []
+        )
 
         pcm, input_duration_s = to_pcm16_16k(audio_path)
         start = time.perf_counter()
@@ -122,6 +141,7 @@ class AzureLiveInterpreterCandidate(Candidate):
             key=key,
             endpoint=endpoint,
             voice_name=voice,
+            phrases=terms,
         )
         total_ms = (time.perf_counter() - start) * 1000.0
 
@@ -180,6 +200,7 @@ class AzureLiveInterpreterCandidate(Candidate):
                 "requested_target_language": target_language,
                 "service_target_language": raw["target_language"],
                 "voice": voice,
+                "glossary_stt_terms": len(terms),
                 "audio_chunks": raw["audio_chunks"],
                 "audio_chunks_after_stop": raw["audio_chunks_after_stop"],
                 "output_chunk_formats": raw["output_chunk_formats"],
