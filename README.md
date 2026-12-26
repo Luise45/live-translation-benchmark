@@ -274,8 +274,10 @@ after client setup and warm-up, like OpenAI's timing around
 `i_openai.translate()`; `metadata.total_including_setup_ms` includes setup.
 Costs are recorded per pipeline stage (see "Cascade costs per stage").
 Optional `.env` settings: `ELEVENLABS_SPEED` (0.7 to 1.2, default 1.0) sets the speech
-speed; `CASCADE_SEGMENT_PAUSE_MS` (default 0) inserts silence between joined segments.
-Both values are recorded in the result metadata.
+speed; `CASCADE_SEGMENT_PAUSE_MS` (default 0) inserts silence between joined segments;
+`DEEPGRAM_ENDPOINTING_MS` (whole milliseconds, default 300) sets the silence after which
+Deepgram marks the end of speech (`speech_final`). All three values are recorded in the
+result metadata.
 Unsupported TTS target languages (for example `bn`, `et`) fail before any paid
 call and are recorded as errors by the runner.
 

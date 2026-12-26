@@ -22,8 +22,10 @@ def make_wav(frames: int, rate: int = 24000) -> bytes:
 
 class FakeSTT:
     name = "fake-stt"
+    init_kwargs = None
 
-    def __init__(self, *, smart_format=True):
+    def __init__(self, **kwargs):
+        FakeSTT.init_kwargs = kwargs
         self.metadata = None
 
     def stream(
@@ -88,6 +90,7 @@ def fake_providers(monkeypatch):
     monkeypatch.setattr(c_deepgram_deepl_elevenlabs, "_load_env", lambda: None)
     monkeypatch.delenv("ELEVENLABS_SPEED", raising=False)
     monkeypatch.delenv("CASCADE_SEGMENT_PAUSE_MS", raising=False)
+    monkeypatch.delenv("DEEPGRAM_ENDPOINTING_MS", raising=False)
     monkeypatch.setattr(c_deepgram_deepl_elevenlabs, "DeepgramSTTProvider", FakeSTT)
     monkeypatch.setattr(
         c_deepgram_deepl_elevenlabs, "DeepLTranslationProvider", FakeTranslator
@@ -232,7 +235,9 @@ def test_speed_and_pause_come_from_env_and_reach_provider(
         assert audio.getnframes() == 480 + 7200
 
 
-@pytest.mark.parametrize("name", ["ELEVENLABS_SPEED", "CASCADE_SEGMENT_PAUSE_MS"])
+@pytest.mark.parametrize(
+    "name", ["ELEVENLABS_SPEED", "CASCADE_SEGMENT_PAUSE_MS", "DEEPGRAM_ENDPOINTING_MS"]
+)
 def test_invalid_env_number_names_the_variable(fake_providers, monkeypatch, name):
     monkeypatch.setenv(name, "fast")
     with pytest.raises(ValueError, match=name):
@@ -393,3 +398,41 @@ def test_warm_up_can_be_turned_off(tmp_path, fake_providers):
 
     assert result.metadata["warm_up_enabled"] is False
     assert (FakeTranslator.warm_ups, FakeTTS.warm_ups) == (0, 0)
+
+
+def test_endpointing_defaults_to_300_ms(tmp_path, fake_providers):
+    audio_path = tmp_path / "input.wav"
+    audio_path.write_bytes(make_wav(10, rate=16000))
+
+    result = (
+        c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate().translate(
+            audio_path, "de", "en"
+        )
+    )
+
+    assert FakeSTT.init_kwargs["endpointing_ms"] == 300
+    assert result.metadata["endpointing_ms"] == 300
+
+
+def test_endpointing_comes_from_env_and_reaches_provider(
+    tmp_path, fake_providers, monkeypatch
+):
+    monkeypatch.setenv("DEEPGRAM_ENDPOINTING_MS", "500")
+    audio_path = tmp_path / "input.wav"
+    audio_path.write_bytes(make_wav(10, rate=16000))
+
+    result = (
+        c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate().translate(
+            audio_path, "de", "en"
+        )
+    )
+
+    assert FakeSTT.init_kwargs["endpointing_ms"] == 500
+    assert result.metadata["endpointing_ms"] == 500
+
+
+@pytest.mark.parametrize("value", ["0", "-300", "300.5"])
+def test_invalid_endpointing_is_rejected(fake_providers, monkeypatch, value):
+    monkeypatch.setenv("DEEPGRAM_ENDPOINTING_MS", value)
+    with pytest.raises(ValueError, match="Endpointing"):
+        c_deepgram_deepl_elevenlabs.DeepgramDeepLElevenLabsCascadeCandidate()

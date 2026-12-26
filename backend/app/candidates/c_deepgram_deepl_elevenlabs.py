@@ -32,7 +32,11 @@ from app.core.models import (
     SynthesizedSegment,
     TranslatedSegment,
 )
-from app.integrations.i_deepgram import DeepgramSTTProvider, normalize_language
+from app.integrations.i_deepgram import (
+    DEFAULT_ENDPOINTING_MS,
+    DeepgramSTTProvider,
+    normalize_language,
+)
 from app.integrations.i_deepl import DeepLTranslationProvider
 from app.integrations.i_elevenlabs import MODEL_ID as TTS_MODEL_ID
 from app.integrations.i_elevenlabs import (
@@ -113,6 +117,7 @@ class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
         tts_timeout_seconds: float = 10.0,
         tts_speed: float | None = None,
         segment_pause_ms: float | None = None,
+        endpointing_ms: float | None = None,
     ) -> None:
         _load_env()
         self.warm_up = warm_up
@@ -132,6 +137,19 @@ class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
             or not 0 <= self.segment_pause_ms <= 2000
         ):
             raise ValueError("Segment pause must be between 0 and 2000 ms.")
+        # Optional .env setting DEEPGRAM_ENDPOINTING_MS (whole ms, default 300).
+        endpointing = (
+            endpointing_ms
+            if endpointing_ms is not None
+            else env_float("DEEPGRAM_ENDPOINTING_MS", DEFAULT_ENDPOINTING_MS)
+        )
+        if (
+            not math.isfinite(endpointing)
+            or endpointing != int(endpointing)
+            or endpointing <= 0
+        ):
+            raise ValueError("Endpointing must be a positive whole number of ms.")
+        self.endpointing_ms = int(endpointing)
         self.price_config = load_price_config(self.name)
 
     def translate(
@@ -196,7 +214,9 @@ class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
                 {"segment_id": segment.segment_id, "reason": reason}
             )
 
-        stt_provider = DeepgramSTTProvider(smart_format=self.smart_format)
+        stt_provider = DeepgramSTTProvider(
+            smart_format=self.smart_format, endpointing_ms=self.endpointing_ms
+        )
         preparation_started = time.perf_counter()
         with ExitStack() as resources:
             # Create TTS first so unsupported languages fail before any API call.
@@ -309,6 +329,7 @@ class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
                 "warm_up_enabled": self.warm_up,
                 "tts_speed": self.tts_speed,
                 "segment_pause_ms": self.segment_pause_ms,
+                "endpointing_ms": self.endpointing_ms,
                 "deepl_target_language": deepl_target,
                 "requested_source_language": source_language,
                 "requested_target_language": target_language,
