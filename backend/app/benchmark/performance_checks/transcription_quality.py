@@ -9,9 +9,10 @@ uses:
 """
 
 import unicodedata
-
+from text_to_num import alpha2digit
 import jiwer
 
+NUMBER_WORD_LANGUAGES = {"en", "de", "es", "fr", "it", "pt", "nl"}
 HYPOTHESIS_FIELD = "source_transcript"
 REFERENCE_FIELD = "source_transcript"
 
@@ -30,6 +31,13 @@ REFERENCE_FIELD = "source_transcript"
     4. Combining marks (Unicode category M) are KEPT: they are part of the word
        in e.g. Bengali or Hindi. Dropping them would split words into pieces.
     5. Whitespace is collapsed and trimmed.
+    6. Numbers: digits of other scripts become ASCII digits; if `lang` is one of
+       NUMBER_WORD_LANGUAGES, number words become digits ("five eight three" ->
+       "5 8 3", "zweitausendfünfundzwanzig" -> "2025"); then EVERY number is split
+       into single digits. So "583174", "five eight three one seven four" and
+       "58 31 74" all give "5 8 3 1 7 4". Reason: the same recognition must not be
+       penalised depending on whether the reference writes digits or words.
+       Consequence: each digit counts as one word, so numbers weigh more in WER.
 
     NOT done on purpose (these still count as errors; known limitations):
     - number words vs. digits ("twenty" vs "20")
@@ -43,20 +51,23 @@ REFERENCE_FIELD = "source_transcript"
     """
 
 
-def normalise(text: str) -> str:
+def normalise(text: str, lang: str | None = None) -> str:
     text = unicodedata.normalize("NFKC", text).lower().replace("i\u0307", "i")
     # rule 2
     for ch in "'’`´\u200c\u200d\u0640" + "".join(chr(c) for c in range(0x064B, 0x0653)):
         text = text.replace(ch, "")
     # rules 3 and 4
     text = "".join(
-        c
-        if c.isalnum() or c.isspace() or unicodedata.category(c).startswith("M")
+        str(unicodedata.decimal(c, c)) if c.isdigit()
+        else c if c.isalnum() or c.isspace() or unicodedata.category(c).startswith("M")
         else " "
         for c in text
     )
-    # rule 5
-    return " ".join(text.split())
+    text = " ".join(text.split())  # rule 5
+    # rule 6
+    if lang and lang.split("-")[0].lower() in NUMBER_WORD_LANGUAGES:
+        text = alpha2digit(text, lang.split("-")[0].lower())
+    return " ".join("".join(f" {c} " if c.isdigit() else c for c in text).split())
 
 
 # Language direction of one result.

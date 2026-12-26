@@ -20,12 +20,11 @@ def ref(text):
     return {"source_transcript": text}
 
 
-# Case, punctuation and decimal separators must not matter.
 def test_normalise_case_punctuation_numbers():
+    # Case, punctuation and decimal separators must not matter.
     assert normalise("Hello,  World!") == "hello world"
-    assert (
-        normalise("159,90 €") == normalise("159.90 EUR".replace("EUR", "")) == "159 90"
-    )
+    # decimal separators do not matter; every digit is its own token (rule 6)
+    assert normalise("159,90 €") == normalise("159.90") == "1 5 9 9 0"
     assert normalise("Don't") == "dont"
 
 
