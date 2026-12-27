@@ -75,7 +75,9 @@ class Gemini4Candidate(Candidate):
             end = max(recording_end, timestamps["last_speech_audio"])
             sent = duration + tail_s
             received = latency["received_output_seconds"]
-            if self.price_config is None:
+            # Without both audio stages, even a non-empty total would be misleading.
+            stages = (self.price_config or {}).get("stages", {})
+            if not {"input_audio", "output_audio"}.issubset(stages):
                 usage = {
                     "input_audio": {"audio_seconds": sent},
                     "output_audio": {"audio_seconds": received},
