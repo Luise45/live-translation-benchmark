@@ -95,6 +95,11 @@ def test_runner(session, monkeypatch, source, target, voice):
     assert result["cost_usd"] == round(25 * (0.15 * 3.5 + 0.1 * 21) / 1e6, 6)
     meta = result["metadata"]
     assert meta["status"] == "ok"
+    assert meta["usage_estimated"] is True
+    assert meta["usage"]["input_audio"] == {"audio_seconds": 0.15, "tokens": 3.75}
+    assert meta["usage"]["output_audio"] == {"audio_seconds": 0.1, "tokens": 2.5}
+    totals = meta["costs"]["total_by_currency"]
+    assert round(totals["USD"], 6) == result["cost_usd"]
     times = meta["raw_timestamps_s"]
     assert times["input_start"] < times["input_end"] <= times["first_speech_audio"]
     assert result["time_to_first_audio_ms"] >= 0
