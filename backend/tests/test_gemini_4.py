@@ -219,3 +219,17 @@ def test_incomplete_price_is_not_zero(session, monkeypatch):
     assert result.cost_usd is None
     assert not result.metadata["costs"]["complete"]
     assert result.metadata["costs"]["stages"]["input_audio"]["cost"] > 0
+
+
+@pytest.mark.parametrize("stage", ["input_audio", "output_audio"])
+def test_missing_stage_keeps_translation(session, monkeypatch, stage):
+    from app.candidates import c_gemini_4
+
+    cfg = c_gemini_4.load_price_config(c_gemini_4.Gemini4Candidate.name)
+    del cfg["stages"][stage]
+    monkeypatch.setattr(c_gemini_4, "load_price_config", lambda name: cfg)
+    record = run_case(session[0])
+    assert record.error is None
+    assert record.audio_file
+    assert record.result.cost_usd is None
+    assert record.result.metadata["usage"]["output_audio"]["audio_seconds"] == 0.1
