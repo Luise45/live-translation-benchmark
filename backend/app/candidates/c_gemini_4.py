@@ -6,9 +6,11 @@ import time
 from pathlib import Path
 from uuid import uuid4
 
+from app.benchmark.costs import calculate_costs, load_price_config, total_usd
 from app.candidates.c_gemini import (
     _load_env,
     _wav_duration_s,
+    build_usage,
     prepare_audio,
     to_gemini_language,
 )
@@ -26,14 +28,6 @@ TRANSLATION_GUIDANCE = (
     "Translate corrections and repeated sequences in full, even at the end of an utterance."
 )
 
-# Paid-tier estimate, including trailing silence received from Google.
-# https://ai.google.dev/gemini-api/docs/pricing#gemini-4-live-translate
-PRICING = {
-    "input_usd_per_1m_tokens": 3.50,
-    "output_usd_per_1m_tokens": 21.00,
-    "audio_tokens_per_second": 25,
-}
-
 
 class Gemini4Candidate(Candidate):
     name = "gemini_4_live_translate"
@@ -42,6 +36,7 @@ class Gemini4Candidate(Candidate):
 
     def __init__(self) -> None:
         _load_env()
+        self.price_config = load_price_config(self.name)
         self.instruction = (
             TRANSLATION_GUIDANCE if os.getenv("GEMINI_4_GUIDANCE") == "1" else None
         )
@@ -78,15 +73,14 @@ class Gemini4Candidate(Candidate):
             # Exclude the idle wait, even if speech ended before the input.
             recording_end = timestamps.get("recording_end", timestamps["input_end"])
             end = max(recording_end, timestamps["last_speech_audio"])
-            cost = (
-                PRICING["audio_tokens_per_second"]
-                * (
-                    (duration + tail_s) * PRICING["input_usd_per_1m_tokens"]
-                    + latency["received_output_seconds"]
-                    * PRICING["output_usd_per_1m_tokens"]
-                )
-                / 1e6
-            )
+            sent = duration + tail_s
+            received = latency["received_output_seconds"]
+            if self.price_config is None:
+                costs = cost = None
+            else:
+                usage = build_usage(sent, received, self.price_config)
+                costs = calculate_costs(usage, self.price_config)
+                cost = total_usd(costs)
             return CandidateResult(
                 candidate=self.name,
                 provider=self.provider,
@@ -102,17 +96,17 @@ class Gemini4Candidate(Candidate):
                 input_audio_duration_s=round(duration, 3),
                 output_audio_duration_s=round(_wav_duration_s(output), 3),
                 output_sample_rate=i_gemini.OUTPUT_SAMPLE_RATE,
-                cost_usd=round(cost, 6),
+                cost_usd=round(cost, 6) if cost is not None else None,
                 metadata={
                     "status": "timeout" if latency["timed_out"] else "ok",
                     "raw_timestamps_s": timestamps,
                     "latency": latency,
                     "audio_conversion": conversion,
-                    "pricing": PRICING,
+                    "costs": costs,
                     "voice": self.voice,
                     "system_instruction": self.instruction,
                     "tail_s": tail_s,
-                    "sent_input_duration_s": round(duration + tail_s, 3),
+                    "sent_input_duration_s": round(sent, 3),
                     "diagnostics_dir": str(diagnostics) if diagnostics else None,
                 },
             )
