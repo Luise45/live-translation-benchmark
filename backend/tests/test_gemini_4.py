@@ -155,6 +155,10 @@ def test_tail_and_full_recording(session, monkeypatch):
     assert result.cost_usd == round(25 * (3.15 * 3.5 + 0.2 * 21) / 1e6, 6)
     meta = result.metadata
     assert meta["sent_input_duration_s"] == 3.15
+    assert meta["usage"]["input_audio"]["tokens"] == pytest.approx(3.15 * 25)
+    assert meta["usage"]["output_audio"]["tokens"] == 5
+    assert meta["costs"]["complete"]
+    assert meta["costs"]["stages"]["output_audio"]["cost"] == pytest.approx(5 * 21e-6)
     assert meta["voice"] == "Kore"
     timing = meta["raw_timestamps_s"]
     assert timing["input_end"] - timing["recording_end"] == pytest.approx(3, abs=0.3)
