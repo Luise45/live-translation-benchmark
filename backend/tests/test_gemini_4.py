@@ -193,3 +193,13 @@ def test_guidance_only_changes_session_instruction(session, monkeypatch):
     }
     assert setup == i_gemini.build_setup_message("de", model=MODEL)["setup"]
     assert "systemInstruction" not in i_gemini.build_setup_message("de")["setup"]
+
+
+def test_unpriced_audio_keeps_usage(session, monkeypatch):
+    from app.candidates import c_gemini_4
+
+    monkeypatch.setattr(c_gemini_4, "load_price_config", lambda name: None)
+    result = run_case(session[0]).result
+    assert result.cost_usd is None
+    assert result.metadata["costs"] is None
+    assert result.metadata["usage"]["input_audio"] == {"audio_seconds": 0.15}
