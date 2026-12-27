@@ -76,6 +76,10 @@ class Gemini4Candidate(Candidate):
             sent = duration + tail_s
             received = latency["received_output_seconds"]
             if self.price_config is None:
+                usage = {
+                    "input_audio": {"audio_seconds": sent},
+                    "output_audio": {"audio_seconds": received},
+                }
                 costs = cost = None
             else:
                 usage = build_usage(sent, received, self.price_config)
@@ -102,7 +106,9 @@ class Gemini4Candidate(Candidate):
                     "raw_timestamps_s": timestamps,
                     "latency": latency,
                     "audio_conversion": conversion,
+                    "usage": usage,
                     "costs": costs,
+                    "usage_estimated": True,
                     "voice": self.voice,
                     "system_instruction": self.instruction,
                     "tail_s": tail_s,
