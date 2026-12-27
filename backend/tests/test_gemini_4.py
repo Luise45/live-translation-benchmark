@@ -238,3 +238,16 @@ def test_missing_stage_keeps_translation(session, monkeypatch, stage):
     assert record.audio_file
     assert record.result.cost_usd is None
     assert record.result.metadata["usage"]["output_audio"]["audio_seconds"] == 0.1
+
+
+def test_custom_token_rates_and_zero_price(session, monkeypatch):
+    from app.candidates import c_gemini_4
+
+    cfg = c_gemini_4.load_price_config(c_gemini_4.Gemini4Candidate.name)
+    cfg["stages"]["input_audio"].update(audio_tokens_per_second=20, unit_price=0)
+    cfg["stages"]["output_audio"].update(audio_tokens_per_second=30, unit_price=10)
+    monkeypatch.setattr(c_gemini_4, "load_price_config", lambda name: cfg)
+    result = run_case(session[0]).result
+    assert result.metadata["usage"]["input_audio"]["tokens"] == 3
+    assert result.metadata["costs"]["stages"]["input_audio"]["cost"] == 0
+    assert result.cost_usd == 0.00003
