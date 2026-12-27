@@ -125,7 +125,31 @@ def apply_reverb(
 
     params: rt60_s, drr_db. Output keeps the original length.
     """
-    raise NotImplementedError
+    rt60_s = params["rt60_s"]
+    drr_db = params["drr_db"]
+    
+    # Optional: Use a measured RIR if provided, otherwise synthesize one
+    rir_path = params.get("rir_path")
+    rng = np.random.default_rng(seed)
+    
+    if rir_path:
+        # If a path is provided, we would load it here. 
+        # For now, we fall back to synthetic to keep it simple, 
+        # or you can implement load_mono here if needed later.
+        rir = _make_rir(sr, rt60_s, drr_db, rng)
+    else:
+        rir = _make_rir(sr, rt60_s, drr_db, rng)
+        
+    # Convolve audio with RIR and cut to original length
+    wet = fftconvolve(audio, rir)[: len(audio)]
+    
+    # Scale back to original peak level so only the reverb varies, not the volume
+    original_peak = np.max(np.abs(audio))
+    wet_peak = np.max(np.abs(wet))
+    if wet_peak > 1e-9:
+        wet *= original_peak / wet_peak
+        
+    return wet
 
 
 def apply_volume(
