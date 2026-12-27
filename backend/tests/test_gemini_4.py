@@ -203,3 +203,15 @@ def test_unpriced_audio_keeps_usage(session, monkeypatch):
     assert result.cost_usd is None
     assert result.metadata["costs"] is None
     assert result.metadata["usage"]["input_audio"] == {"audio_seconds": 0.15}
+
+
+def test_incomplete_price_is_not_zero(session, monkeypatch):
+    from app.candidates import c_gemini_4
+
+    cfg = c_gemini_4.load_price_config(c_gemini_4.Gemini4Candidate.name)
+    cfg["stages"]["output_audio"]["unit_price"] = None
+    monkeypatch.setattr(c_gemini_4, "load_price_config", lambda name: cfg)
+    result = run_case(session[0]).result
+    assert result.cost_usd is None
+    assert not result.metadata["costs"]["complete"]
+    assert result.metadata["costs"]["stages"]["input_audio"]["cost"] > 0
