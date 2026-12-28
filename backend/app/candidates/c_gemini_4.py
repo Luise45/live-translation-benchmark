@@ -68,6 +68,7 @@ class Gemini4Candidate(Candidate):
                 system_instruction=self.instruction,
                 raw_timestamps_s=timestamps,
                 tail_s=tail_s,
+                wait_before_send=True,
                 diagnostics_dir=diagnostics,
             )
             # Exclude the idle wait, even if speech ended before the input.
