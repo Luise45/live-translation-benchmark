@@ -24,8 +24,9 @@ CREATE TABLE candidates (
     name text PRIMARY KEY
 );
 
+-- A case is frozen within a run. Reject ambiguous legacy IDs (XY-382).
 CREATE TABLE test_cases (
-    run_id text NOT NULL,
+    run_id text REFERENCES runs,
     case_id text,
     audio_path text NOT NULL CHECK (audio_path <> ''),
     audio_sha256 text NOT NULL CHECK (audio_sha256 ~ '^[0-9a-f]{64}$'),
