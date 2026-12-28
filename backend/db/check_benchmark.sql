@@ -13,6 +13,30 @@ BEGIN
     INSERT INTO executions (run_id,case_id,candidate,repetition,started_at,runner_wall_time_ms,status)
     VALUES ('xy88-test','d01_t01','xy88-stub',1,now(),800,'SUCCESS') RETURNING id INTO eid;
     INSERT INTO raw_measurements (execution_id,time_to_first_audio_ms) VALUES (eid,430);
+    INSERT INTO costs (execution_id,usage_estimated,usage_details)
+    VALUES (eid,true,'{"input_audio":{"audio_seconds":0.15},"output_audio":{"audio_seconds":0.1}}');
+    IF (SELECT count(*) FROM cost_stages WHERE execution_id=eid AND cost IS NULL) <> 2 THEN
+        RAISE EXCEPTION 'Lost unpriced usage';
+    END IF;
+    UPDATE costs SET cost_details =
+        '{"complete":false,"stages":{"input_audio":{"cost":0.00001,"currency":"USD"},
+          "output_audio":{"cost":null,"currency":"USD"}},"total_by_currency":{"USD":0.00001}}'
+    WHERE execution_id=eid;
+    BEGIN
+        UPDATE costs SET cost_usd=0.00001 WHERE execution_id=eid;
+        RAISE EXCEPTION 'Partial amount accepted as total';
+    EXCEPTION WHEN check_violation THEN NULL;
+    END;
+    UPDATE costs SET cost_usd=0.00003, cost_details =
+        '{"complete":true,"stages":{"input_audio":{"cost":0,"currency":"USD"},
+          "output_audio":{"cost":0.00003,"currency":"USD"}},"total_by_currency":{"USD":0.00003}}'
+    WHERE execution_id=eid;
+    IF NOT EXISTS (SELECT FROM cost_stages WHERE execution_id=eid AND stage='input_audio'
+                   AND cost=0 AND usage->>'audio_seconds'='0.15' AND usage_estimated)
+       OR NOT EXISTS (SELECT FROM cost_stages WHERE execution_id=eid AND stage='output_audio'
+                      AND cost=0.00003) THEN
+        RAISE EXCEPTION 'Incorrect stage costs';
+    END IF;
     INSERT INTO executions (run_id,case_id,candidate,repetition,started_at,runner_wall_time_ms,status,error_category)
     VALUES ('xy88-test','d01_t01','xy88-stub',2,now(),900,'FAILED','ProviderTimeoutError');
     BEGIN
