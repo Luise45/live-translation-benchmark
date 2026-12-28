@@ -258,6 +258,10 @@ def test_custom_token_rates_and_zero_price(session, monkeypatch):
     [
         ({}, [0, 0.1]),
         ({"wait_before_send": True}, [0.1, 0.15]),
+        (
+            {"wait_before_send": True, "tail_s": 1},
+            [0.1, 0.15] + [0.15 + i / 10 for i in range(1, 11)],
+        ),
     ],
 )
 def test_send_schedule(tmp_path, monkeypatch, options, expected):
@@ -286,4 +290,4 @@ def test_send_schedule(tmp_path, monkeypatch, options, expected):
     i_gemini.send_audio(ws, path, {}, stop, errors, **options)
     assert not errors
     assert sent[:-1] == pytest.approx(expected)
-    assert sent[-1] == pytest.approx(0.15)  # audioStreamEnd
+    assert sent[-1] == pytest.approx(0.15 + options.get("tail_s", 0))
