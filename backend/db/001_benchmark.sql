@@ -109,4 +109,25 @@ CROSS JOIN LATERAL jsonb_object_keys(
     coalesce(c.usage_details, '{}'::jsonb) ||
     coalesce(c.cost_details -> 'stages', '{}'::jsonb)
 ) AS k(stage);
+
+-- Scope: single execution, candidate under one condition, or entire candidate.
+-- For an execution, read the condition via executions. SQL NULL also denotes baseline.
+CREATE TABLE metrics (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    run_id text NOT NULL REFERENCES runs,
+    candidate text NOT NULL REFERENCES candidates,
+    scope text NOT NULL CHECK (scope IN ('execution','condition','candidate')),
+    execution_id bigint,
+    condition jsonb CHECK (jsonb_typeof(condition) = 'object'),
+    name text NOT NULL,
+    evaluator_version text NOT NULL,
+    value double precision,
+    unit text,
+    details jsonb,
+    FOREIGN KEY (execution_id, run_id, candidate) REFERENCES executions (id, run_id, candidate),
+    CHECK ((scope = 'execution') = (execution_id IS NOT NULL)),
+    CHECK (scope = 'condition' OR condition IS NULL),
+    UNIQUE NULLS NOT DISTINCT
+        (run_id, candidate, scope, execution_id, condition, name, evaluator_version)
+);
 COMMIT;
