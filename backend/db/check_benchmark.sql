@@ -39,6 +39,14 @@ BEGIN
     END IF;
     INSERT INTO executions (run_id,case_id,candidate,repetition,started_at,runner_wall_time_ms,status,error_category)
     VALUES ('xy88-test','d01_t01','xy88-stub',2,now(),900,'FAILED','ProviderTimeoutError');
+    INSERT INTO metrics (run_id,candidate,scope,name,evaluator_version,value,status) VALUES
+        ('xy88-test','xy88-stub','condition','conversational_latency','v1',0,'VALID'),
+        ('xy88-test','xy88-stub','candidate','overall_score','v1',NULL,'INSUFFICIENT_DATA');
+    BEGIN
+        UPDATE metrics SET value=0 WHERE run_id='xy88-test' AND name='overall_score';
+        RAISE EXCEPTION 'Missing score accepted zero';
+    EXCEPTION WHEN check_violation THEN NULL;
+    END;
     BEGIN
         UPDATE executions SET repetition=1 WHERE run_id='xy88-test' AND repetition=2;
         RAISE EXCEPTION 'Duplicate baseline accepted';
@@ -48,6 +56,12 @@ BEGIN
         UPDATE executions SET error_category=NULL WHERE run_id='xy88-test' AND status='FAILED';
         RAISE EXCEPTION 'Missing error class accepted';
     EXCEPTION WHEN check_violation THEN NULL;
+    END;
+    BEGIN
+        INSERT INTO metrics (run_id,candidate,scope,execution_id,name,evaluator_version,value,status)
+        VALUES ('xy88-failed','xy88-stub','execution',eid,'score','v1',1,'VALID');
+        RAISE EXCEPTION 'Wrong run accepted';
+    EXCEPTION WHEN foreign_key_violation THEN NULL;
     END;
     RAISE NOTICE 'XY-88 checks passed';
 END
