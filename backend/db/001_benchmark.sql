@@ -37,4 +37,25 @@ CREATE TABLE test_cases (
     ground_truth jsonb NOT NULL DEFAULT '{}',
     PRIMARY KEY (run_id, case_id)
 );
+
+CREATE TABLE executions (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    run_id text NOT NULL,
+    case_id text NOT NULL,
+    candidate text NOT NULL REFERENCES candidates,
+    repetition integer NOT NULL CHECK (repetition >= 1),
+    condition jsonb CHECK (jsonb_typeof(condition) = 'object'),
+    seed bigint,
+    started_at timestamptz NOT NULL,
+    runner_wall_time_ms double precision NOT NULL CHECK (runner_wall_time_ms >= 0),
+    audio_file text,
+    provider text,
+    model text,
+    architecture text,
+    source_transcript text,
+    translated_transcript text,
+    metadata jsonb,
+    FOREIGN KEY (run_id, case_id) REFERENCES test_cases,
+    UNIQUE (id, run_id, candidate)
+);
 COMMIT;
