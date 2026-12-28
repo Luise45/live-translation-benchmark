@@ -133,4 +133,5 @@ CREATE TABLE metrics (
     UNIQUE NULLS NOT DISTINCT
         (run_id, candidate, scope, execution_id, condition, name, evaluator_version)
 );
+CREATE INDEX runs_history ON runs (started_at DESC);
 COMMIT;
