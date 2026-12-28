@@ -123,10 +123,13 @@ CREATE TABLE metrics (
     evaluator_version text NOT NULL,
     value double precision,
     unit text,
+    status text NOT NULL CHECK (status IN
+        ('VALID','N/A','INSUFFICIENT_DATA','UNSUPPORTED','EVALUATION_ERROR','NOT_COMPUTABLE')),
     details jsonb,
     FOREIGN KEY (execution_id, run_id, candidate) REFERENCES executions (id, run_id, candidate),
     CHECK ((scope = 'execution') = (execution_id IS NOT NULL)),
     CHECK (scope = 'condition' OR condition IS NULL),
+    CHECK ((status = 'VALID') = (value IS NOT NULL)),
     UNIQUE NULLS NOT DISTINCT
         (run_id, candidate, scope, execution_id, condition, name, evaluator_version)
 );
