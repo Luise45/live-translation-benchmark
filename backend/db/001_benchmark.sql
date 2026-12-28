@@ -94,4 +94,19 @@ CREATE TABLE costs (
         AND ((cost_details -> 'total_by_currency') - 'USD') = '{}'::jsonb
     ))
 );
+
+-- Merge stage keys from both objects so unpriced usage remains visible.
+CREATE VIEW cost_stages AS
+SELECT c.execution_id, k.stage, c.usage_estimated,
+       c.usage_details -> k.stage AS usage,
+       (c.cost_details -> 'stages' -> k.stage ->> 'cost')::numeric AS cost,
+       c.cost_details -> 'stages' -> k.stage ->> 'currency' AS currency,
+       c.cost_details -> 'stages' -> k.stage ->> 'billing' AS billing,
+       (c.cost_details -> 'stages' -> k.stage ->> 'unit_price')::numeric AS unit_price,
+       c.cost_details ->> 'prices_retrieved' AS prices_retrieved
+FROM costs c
+CROSS JOIN LATERAL jsonb_object_keys(
+    coalesce(c.usage_details, '{}'::jsonb) ||
+    coalesce(c.cost_details -> 'stages', '{}'::jsonb)
+) AS k(stage);
 COMMIT;
