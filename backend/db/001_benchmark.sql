@@ -23,4 +23,17 @@ CREATE TABLE runs (
 CREATE TABLE candidates (
     name text PRIMARY KEY
 );
+
+CREATE TABLE test_cases (
+    run_id text NOT NULL,
+    case_id text,
+    audio_path text NOT NULL CHECK (audio_path <> ''),
+    audio_sha256 text NOT NULL CHECK (audio_sha256 ~ '^[0-9a-f]{64}$'),
+    source_language text NOT NULL,
+    target_language text NOT NULL,
+    reference text,
+    tags jsonb NOT NULL DEFAULT '{}',
+    ground_truth jsonb NOT NULL DEFAULT '{}',
+    PRIMARY KEY (run_id, case_id)
+);
 COMMIT;
