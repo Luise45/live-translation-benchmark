@@ -102,6 +102,11 @@ def test_runner(session, monkeypatch, source, target, voice):
     assert round(totals["USD"], 6) == result["cost_usd"]
     times = meta["raw_timestamps_s"]
     assert times["input_start"] < times["input_end"] <= times["first_speech_audio"]
+    start = times["input_start"]
+    assert result["source_start"] == 0
+    assert result["source_end"] == times["input_end"] - start
+    assert result["first_target_audio"] == times["first_speech_audio"] - start
+    assert result["target_end"] == times["last_speech_audio"] - start
     assert result["time_to_first_audio_ms"] >= 0
     assert meta["latency"]["completion_lag_ms"] >= 0
 
