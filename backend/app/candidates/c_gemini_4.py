@@ -103,6 +103,8 @@ class Gemini4Candidate(Candidate):
                 total_processing_time_ms=round((end - start) * 1000, 1),
                 source_start=0.0,
                 source_end=recording_end - input_start,
+                first_target_audio=timestamps["first_speech_audio"] - input_start,
+                target_end=timestamps["last_speech_audio"] - input_start,
                 input_audio_duration_s=round(duration, 3),
                 output_audio_duration_s=round(_wav_duration_s(output), 3),
                 output_sample_rate=i_gemini.OUTPUT_SAMPLE_RATE,
