@@ -84,6 +84,14 @@ CREATE TABLE raw_measurements (
 
 CREATE TABLE costs (
     execution_id bigint PRIMARY KEY REFERENCES executions,
-    cost_usd numeric CHECK (cost_usd >= 0)
+    cost_usd numeric CHECK (cost_usd >= 0),
+    usage_estimated boolean,
+    usage_details jsonb CHECK (jsonb_typeof(usage_details) = 'object'),
+    cost_details jsonb CHECK (jsonb_typeof(cost_details) = 'object'),
+    CHECK (cost_usd IS NULL OR cost_details IS NULL OR (
+        (cost_details -> 'complete') IS NOT DISTINCT FROM 'true'::jsonb
+        AND jsonb_typeof(cost_details #> '{total_by_currency,USD}') IS NOT DISTINCT FROM 'number'
+        AND ((cost_details -> 'total_by_currency') - 'USD') = '{}'::jsonb
+    ))
 );
 COMMIT;
