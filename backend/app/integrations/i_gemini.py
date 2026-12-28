@@ -179,6 +179,8 @@ def send_audio(
     stop: threading.Event,
     errors: list,
     tail_s: int = 0,
+    *,
+    wait_before_send: bool = False,
 ) -> None:
     """Thread target: sends the WAV in real time, then audioStreamEnd.
 
@@ -188,8 +190,13 @@ def send_audio(
 
     def send_block(message: str, duration: float) -> bool:
         nonlocal deadline
-        ws.send(message)
         deadline += duration
+        if wait_before_send:
+            if stop.wait(max(0, deadline - time.perf_counter())):
+                return False
+            ws.send(message)
+            return True
+        ws.send(message)
         return not stop.wait(max(0, deadline - time.perf_counter()))
 
     try:
@@ -343,6 +350,7 @@ def translate(
     raw_timestamps_s: dict | None = None,
     tail_s: int = 0,
     diagnostics_dir: Path | None = None,
+    wait_before_send: bool = False,
 ):
     """Translates one WAV file (16 kHz mono PCM16) with Gemini Live Translate.
 
@@ -386,6 +394,7 @@ def translate(
         sender = threading.Thread(
             target=send_audio,
             args=(ws, audio_path, timing, stop, sender_errors, tail_s),
+            kwargs={"wait_before_send": wait_before_send},
             daemon=True,
         )
         sender.start()
