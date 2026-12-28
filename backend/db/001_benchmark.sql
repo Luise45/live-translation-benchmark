@@ -76,6 +76,9 @@ CREATE TABLE raw_measurements (
     first_target_audio double precision,
     target_end double precision,
     time_to_first_audio_ms double precision,
-    total_processing_time_ms double precision
+    total_processing_time_ms double precision,
+    input_audio_duration_s double precision,
+    output_audio_duration_s double precision,
+    output_sample_rate integer
 );
 COMMIT;
