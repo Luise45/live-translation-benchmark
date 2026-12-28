@@ -251,3 +251,39 @@ def test_custom_token_rates_and_zero_price(session, monkeypatch):
     assert result.metadata["usage"]["input_audio"]["tokens"] == 3
     assert result.metadata["costs"]["stages"]["input_audio"]["cost"] == 0
     assert result.cost_usd == 0.00003
+
+
+@pytest.mark.parametrize(
+    "options,expected",
+    [
+        ({}, [0, 0.1]),
+        ({"wait_before_send": True}, [0.1, 0.15]),
+    ],
+)
+def test_send_schedule(tmp_path, monkeypatch, options, expected):
+    path = tmp_path / "input.wav"
+    with wave.open(str(path), "wb") as audio:
+        audio.setparams((1, 2, 16000, 0, "NONE", ""))
+        audio.writeframes(bytes(4800))
+
+    now = 0.0
+    sent = []
+
+    def advance(delay):
+        nonlocal now
+        now += delay
+        return False
+
+    clock = Mock()
+    clock.perf_counter.side_effect = lambda: now
+    monkeypatch.setattr(i_gemini, "time", clock)
+    stop = Mock()
+    stop.is_set.return_value = False
+    stop.wait.side_effect = advance
+    ws = Mock()
+    ws.send.side_effect = lambda message: sent.append(now)
+    errors = []
+    i_gemini.send_audio(ws, path, {}, stop, errors, **options)
+    assert not errors
+    assert sent[:-1] == pytest.approx(expected)
+    assert sent[-1] == pytest.approx(0.15)  # audioStreamEnd
