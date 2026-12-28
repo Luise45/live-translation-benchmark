@@ -63,6 +63,7 @@ CREATE TABLE executions (
     translated_transcript text,
     metadata jsonb,
     FOREIGN KEY (run_id, case_id) REFERENCES test_cases,
+    UNIQUE NULLS NOT DISTINCT (run_id, candidate, case_id, condition, repetition),
     UNIQUE (id, run_id, candidate),
     CHECK (CASE WHEN status = 'SUCCESS' THEN error_category IS NULL AND error IS NULL
                 ELSE nullif(btrim(error_category),'') IS NOT NULL END)
