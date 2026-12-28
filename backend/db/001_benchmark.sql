@@ -48,6 +48,13 @@ CREATE TABLE executions (
     seed bigint,
     started_at timestamptz NOT NULL,
     runner_wall_time_ms double precision NOT NULL CHECK (runner_wall_time_ms >= 0),
+    status text NOT NULL CHECK (status IN
+        ('SUCCESS','FAILED','UNSUPPORTED','BENCHMARK_ERROR','EVALUATION_ERROR','UNCLASSIFIED')),
+    error_category text,
+    failure_category text,
+    error text,
+    attempts integer CHECK (attempts >= 1),
+    retry_errors jsonb CHECK (jsonb_typeof(retry_errors) = 'array'),
     audio_file text,
     provider text,
     model text,
@@ -56,6 +63,8 @@ CREATE TABLE executions (
     translated_transcript text,
     metadata jsonb,
     FOREIGN KEY (run_id, case_id) REFERENCES test_cases,
-    UNIQUE (id, run_id, candidate)
+    UNIQUE (id, run_id, candidate),
+    CHECK (CASE WHEN status = 'SUCCESS' THEN error_category IS NULL AND error IS NULL
+                ELSE nullif(btrim(error_category),'') IS NOT NULL END)
 );
 COMMIT;
