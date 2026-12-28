@@ -68,4 +68,14 @@ CREATE TABLE executions (
     CHECK (CASE WHEN status = 'SUCCESS' THEN error_category IS NULL AND error IS NULL
                 ELSE nullif(btrim(error_category),'') IS NOT NULL END)
 );
+
+CREATE TABLE raw_measurements (
+    execution_id bigint PRIMARY KEY REFERENCES executions,
+    source_start double precision,
+    source_end double precision,
+    first_target_audio double precision,
+    target_end double precision,
+    time_to_first_audio_ms double precision,
+    total_processing_time_ms double precision
+);
 COMMIT;
