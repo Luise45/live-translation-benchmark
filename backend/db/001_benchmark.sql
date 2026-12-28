@@ -19,4 +19,8 @@ CREATE TABLE runs (
     CHECK (status <> 'FAILED' OR nullif(btrim(error_category),'') IS NOT NULL),
     CHECK (finished_at >= started_at)
 );
+
+CREATE TABLE candidates (
+    name text PRIMARY KEY
+);
 COMMIT;
