@@ -81,4 +81,9 @@ CREATE TABLE raw_measurements (
     output_audio_duration_s double precision,
     output_sample_rate integer
 );
+
+CREATE TABLE costs (
+    execution_id bigint PRIMARY KEY REFERENCES executions,
+    cost_usd numeric CHECK (cost_usd >= 0)
+);
 COMMIT;
