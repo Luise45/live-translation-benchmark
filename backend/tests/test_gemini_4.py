@@ -171,6 +171,10 @@ def test_tail_and_full_recording(session, monkeypatch):
     assert meta["costs"]["stages"]["output_audio"]["cost"] == pytest.approx(5 * 21e-6)
     assert meta["voice"] == "Kore"
     timing = meta["raw_timestamps_s"]
+    assert result.source_start == 0
+    assert result.source_end == timing["recording_end"] - timing["input_start"]
+    assert result.source_end < result.first_target_audio == result.target_end
+    assert result.target_end < timing["last_output_audio"] - timing["input_start"]
     assert timing["input_end"] - timing["recording_end"] == pytest.approx(3, abs=0.3)
     assert meta["latency"]["completion_lag_ms"] >= 0
     assert meta["latency"]["completion_lag_after_stream_ms"] < 0
