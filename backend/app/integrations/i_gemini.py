@@ -185,6 +185,13 @@ def send_audio(
     Writes timing["input_start"] and timing["input_end"].
     Errors are stored in `errors`, because a thread cannot raise to the caller.
     """
+
+    def send_block(message: str, duration: float) -> bool:
+        nonlocal deadline
+        ws.send(message)
+        deadline += duration
+        return not stop.wait(max(0, deadline - time.perf_counter()))
+
     try:
         with wave.open(str(audio_path), "rb") as audio:
             timing["input_start"] = time.perf_counter()
@@ -193,10 +200,8 @@ def send_audio(
                 chunk = audio.readframes(CHUNK_FRAMES)
                 if not chunk:
                     break
-                ws.send(json.dumps(audio_message(chunk)))
-                # wait as long as the chunk lasts -> real-time speed
-                deadline += len(chunk) / (INPUT_SAMPLE_RATE * SAMPLE_WIDTH)
-                if stop.wait(max(0, deadline - time.perf_counter())):
+                duration = len(chunk) / (INPUT_SAMPLE_RATE * SAMPLE_WIDTH)
+                if not send_block(json.dumps(audio_message(chunk)), duration):
                     return
         if not stop.is_set():
             if tail_s:
@@ -206,9 +211,7 @@ def send_audio(
                 for _ in range(tail_s * 1000 // CHUNK_MS):
                     if stop.is_set():
                         return
-                    ws.send(silence)
-                    deadline += CHUNK_MS / 1000
-                    if stop.wait(max(0, deadline - time.perf_counter())):
+                    if not send_block(silence, CHUNK_MS / 1000):
                         return
             timing["input_end"] = time.perf_counter()
             ws.send(json.dumps({"realtimeInput": {"audioStreamEnd": True}}))
