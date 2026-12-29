@@ -60,6 +60,7 @@ class BenchmarkConfig:
     cases: list[BenchmarkCase]
     repetitions: int = 1
     output_dir: Path = Path("results")
+    max_attempts: int = 1  # 1 = no retries; see core/errors.should_retry
 
 
 @dataclass
@@ -104,6 +105,14 @@ class RunRecord:
     audio_file: str | None
     condition: Condition | None = None  # None = unmodified input
     seed: int | None = None
+    # error handling (core/errors.py); status values from the scoring specification
+    status: str | None = None  # SUCCESS, FAILED, UNSUPPORTED, BENCHMARK_ERROR, ...
+    error_category: str | None = None  # error class, e.g. ProviderTimeoutError
+    failure_category: str | None = None  # e.g. TIMEOUT, CONNECTION_DROP, RATE_LIMIT
+    attempts: int = 1  # reliability uses only the first attempt
+    retry_errors: list[str] = field(
+        default_factory=list
+    )  # error classes of earlier failed attempts
 
 
 # Models for the provider-independent streaming cascade
