@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from app.benchmark.data_prep.degradations import apply_clipping, apply_packet_loss, apply_reverb, apply_volume
+from app.benchmark.data_prep.degradations import apply_clipping, apply_narrowband, apply_packet_loss, apply_reverb, apply_volume
 
 SR = 24_000
 
@@ -113,3 +113,10 @@ def test_apply_reverb_deterministic():
     out2 = apply_reverb(audio, SR, params, 42)
     
     assert np.array_equal(out1, out2)
+
+
+def test_apply_narrowband_keeps_length():
+    """Narrowband filter and resampling should not change the length of the signal."""
+    audio = tone(2)
+    out = apply_narrowband(audio, SR, {}, 42)
+    assert len(out) == len(audio)
