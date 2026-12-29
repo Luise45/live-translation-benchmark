@@ -23,7 +23,8 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
-from scipy.signal import fftconvolve
+from scipy.signal import fftconvolve, butter, sosfiltfilt
+from app.benchmark.data_prep.audio_io import resample
 
 if TYPE_CHECKING:
     from app.core.models import Condition
@@ -178,7 +179,28 @@ def apply_narrowband(
 
     Returns audio at the original sample rate, so all factors share one signature.
     """
-    raise NotImplementedError
+    original_len = len(audio)
+    
+    # Pad very short audio to at least 100 samples to prevent ValueError in filter
+    if original_len < 100:
+        audio = np.pad(audio, (0, 100 - original_len))
+
+    # 1. Bandpass filter (300 Hz - 3400 Hz)
+    low, high = 300, 3400
+    nyq = 0.5 * sr
+    
+    if high < nyq:
+        sos = butter(4, [low / nyq, high / nyq], btype="band", output="sos")
+        audio = sosfiltfilt(sos, audio)
+
+    # 2. Downsample to 8 kHz, then upsample back to original sr
+    # This simulates the 8 kHz sampling rate while keeping the array length compatible.
+    if sr != 8000:
+        audio_8k = resample(audio, sr, 8000)
+        audio = resample(audio_8k, 8000, sr)
+
+    # Return exactly the original length
+    return audio[:original_len]
 
 
 # Lookup table: factor name in levels.yaml -> function
