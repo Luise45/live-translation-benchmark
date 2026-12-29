@@ -102,3 +102,14 @@ def test_apply_reverb_keeps_length_and_peak():
     
     assert len(out) == len(audio)
     assert np.max(np.abs(out)) == pytest.approx(original_peak, rel=1e-3)
+
+
+def test_apply_reverb_deterministic():
+    """Same seed should produce exactly the same reverb tail."""
+    audio = tone(2)
+    params = {"rt60_s": 0.5, "drr_db": 0}
+    
+    out1 = apply_reverb(audio, SR, params, 42)
+    out2 = apply_reverb(audio, SR, params, 42)
+    
+    assert np.array_equal(out1, out2)
