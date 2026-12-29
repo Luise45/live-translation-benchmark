@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from app.benchmark.data_prep.degradations import apply_clipping, apply_packet_loss, apply_volume
+from app.benchmark.data_prep.degradations import apply_clipping, apply_packet_loss, apply_reverb, apply_volume
 
 SR = 24_000
 
@@ -91,3 +91,14 @@ def test_apply_packet_loss_deterministic():
     out2 = apply_packet_loss(audio, SR, params, 42)
     
     assert np.array_equal(out1, out2)
+
+
+def test_apply_reverb_keeps_length_and_peak():
+    """Reverb should not change the length or the peak amplitude of the signal."""
+    audio = tone(2)
+    original_peak = np.max(np.abs(audio))
+    
+    out = apply_reverb(audio, SR, {"rt60_s": 0.9, "drr_db": -2}, 42)
+    
+    assert len(out) == len(audio)
+    assert np.max(np.abs(out)) == pytest.approx(original_peak, rel=1e-3)
