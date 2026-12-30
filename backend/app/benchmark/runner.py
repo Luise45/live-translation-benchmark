@@ -65,6 +65,7 @@ def load_candidate(name: str) -> Candidate:
     module_name, class_name = CANDIDATES[name]
     return getattr(importlib.import_module(module_name), class_name)()
 
+
 def planned_runs(
     config: BenchmarkConfig,
     conditions: list[Condition],
@@ -78,6 +79,7 @@ def planned_runs(
     )
     # dict.fromkeys drops duplicate names, just like the candidates dict does.
     return {name: per_candidate for name in dict.fromkeys(config.candidates)}
+
 
 # Stop before many paid runs unless the user agrees (CLI only).
 def _confirm_paid_runs(plan: dict[str, int], assume_yes: bool) -> None:
@@ -96,6 +98,7 @@ def _confirm_paid_runs(plan: dict[str, int], assume_yes: bool) -> None:
     if answer.strip().lower() not in ("y", "yes"):
         raise SystemExit("Aborted, no runs started.")
 
+
 def run_benchmark(
     config: BenchmarkConfig,
     conditions: list[Condition] | None = None,
@@ -103,7 +106,6 @@ def run_benchmark(
     keep_degraded: bool = False,
     level: Level | None = None,
     confirm: Callable[[dict[str, int]], None] | None = None,
-    
 ) -> list[RunRecord]:
     conditions = conditions or []
     if degrade_speakers is None:
@@ -430,6 +432,7 @@ def main() -> None:
         help=f"Do not ask before more than {CONFIRM_THRESHOLD} paid runs",
     )
     args = parser.parse_args()
+
     # Passed to the runner, so only the CLI ever prompts (not other callers).
     def confirm(plan: dict[str, int]) -> None:
         _confirm_paid_runs(plan, args.yes)
@@ -464,10 +467,10 @@ def main() -> None:
     if args.level:
         try:
             records = run_level(
-                args.level, 
-                args.candidates, 
-                args.output_dir, 
-                args.keep_degraded, 
+                args.level,
+                args.candidates,
+                args.output_dir,
+                args.keep_degraded,
                 confirm=confirm,
             )
         except ValueError as exc:  # config error, raised before any API call
@@ -497,7 +500,7 @@ def main() -> None:
                 or 1,  # default 1 if --repetitions was not passed
                 output_dir=args.output_dir,
             ),
-         confirm=confirm,
+            confirm=confirm,
         )
     failed = sum(1 for r in records if r.error)
     print(f"{len(records)} runs, {failed} failed")

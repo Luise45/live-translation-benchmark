@@ -2,11 +2,14 @@
 
 import wave
 from contextlib import nullcontext
+
 import pytest
+
 from app.benchmark import runner
 from app.core.models import BenchmarkCase, BenchmarkConfig, Condition
 
-#One client and one agent turn that share a short silent WAV.
+
+# One client and one agent turn that share a short silent WAV.
 def _config(tmp_path, repetitions):
     audio = tmp_path / "turn.wav"
     with wave.open(str(audio), "wb") as wav:
@@ -14,7 +17,7 @@ def _config(tmp_path, repetitions):
         wav.setsampwidth(2)
         wav.setframerate(16000)
         # 0.1 s of silence
-        wav.writeframes(b"\x00\x00" * 1600)  
+        wav.writeframes(b"\x00\x00" * 1600)
     cases = [
         BenchmarkCase(
             id=speaker,
@@ -32,10 +35,13 @@ def _config(tmp_path, repetitions):
         output_dir=tmp_path / "results",
     )
 
-  # Only counting is tested here, so skip the real audio degradation.
+
+# Only counting is tested here, so skip the real audio degradation.
 def test_planned_runs_match_records(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(
-        runner, "_input_audio", lambda case, condition, seed: nullcontext(case.audio_path)
+        runner,
+        "_input_audio",
+        lambda case, condition, seed: nullcontext(case.audio_path),
     )
     conditions = [
         Condition(factor="noise", level="low", params={}),
