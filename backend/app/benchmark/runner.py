@@ -21,6 +21,10 @@ from app.core.interfaces import Candidate
 from app.core.models import BenchmarkCase, BenchmarkConfig, Condition, Level, RunRecord
 
 DEFAULT_SEED = 42  # same base seed as make_variants.py
+# Above this number of paid runs the CLI asks for confirmation (or needs --yes).
+CONFIRM_THRESHOLD = 50
+# Candidates without API costs; their runs do not count towards the threshold.
+FREE_CANDIDATES = {"mock_s2s"}
 
 # Candidate modules are imported only when a candidate is loaded.
 CANDIDATES: dict[str, tuple[str, str]] = {
@@ -59,6 +63,37 @@ def load_candidate(name: str) -> Candidate:
     module_name, class_name = CANDIDATES[name]
     return getattr(importlib.import_module(module_name), class_name)()
 
+def planned_runs(
+    config: BenchmarkConfig,
+    conditions: list[Condition],
+    degrade_speakers: list[str],
+) -> dict[str, int]:
+    """Number of runs per candidate, counted with the same rules as the run loop."""
+    # Not simply turns x conditions: only degraded speakers run once per condition.
+    per_candidate = config.repetitions * sum(
+        len(_conditions_for(case, conditions, degrade_speakers))
+        for case in config.cases
+    )
+    # dict.fromkeys drops duplicate names, just like the candidates dict does.
+    return {name: per_candidate for name in dict.fromkeys(config.candidates)}
+
+
+def _confirm_paid_runs(plan: dict[str, int], assume_yes: bool) -> None:
+    """Stop before many paid runs unless the user agrees (CLI only)."""
+    paid = sum(n for name, n in plan.items() if name not in FREE_CANDIDATES)
+    if assume_yes or paid <= CONFIRM_THRESHOLD:
+        return
+    # Without a terminal (CI, cron) nobody can answer, so require --yes.
+    if not sys.stdin.isatty():
+        raise SystemExit(
+            f"Aborted: {paid} paid runs exceed {CONFIRM_THRESHOLD}. Pass --yes to run."
+        )
+    try:
+        answer = input(f"Start {paid} paid runs? [y/N] ")
+    except (EOFError, KeyboardInterrupt):
+        answer = ""  # treat Ctrl+D / Ctrl+C as "no"
+    if answer.strip().lower() not in ("y", "yes"):
+        raise SystemExit("Aborted, no runs started.")
 
 def run_benchmark(
     config: BenchmarkConfig,
