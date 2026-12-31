@@ -136,3 +136,11 @@ def test_apply_narrowband_removes_high_frequencies():
     
     # The output energy should be less than 10% of the input energy.
     assert rms_out < rms_in * 0.1
+
+
+def test_apply_narrowband_deterministic():
+    """Same seed should produce exactly the same output."""
+    audio = tone(2)
+    out1 = apply_narrowband(audio, SR, {}, 42)
+    out2 = apply_narrowband(audio, SR, {}, 42)
+    assert np.array_equal(out1, out2)
