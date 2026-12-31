@@ -5,11 +5,13 @@ import importlib
 import json
 import os
 import shutil
+import sys
 import time
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Callable
 from uuid import uuid4
 
 from dotenv import load_dotenv
@@ -21,6 +23,10 @@ from app.core.interfaces import Candidate
 from app.core.models import BenchmarkCase, BenchmarkConfig, Condition, Level, RunRecord
 
 DEFAULT_SEED = 42  # same base seed as make_variants.py
+# Above this number of paid runs the CLI asks for confirmation (or needs --yes).
+CONFIRM_THRESHOLD = 50
+# Candidates without API costs; their runs do not count towards the threshold.
+FREE_CANDIDATES = {"mock_s2s"}
 
 # Candidate modules are imported only when a candidate is loaded.
 CANDIDATES: dict[str, tuple[str, str]] = {
@@ -60,23 +66,68 @@ def load_candidate(name: str) -> Candidate:
     return getattr(importlib.import_module(module_name), class_name)()
 
 
+def planned_runs(
+    config: BenchmarkConfig,
+    conditions: list[Condition],
+    degrade_speakers: list[str],
+) -> dict[str, int]:
+    # Number of runs per candidate, counted with the same rules as the run loop.
+    # Not simply turns x conditions: only degraded speakers run once per condition.
+    per_candidate = config.repetitions * sum(
+        len(_conditions_for(case, conditions, degrade_speakers))
+        for case in config.cases
+    )
+    # dict.fromkeys drops duplicate names, just like the candidates dict does.
+    return {name: per_candidate for name in dict.fromkeys(config.candidates)}
+
+
+# Stop before many paid runs unless the user agrees (CLI only).
+def _confirm_paid_runs(plan: dict[str, int], assume_yes: bool) -> None:
+    paid = sum(n for name, n in plan.items() if name not in FREE_CANDIDATES)
+    if assume_yes or paid <= CONFIRM_THRESHOLD:
+        return
+    # Without a terminal (CI, cron) nobody can answer, so require --yes.
+    if not sys.stdin.isatty():
+        raise SystemExit(
+            f"Aborted: {paid} paid runs exceed {CONFIRM_THRESHOLD}. Pass --yes to run."
+        )
+    try:
+        answer = input(f"Start {paid} paid runs? [y/N] ")
+    except (EOFError, KeyboardInterrupt):
+        answer = ""  # treat Ctrl+D / Ctrl+C as "no"
+    if answer.strip().lower() not in ("y", "yes"):
+        raise SystemExit("Aborted, no runs started.")
+
+
 def run_benchmark(
     config: BenchmarkConfig,
     conditions: list[Condition] | None = None,
     degrade_speakers: list[str] | None = None,
     keep_degraded: bool = False,
     level: Level | None = None,
+    confirm: Callable[[dict[str, int]], None] | None = None,
 ) -> list[RunRecord]:
     conditions = conditions or []
     if degrade_speakers is None:
         degrade_speakers = Level(name="", cases=[]).degrade_speakers
+
+    # Load candidates before starting cases so configuration errors fail early.
+    candidates = {name: load_candidate(name) for name in config.candidates}
+
+    # Show the plan before the first API call.
+    plan = planned_runs(config, conditions, degrade_speakers)
+    print(f"Planned runs: {sum(plan.values())}")
+    for name, count in plan.items():
+        print(f"  {name}: {count}")
+    # May abort; this happens before the run folder is created.
+    if confirm is not None:
+        confirm(plan)
+
+    # Create the run folder only after the confirmation.
     run_dir = config.output_dir / (
         datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_%f") + "_" + uuid4().hex[:8]
     )
     (run_dir / "audio").mkdir(parents=True, exist_ok=False)
-
-    # Load candidates before starting cases so configuration errors fail early.
-    candidates = {name: load_candidate(name) for name in config.candidates}
 
     # Store speaker, direction and dialogue per case; reference translations are not sent to providers.
     (run_dir / "cases.json").write_text(
@@ -313,6 +364,7 @@ def run_level(
     candidates: list[str],
     output_dir: Path,
     keep_degraded: bool = False,
+    confirm: Callable[[dict[str, int]], None] | None = None,
 ) -> list[RunRecord]:
     """Run all cases of a level from levels.yaml; config errors are raised before any API call."""
     level = load_level(level_name)
@@ -340,6 +392,7 @@ def run_level(
         degrade_speakers=level.degrade_speakers,
         keep_degraded=keep_degraded,
         level=level,
+        confirm=confirm,
     )
 
 
@@ -373,7 +426,16 @@ def main() -> None:
         "--repetitions", type=int, default=None
     )  # None = not passed; lets main() reject it with --level. Defaults to 1 below.
     parser.add_argument("--output-dir", type=Path, default=Path("results"))
+    parser.add_argument(
+        "--yes",
+        action="store_true",
+        help=f"Do not ask before more than {CONFIRM_THRESHOLD} paid runs",
+    )
     args = parser.parse_args()
+
+    # Passed to the runner, so only the CLI ever prompts (not other callers).
+    def confirm(plan: dict[str, int]) -> None:
+        _confirm_paid_runs(plan, args.yes)
 
     if args.level and (args.metadata or args.audio):
         parser.error("Use only one of --level, --metadata or --audio")
@@ -405,7 +467,11 @@ def main() -> None:
     if args.level:
         try:
             records = run_level(
-                args.level, args.candidates, args.output_dir, args.keep_degraded
+                args.level,
+                args.candidates,
+                args.output_dir,
+                args.keep_degraded,
+                confirm=confirm,
             )
         except ValueError as exc:  # config error, raised before any API call
             parser.error(str(exc))
@@ -433,7 +499,8 @@ def main() -> None:
                 repetitions=args.repetitions
                 or 1,  # default 1 if --repetitions was not passed
                 output_dir=args.output_dir,
-            )
+            ),
+            confirm=confirm,
         )
     failed = sum(1 for r in records if r.error)
     print(f"{len(records)} runs, {failed} failed")
