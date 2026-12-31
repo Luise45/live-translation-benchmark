@@ -50,4 +50,6 @@ def reliability(records: list[dict], references: dict[str, dict]) -> dict:
         case_id = record.get("case_id")
         status = record.get("status")
         attempts = record.get("attempts")
-    raise NotImplementedError("reliability check not implemented yet")
+       
+  
+
