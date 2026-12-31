@@ -68,9 +68,11 @@ class Gemini4Candidate(Candidate):
                 system_instruction=self.instruction,
                 raw_timestamps_s=timestamps,
                 tail_s=tail_s,
+                wait_before_send=True,
                 diagnostics_dir=diagnostics,
             )
             # Exclude the idle wait, even if speech ended before the input.
+            input_start = timestamps["input_start"]
             recording_end = timestamps.get("recording_end", timestamps["input_end"])
             end = max(recording_end, timestamps["last_speech_audio"])
             sent = duration + tail_s
@@ -99,6 +101,10 @@ class Gemini4Candidate(Candidate):
                 translated_audio=output.read_bytes(),
                 time_to_first_audio_ms=latency["first_audio_latency_ms"],
                 total_processing_time_ms=round((end - start) * 1000, 1),
+                source_start=0.0,
+                source_end=recording_end - input_start,
+                first_target_audio=timestamps["first_speech_audio"] - input_start,
+                target_end=timestamps["last_speech_audio"] - input_start,
                 input_audio_duration_s=round(duration, 3),
                 output_audio_duration_s=round(_wav_duration_s(output), 3),
                 output_sample_rate=i_gemini.OUTPUT_SAMPLE_RATE,

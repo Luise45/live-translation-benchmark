@@ -102,6 +102,11 @@ def test_runner(session, monkeypatch, source, target, voice):
     assert round(totals["USD"], 6) == result["cost_usd"]
     times = meta["raw_timestamps_s"]
     assert times["input_start"] < times["input_end"] <= times["first_speech_audio"]
+    start = times["input_start"]
+    assert result["source_start"] == 0
+    assert result["source_end"] == times["input_end"] - start
+    assert result["first_target_audio"] == times["first_speech_audio"] - start
+    assert result["target_end"] == times["last_speech_audio"] - start
     assert result["time_to_first_audio_ms"] >= 0
     assert meta["latency"]["completion_lag_ms"] >= 0
 
@@ -124,14 +129,14 @@ def test_tail_and_full_recording(session, monkeypatch):
     monkeypatch.setenv("GEMINI_4_TAIL_S", "3")
     monkeypatch.setenv("GEMINI_4_DIAGNOSTICS_DIR", str(path.parent / "debug"))
     monkeypatch.setenv("GEMINI_4_VOICE", "Kore")
-    # Speech arrives during padding, then a very quiet final chunk.
+    # Quiet output surrounds a single audible block during padding.
     events = Queue()
     events.put(json.dumps({"setupComplete": {}}))
 
     def send(message):
         item = json.loads(message).get("realtimeInput", {})
-        if ws.send.call_count == 4 or item.get("audioStreamEnd"):
-            sample = 100 if item.get("audioStreamEnd") else 2000
+        if ws.send.call_count in (3, 4) or item.get("audioStreamEnd"):
+            sample = 2000 if ws.send.call_count == 4 else 100
             data = base64.b64encode(sample.to_bytes(2, "little") * 2400).decode()
             events.put(
                 json.dumps(
@@ -156,26 +161,39 @@ def test_tail_and_full_recording(session, monkeypatch):
     assert messages[-1] == {"realtimeInput": {"audioStreamEnd": True}}
     result = record.result
     assert result.input_audio_duration_s == 0.15
-    assert result.output_audio_duration_s == 0.1
-    assert result.cost_usd == round(25 * (3.15 * 3.5 + 0.2 * 21) / 1e6, 6)
+    assert result.output_audio_duration_s == 0.2
+    assert result.cost_usd == round(25 * (3.15 * 3.5 + 0.3 * 21) / 1e6, 6)
     meta = result.metadata
     assert meta["sent_input_duration_s"] == 3.15
     assert meta["usage"]["input_audio"]["tokens"] == pytest.approx(3.15 * 25)
-    assert meta["usage"]["output_audio"]["tokens"] == 5
+    assert meta["usage"]["output_audio"]["tokens"] == 7.5
     assert meta["costs"]["complete"]
-    assert meta["costs"]["stages"]["output_audio"]["cost"] == pytest.approx(5 * 21e-6)
+    assert meta["costs"]["stages"]["output_audio"]["cost"] == pytest.approx(7.5 * 21e-6)
     assert meta["voice"] == "Kore"
     timing = meta["raw_timestamps_s"]
+    assert result.source_start == 0
+    assert result.source_end == timing["recording_end"] - timing["input_start"]
+    assert timing["first_output_audio"] < timing["first_speech_audio"]
+    assert (
+        result.first_target_audio
+        == timing["first_speech_audio"] - timing["input_start"]
+    )
+    assert result.source_end < result.first_target_audio == result.target_end
+    assert result.target_end < timing["last_output_audio"] - timing["input_start"]
     assert timing["input_end"] - timing["recording_end"] == pytest.approx(3, abs=0.3)
     assert meta["latency"]["completion_lag_ms"] >= 0
     assert meta["latency"]["completion_lag_after_stream_ms"] < 0
     debug = next((path.parent / "debug").iterdir())
     with wave.open(str(debug / "received.wav")) as audio:
-        assert audio.getnframes() == 4800
-        assert audio.readframes(4800).endswith(bytes([100, 0]) * 2400)
+        assert audio.getnframes() == 7200
+        assert audio.readframes(7200).endswith(bytes([100, 0]) * 2400)
     chunks = json.loads((debug / "chunks.json").read_text())["chunks"]
-    assert [c["speech"] for c in chunks] == [True, False]
-    assert chunks[0]["received_at_s"] < chunks[1]["received_at_s"]
+    assert [c["speech"] for c in chunks] == [False, True, False]
+    assert (
+        chunks[0]["received_at_s"]
+        < chunks[1]["received_at_s"]
+        < chunks[2]["received_at_s"]
+    )
 
 
 def test_invalid_tail_before_connect(session, monkeypatch):
@@ -251,3 +269,43 @@ def test_custom_token_rates_and_zero_price(session, monkeypatch):
     assert result.metadata["usage"]["input_audio"]["tokens"] == 3
     assert result.metadata["costs"]["stages"]["input_audio"]["cost"] == 0
     assert result.cost_usd == 0.00003
+
+
+@pytest.mark.parametrize(
+    "options,expected",
+    [
+        ({}, [0, 0.1]),
+        ({"wait_before_send": True}, [0.1, 0.15]),
+        (
+            {"wait_before_send": True, "tail_s": 1},
+            [0.1, 0.15] + [0.15 + i / 10 for i in range(1, 11)],
+        ),
+    ],
+)
+def test_send_schedule(tmp_path, monkeypatch, options, expected):
+    path = tmp_path / "input.wav"
+    with wave.open(str(path), "wb") as audio:
+        audio.setparams((1, 2, 16000, 0, "NONE", ""))
+        audio.writeframes(bytes(4800))
+
+    now = 0.0
+    sent = []
+
+    def advance(delay):
+        nonlocal now
+        now += delay
+        return False
+
+    clock = Mock()
+    clock.perf_counter.side_effect = lambda: now
+    monkeypatch.setattr(i_gemini, "time", clock)
+    stop = Mock()
+    stop.is_set.return_value = False
+    stop.wait.side_effect = advance
+    ws = Mock()
+    ws.send.side_effect = lambda message: sent.append(now)
+    errors = []
+    i_gemini.send_audio(ws, path, {}, stop, errors, **options)
+    assert not errors
+    assert sent[:-1] == pytest.approx(expected)
+    assert sent[-1] == pytest.approx(0.15 + options.get("tail_s", 0))
