@@ -120,3 +120,19 @@ def test_apply_narrowband_keeps_length():
     audio = tone(2)
     out = apply_narrowband(audio, SR, {}, 42)
     assert len(out) == len(audio)
+
+
+def test_apply_narrowband_removes_high_frequencies():
+    """Narrowband should attenuate frequencies well above 3400 Hz."""
+    # Use 8000 Hz. 4000 Hz was too close to the 3400 Hz cutoff and 
+    # exactly at the Nyquist limit of the 8 kHz downsampling.
+    high_freq_audio = tone(1, freq=8000, amp=1.0)
+    
+    out = apply_narrowband(high_freq_audio, SR, {}, 42)
+    
+    # Compare RMS energy instead of peak to avoid filter ringing artifacts.
+    rms_in = np.sqrt(np.mean(high_freq_audio**2))
+    rms_out = np.sqrt(np.mean(out**2))
+    
+    # The output energy should be less than 10% of the input energy.
+    assert rms_out < rms_in * 0.1
