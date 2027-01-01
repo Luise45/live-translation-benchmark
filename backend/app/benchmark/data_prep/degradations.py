@@ -24,13 +24,32 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from scipy.signal import fftconvolve, butter, sosfiltfilt
-from app.benchmark.data_prep.audio_io import resample
+from pathlib import Path
+from app.benchmark.data_prep.audio_io import load_mono, resample
 
 if TYPE_CHECKING:
     from app.core.models import Condition
 
 # All factor functions share this signature: (audio, sample_rate, params, seed) -> audio
 Factor = Callable[[np.ndarray, int, dict[str, Any], int], np.ndarray]
+
+
+# Simple cache to avoid reloading and resampling the same noise file repeatedly.
+_NOISE_CACHE: dict[tuple[str, int], np.ndarray] = {}
+
+
+def _load_noise(noise_path: str, target_sr: int) -> np.ndarray:
+    """Load a noise file as mono and resample it to the target sample rate.
+    
+    Caches the result in memory to speed up repeated calls.
+    """
+    key = (noise_path, target_sr)
+    if key not in _NOISE_CACHE:
+        noise, noise_sr = load_mono(Path(noise_path))
+        if noise_sr != target_sr:
+            noise = resample(noise, noise_sr, target_sr)
+        _NOISE_CACHE[key] = noise
+    return _NOISE_CACHE[key]
 
 
 def apply_noise(
