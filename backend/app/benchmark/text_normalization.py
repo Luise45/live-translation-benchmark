@@ -32,15 +32,28 @@ CURRENCY_PATTERN = re.compile(r"(?<!\w)(?:euros?|eurot?|eur|avro|евро|يور
 
 # Euro part of an amount: plain digits or groups of three with a thousands
 # separator ("1.000", "1 000", "1'000").
-EUROS = r"\d{1,3}(?:[.,'\u066c]\d{3}|[ \u00a0\u202f]\d{3})+(?![\d.,]\d)|\d+"
+EUROS = r"\d{1,3}(?:[.,'\u066c]\d{3}|[ \u00a0\u202f]\d{3})+(?!\d)|\d+"
+
+# Words for time spans and quantities after an amount. Two digits followed by
+# one of them are no spoken cents: "25 euros and 12 months" is 25 euros.
+UNIT_WORDS = (
+    r"(?:monat|jahr|woche|tag|minut|stund|prozent|month|year|week|day|hour|percent"
+    r"|mes|ano|semana|dia|hora|mois|annee|semaine|jour|heure|kuu|aasta|nadal|paev"
+    r"|tund|protsent|hafta|dakika|saat|месяц|год|лет|недел|дн|день|минут|час"
+    r"|شهر|اشهر|شهور|سنه|سنوات|يوم|ايام|اسبوع|دقيقه|ساعه|মাস|বছর|সপ্তাহ|দিন|মিনিট|ঘণ্টা)\w*"
+    r"|(?:an|ans|ay|yil|yıl|gun|gb)(?!\w)"
+)
 
 # Amounts in all written and spoken forms, converted to cents ("2500 eur"),
 # so "25 €", "25,00 €" and "25 Euro 00" compare equal:
 # - "<euros>[,<cents>] eur [<spoken cents>]": "24,90 eur", "24 eur con 90"
 # - "eur <euros>[,<cents>]": "eur 24.90" (English "€24.90")
+# Spoken cents are not read before a unit word ("25 eur 12 monate", see UNIT_WORDS).
 AMOUNT_PATTERN = re.compile(
     r"(?<![\d.,])(?P<euros>" + EUROS + r")(?:[.,\u066b](?P<cents>\d{1,2}))?\s*eur(?!\w)"
-    r"(?:\s+(?:(?:con|und|and|et|ja|ve)\s+)?(?P<spoken>\d{2})(?![\d.,]?\d))?"
+    r"(?:\s+(?:(?:con|und|and|et|ja|ve)\s+)?(?P<spoken>\d{2})(?![\d.,]?\d)(?!\s+(?:"
+    + UNIT_WORDS
+    + r")))?"
     r"|(?<!\w)eur\s*(?P<euros2>"
     + EUROS
     + r")(?:[.,\u066b](?P<cents2>\d{1,2}))?(?![\d])"

@@ -22,6 +22,12 @@ from app.benchmark.text_normalization import normalize, number_word_method
         ("189,5 €", "de", "18950 eur"),
         ("€24.90", "en", "2490 eur"),
         ("1.000 €", "de", "100000 eur"),
+        ("€1,000.50", "en", "100050 eur"),
+        ("1 000,50 €", "fr", "100050 eur"),
+        # two digits before a unit word are no spoken cents
+        ("25 Euro 12 Monate", "de", "2500 eur 12 monate"),
+        ("25 euros and 12 months", "en", "2500 eur and 12 months"),
+        ("25 евро 12 месяцев", "ru", "2500 eur 12 месяцев"),
         ("583-174", "de", "583174"),
         ("el Número de contrato", "es", "el numero de contrato"),
         ("  zwei   Leerzeichen ", "de", "zwei leerzeichen"),
@@ -117,8 +123,6 @@ def test_num2words_number_words(text, language, expected):
         ("один вопрос", "ru", "один вопрос"),
         ("beş sekiz", "tr", "58"),  # digits read one by one: 5 and 8, not 13
         ("kolm, viis", "et", "kolm, viis"),  # Estonian: digits only
-        # two digits right after an amount are read as spoken cents
-        ("25 Euro 12 Monate", "de", "2512 eur monate"),
     ],
 )
 def test_number_word_limits(text, language, expected):
