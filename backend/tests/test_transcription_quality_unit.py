@@ -1,9 +1,21 @@
 # Unit tests for transcription with known texts
-# uv run pytest -v .\test_transcription_unit.py
+# uv run pytest -v .\test_transcription_quality_unit.py
 import pytest
 
 from app.benchmark.performance_checks.transcription_quality import normalise, wer
 
+def _turn(text: str, source: str, target: str) -> dict:
+    # Reference turn as found in the metadata file
+    return {"source_transcript": text, "source_language": source, "target_language": target}
+
+
+def _record(case_id: str, turn: dict, hypothesis: str) -> dict:
+    # Successful run: the result repeats the languages of the turn
+    return {
+        "candidate": "c",
+        "case_id": case_id,
+        "result": {**turn, "source_transcript": hypothesis},
+    }
 
 def rec(case_id, text, error=None, candidate="c1", condition=None):
     """Build a record shaped like a results.jsonl line (text under "result")."""
@@ -39,6 +51,43 @@ def test_perfect_match_is_zero():
     )
     assert out["wer"] == 0.0 and out["status"] == "VALID"
 
+
+@pytest.mark.parametrize(
+    "lang, reference, hypothesis",
+    [
+        ("en", "my number is five eight three", "my number is 583"),
+        # alpha2digit turns the ordinal into "31.", the dot must not count as a word
+        ("de", "am einunddreißigsten Mai", "am 31 Mai"),
+    ],
+)
+def test_number_words_are_converted(lang, reference, hypothesis):
+    turn = _turn(reference, lang, "es")
+    result = wer([_record("d_1", turn, hypothesis)], {"d_1": turn})
+    assert result["wer"] == 0
+
+
+def test_failed_turn_marks_its_direction_as_insufficient():
+    es = _turn("hola buenos dias", "es", "de")
+    de = _turn("guten Tag", "de", "es")
+    references = {"d_1": es, "d_2": es, "d_3": de}
+    records = [
+        _record("d_1", es, "hola buenos dias"),
+        # failed run: error and no result
+        {"candidate": "c", "case_id": "d_2", "error": "timeout", "result": None},
+        _record("d_3", de, "guten Tag"),
+    ]
+    result = wer(records, references)
+    assert result["status"] == "INSUFFICIENT_DATA"
+    assert result["by_direction"]["es-de"]["status"] == "INSUFFICIENT_DATA"
+    assert result["by_direction"]["es-de"]["cases_without_valid_transcript"] == ["d_2"]
+    assert result["by_direction"]["de-es"]["status"] == "VALID"
+
+
+def test_direction_with_only_failed_runs_is_listed():
+    es = _turn("hola", "es", "de")
+    records = [{"candidate": "c", "case_id": "d_1", "error": "timeout"}]
+    result = wer(records, {"d_1": es})
+    assert result["by_direction"]["es-de"]["status"] == "INSUFFICIENT_DATA"
 
 # mean of turns = 0.5, corpus level = 1/10 = 0.1
 def test_corpus_level_not_mean_of_turns():
