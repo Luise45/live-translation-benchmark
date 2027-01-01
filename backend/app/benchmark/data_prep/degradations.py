@@ -61,7 +61,42 @@ def apply_noise(
     The noise is resampled to the speech sample rate and starts at a random
     offset derived from the seed. The mix is scaled down if its peak would clip.
     """
-    raise NotImplementedError
+    snr_db = params["snr_db"]
+    noise_path = params["noise_path"]
+    
+    # 1. Load and resample noise (Bugfix #1)
+    noise = _load_noise(noise_path, sr)
+    
+    # Ensure noise is at least as long as the audio
+    if len(noise) < len(audio):
+        repeat_times = (len(audio) // len(noise)) + 1
+        noise = np.tile(noise, repeat_times)
+        
+    # 2. Random start offset (Bugfix #2)
+    rng = np.random.default_rng(seed)
+    max_start = len(noise) - len(audio)
+    start_idx = rng.integers(0, max_start + 1) if max_start > 0 else 0
+    noise_segment = noise[start_idx : start_idx + len(audio)]
+    
+    # 3. Calculate SNR and scale noise
+    signal_power = np.mean(audio**2)
+    if signal_power == 0:
+        return audio.copy() # Don't add noise to silence
+        
+    target_noise_power = signal_power / (10 ** (snr_db / 10))
+    current_noise_power = np.mean(noise_segment**2)
+    
+    if current_noise_power > 0:
+        scale_factor = np.sqrt(target_noise_power / current_noise_power)
+        noise_segment = noise_segment * scale_factor
+        
+    # 4. Mix and prevent clipping
+    mixed = audio + noise_segment
+    peak = np.max(np.abs(mixed))
+    if peak > 0.99:
+        mixed = mixed * (0.99 / peak)
+        
+    return mixed
 
 
 def apply_packet_loss(
