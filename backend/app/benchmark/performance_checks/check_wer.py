@@ -53,18 +53,31 @@ def main() -> None:
     for (candidate, condition), recs in sorted(groups.items()):
         res = wer(recs, references)
         shown = "n/a" if res["wer"] is None else f"{res['wer']:.1%}"
+        
         print(
             f"{candidate:15} {condition:25} WER={shown:>7} {res['status']} "
             f"valid={res['valid_measurements']} failed={res['failed_runs']} "
             f"missing={res['missing_measurements']} no_ref={res['missing_references']}"
         )
-
+      
+        # Show each direction so a failing one isn't hidden by the overall result
+        for direction, stats in sorted(res["by_direction"].items()):
+            # wer is None when the direction has insufficient data
+            wer_text = "n/a" if stats["wer"] is None else f"{stats['wer']:.1%}"
+            print(
+                f"    {direction}: WER={wer_text} {stats['status']} "
+                f"valid={stats['valid_measurements']} "
+                f"no_transcript={stats['cases_without_valid_transcript']}"
+            )
     for r in records[: args.show]:
-        ref = references.get(r["case_id"], {}).get("source_transcript")
+        turn = references.get(r["case_id"], {})
+        ref = turn.get("source_transcript")
         hyp = (r.get("result") or {}).get("source_transcript")
+        # Use the reference language so number words are converted like in wer()
+        lang = turn.get("source_language")
         print(f"\n[{r['candidate']} {r['case_id']}]")
-        print("  REF:", normalise(ref) if ref else None)
-        print("  HYP:", normalise(hyp) if hyp else None)
+        print("  REF:", normalise(ref, lang) if ref else None)
+        print("  HYP:", normalise(hyp, lang) if hyp else None)
 
 
 if __name__ == "__main__":

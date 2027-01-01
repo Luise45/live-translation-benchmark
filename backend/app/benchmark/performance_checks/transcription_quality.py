@@ -8,6 +8,7 @@ uses:
 - jiwer
 """
 
+import re
 import unicodedata
 
 import jiwer
@@ -70,6 +71,7 @@ def normalise(text: str, lang: str | None = None) -> str:
     # rule 6
     if lang and lang.split("-")[0].lower() in NUMBER_WORD_LANGUAGES:
         text = alpha2digit(text, lang.split("-")[0].lower())
+        text = re.sub(r"[^\w\s]", " ", text)
     return " ".join("".join(f" {c} " if c.isdigit() else c for c in text).split())
 
 
@@ -139,9 +141,16 @@ def wer(records: list[dict], references: dict[str, dict]) -> dict:
             invalid += 1
             continue
         observed_cases.add(case_id)
+        # Take the direction from the reference turn, because failed runs have no
+        # result. Register it before any `continue` so no case gets lost.
+        turn = references.get(case_id, {})
+        result = record.get("result")
+        direction = _direction(turn)
+        if direction == "unknown" and isinstance(result, dict):
+            direction = _direction(result)
+        case_direction[case_id] = direction
 
         # failed candidate executions carry no transcript
-        result = record.get("result")
         if record.get("error") is not None or result is None:
             failed += 1
             continue
@@ -149,8 +158,7 @@ def wer(records: list[dict], references: dict[str, dict]) -> dict:
             invalid += 1
             continue
 
-        direction = _direction(result)
-        case_direction[case_id] = direction
+       
 
         hypothesis = result.get(HYPOTHESIS_FIELD)
         if hypothesis is None:
@@ -160,12 +168,14 @@ def wer(records: list[dict], references: dict[str, dict]) -> dict:
             invalid += 1
             continue
 
-        reference = references.get(case_id, {}).get(REFERENCE_FIELD)
-        ref_norm = normalise(reference) if isinstance(reference, str) else ""
+        reference = turn.get(REFERENCE_FIELD)
+        # Both sides need the same language, otherwise number words stay words
+        lang = turn.get("source_language") or result.get("source_language")
+        ref_norm = normalise(reference, lang) if isinstance(reference, str) else ""
         if not ref_norm:  # WER is undefined for 0 reference words
             missing_refs += 1
             continue
-        scored.append((case_id, direction, ref_norm, normalise(hypothesis)))
+        scored.append((case_id, direction, ref_norm, normalise(hypothesis, lang)))
 
     valid_cases = {case_id for case_id, *_ in scored}
     missing_cases = sorted(observed_cases - valid_cases)
