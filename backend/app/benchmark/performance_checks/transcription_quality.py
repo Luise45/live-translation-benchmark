@@ -158,8 +158,6 @@ def wer(records: list[dict], references: dict[str, dict]) -> dict:
             invalid += 1
             continue
 
-       
-
         hypothesis = result.get(HYPOTHESIS_FIELD)
         if hypothesis is None:
             missing += 1

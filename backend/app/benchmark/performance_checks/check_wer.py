@@ -53,13 +53,13 @@ def main() -> None:
     for (candidate, condition), recs in sorted(groups.items()):
         res = wer(recs, references)
         shown = "n/a" if res["wer"] is None else f"{res['wer']:.1%}"
-        
+
         print(
             f"{candidate:15} {condition:25} WER={shown:>7} {res['status']} "
             f"valid={res['valid_measurements']} failed={res['failed_runs']} "
             f"missing={res['missing_measurements']} no_ref={res['missing_references']}"
         )
-      
+
         # Show each direction so a failing one isn't hidden by the overall result
         for direction, stats in sorted(res["by_direction"].items()):
             # wer is None when the direction has insufficient data

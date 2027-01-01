@@ -4,9 +4,14 @@ import pytest
 
 from app.benchmark.performance_checks.transcription_quality import normalise, wer
 
+
 def _turn(text: str, source: str, target: str) -> dict:
     # Reference turn as found in the metadata file
-    return {"source_transcript": text, "source_language": source, "target_language": target}
+    return {
+        "source_transcript": text,
+        "source_language": source,
+        "target_language": target,
+    }
 
 
 def _record(case_id: str, turn: dict, hypothesis: str) -> dict:
@@ -16,6 +21,7 @@ def _record(case_id: str, turn: dict, hypothesis: str) -> dict:
         "case_id": case_id,
         "result": {**turn, "source_transcript": hypothesis},
     }
+
 
 def rec(case_id, text, error=None, candidate="c1", condition=None):
     """Build a record shaped like a results.jsonl line (text under "result")."""
@@ -88,6 +94,7 @@ def test_direction_with_only_failed_runs_is_listed():
     records = [{"candidate": "c", "case_id": "d_1", "error": "timeout"}]
     result = wer(records, {"d_1": es})
     assert result["by_direction"]["es-de"]["status"] == "INSUFFICIENT_DATA"
+
 
 # mean of turns = 0.5, corpus level = 1/10 = 0.1
 def test_corpus_level_not_mean_of_turns():
