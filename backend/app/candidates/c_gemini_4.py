@@ -6,6 +6,7 @@ import time
 from pathlib import Path
 from uuid import uuid4
 
+from app.benchmark.glossary import Glossary, GlossarySupport, prompt_instruction
 from app.candidates.c_gemini import (
     _load_env,
     _wav_duration_s,
@@ -39,6 +40,8 @@ class Gemini4Candidate(Candidate):
     name = "gemini_4_live_translate"
     provider = "google"
     architecture = "s2s"
+    # Live Translate has no glossary; translation terms go into the system instruction.
+    glossary_support = GlossarySupport(translation=True, translation_via_prompt=True)
 
     def __init__(self) -> None:
         _load_env()
@@ -46,6 +49,11 @@ class Gemini4Candidate(Candidate):
             TRANSLATION_GUIDANCE if os.getenv("GEMINI_4_GUIDANCE") == "1" else None
         )
         self.voice = os.getenv("GEMINI_4_VOICE", "").strip() or None
+        self.glossary: Glossary | None = None
+
+    def set_glossary(self, glossary: Glossary) -> None:
+        """Use the glossary term pairs for every following turn."""
+        self.glossary = glossary
 
     def translate(
         self, audio_path: Path, source_language: str, target_language: str
@@ -57,6 +65,10 @@ class Gemini4Candidate(Candidate):
         diagnostics = Path(debug_root) / uuid4().hex if debug_root else None
         source = to_gemini_language(source_language)
         target = to_gemini_language(target_language)
+        pairs = self.glossary.pairs_for(source, target) if self.glossary else []
+        # The guidance (if enabled) and the glossary lines are sent together.
+        parts = [self.instruction, prompt_instruction(pairs)]
+        instruction = "\n\n".join(part for part in parts if part) or None
         timestamps = {}
 
         with tempfile.TemporaryDirectory(prefix="gemini4_") as tmp:
@@ -70,7 +82,7 @@ class Gemini4Candidate(Candidate):
                 target,
                 model=MODEL,
                 voice=self.voice,
-                system_instruction=self.instruction,
+                system_instruction=instruction,
                 raw_timestamps_s=timestamps,
                 tail_s=tail_s,
                 diagnostics_dir=diagnostics,
@@ -110,7 +122,8 @@ class Gemini4Candidate(Candidate):
                     "audio_conversion": conversion,
                     "pricing": PRICING,
                     "voice": self.voice,
-                    "system_instruction": self.instruction,
+                    "system_instruction": instruction,
+                    "glossary_translation_terms": len(pairs),
                     "tail_s": tail_s,
                     "sent_input_duration_s": round(duration + tail_s, 3),
                     "diagnostics_dir": str(diagnostics) if diagnostics else None,

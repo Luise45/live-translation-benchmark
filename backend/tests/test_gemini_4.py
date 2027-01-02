@@ -193,3 +193,64 @@ def test_guidance_only_changes_session_instruction(session, monkeypatch):
     }
     assert setup == i_gemini.build_setup_message("de", model=MODEL)["setup"]
     assert "systemInstruction" not in i_gemini.build_setup_message("de")["setup"]
+
+
+def glossary_candidate():
+    from app.benchmark.glossary import Glossary
+    from app.candidates.c_gemini_4 import Gemini4Candidate
+
+    candidate = Gemini4Candidate()
+    candidate.set_glossary(
+        Glossary(
+            file="glossary.json",
+            entries=(
+                {"de": "Tarifwechsel", "en": "plan change"},
+                {"de": "Zählerstand"},
+            ),
+        )
+    )
+    return candidate
+
+
+def sent_instruction(ws):
+    setup = json.loads(ws.send.call_args_list[0].args[0])["setup"]
+    return setup.get("systemInstruction", {}).get("parts", [{}])[0].get("text")
+
+
+def test_glossary_pairs_are_sent_as_system_instruction(session):
+    path, ws = session
+    result = glossary_candidate().translate(path, "de", "en")
+
+    expected = 'Always translate "Tarifwechsel" as "plan change".'
+    assert sent_instruction(ws) == expected
+    assert result.metadata["system_instruction"] == expected
+    assert result.metadata["glossary_translation_terms"] == 1
+
+
+def test_glossary_instruction_follows_the_guidance(session, monkeypatch):
+    from app.candidates.c_gemini_4 import TRANSLATION_GUIDANCE
+
+    path, ws = session
+    monkeypatch.setenv("GEMINI_4_GUIDANCE", "1")
+    glossary_candidate().translate(path, "de", "en")
+
+    assert sent_instruction(ws) == (
+        TRANSLATION_GUIDANCE + '\n\nAlways translate "Tarifwechsel" as "plan change".'
+    )
+
+
+def test_no_glossary_instruction_without_pairs_for_the_direction(session):
+    path, ws = session
+    result = glossary_candidate().translate(path, "de", "es")
+
+    assert sent_instruction(ws) is None
+    assert result.metadata["glossary_translation_terms"] == 0
+
+
+def test_glossary_status_is_prompt_for_translation():
+    from app.benchmark.glossary import Glossary, candidate_support, glossary_status
+    from app.candidates.c_gemini_4 import Gemini4Candidate
+
+    glossary = Glossary(file="g.json", entries=({"de": "Tarif", "en": "plan"},))
+    status = glossary_status(glossary, candidate_support(Gemini4Candidate), "de", "en")
+    assert (status["stt"], status["translation"]) == ("not_supported", "prompt")
