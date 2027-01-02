@@ -294,3 +294,25 @@ def test_csv_command_writes_the_file(tmp_path, monkeypatch, capsys):
     glossary_module.main()
     assert target.read_text(encoding="utf-8") == "de,en\nTarif,plan\n"
     assert "1 terms written" in capsys.readouterr().out
+
+
+def test_prompt_instruction_has_one_line_per_term_pair():
+    from app.benchmark.glossary import prompt_instruction
+
+    assert prompt_instruction(
+        [("Tarif", "plan"), ("Zählerstand", "meter reading")]
+    ) == (
+        'Always translate "Tarif" as "plan".\n'
+        'Always translate "Zählerstand" as "meter reading".'
+    )
+    assert prompt_instruction([]) is None
+
+
+def test_prompt_support_reports_prompt_instead_of_applied():
+    from app.benchmark.glossary import Glossary, GlossarySupport
+
+    glossary = Glossary(file="g.json", entries=({"de": "Tarif", "en": "plan"},))
+    support = GlossarySupport(translation=True, translation_via_prompt=True)
+    status = glossary_status(glossary, support, "de", "en")
+    assert status["translation"] == "prompt"
+    assert status["stt"] == "not_supported"

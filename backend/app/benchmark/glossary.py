@@ -36,6 +36,8 @@ LANGUAGE_CODE = re.compile(r"^[a-z]{2,3}(-[a-z0-9]+)*$")
 
 # Status values per stage in the run record.
 APPLIED = "applied"
+# Terms sent as an instruction to the model; the model is not bound to follow it.
+PROMPT = "prompt"
 NOT_SUPPORTED = "not_supported"
 NO_TERMS = (
     "no_terms"  # supported, but the glossary has nothing for this language (pair)
@@ -48,10 +50,13 @@ class GlossarySupport:
 
     A candidate declares this as the class attribute glossary_support and implements
     set_glossary(glossary). Candidates without the attribute support neither stage.
+    translation_via_prompt marks candidates that pass translation terms only as an
+    instruction to the model; their translation status is "prompt" instead of "applied".
     """
 
     stt: bool = False
     translation: bool = False
+    translation_via_prompt: bool = False
 
 
 @dataclass(frozen=True)
@@ -169,15 +174,32 @@ def glossary_status(
         "terms": len(glossary.entries),
         "stt": _stage_status(support.stt, stt_terms),
         "stt_terms": stt_terms,
-        "translation": _stage_status(support.translation, translation_terms),
+        "translation": _stage_status(
+            support.translation,
+            translation_terms,
+            applied=PROMPT if support.translation_via_prompt else APPLIED,
+        ),
         "translation_terms": translation_terms,
     }
 
 
-def _stage_status(supported: bool, term_count: int) -> str:
+def _stage_status(supported: bool, term_count: int, applied: str = APPLIED) -> str:
     if not supported:
         return NOT_SUPPORTED
-    return APPLIED if term_count else NO_TERMS
+    return applied if term_count else NO_TERMS
+
+
+def prompt_instruction(pairs: list[tuple[str, str]]) -> str | None:
+    """Instruction text for models that accept terms only as a system instruction.
+
+    One line per term pair, e.g. 'Always translate "Tarifwechsel" as "plan change".'
+    Returns None without pairs, so no instruction is sent.
+    """
+    if not pairs:
+        return None
+    return "\n".join(
+        f'Always translate "{source}" as "{target}".' for source, target in pairs
+    )
 
 
 def to_csv(glossary: Glossary) -> str:
