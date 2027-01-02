@@ -261,8 +261,9 @@ class DeepgramSTTProvider:
                 message = ""
                 if opcode == websocket.ABNF.OPCODE_CLOSE:
                     code, details = close_details(data)
-                    # Deepgram reports streaming errors with a close code other than 1000.
-                    if code is not None and code != NORMAL_CLOSURE:
+                    # Only a close with code 1000 is a normal end. Deepgram reports streaming
+                    # errors with other codes; a dropped connection has no code at all.
+                    if code != NORMAL_CLOSURE:
                         raise RuntimeError(f"Deepgram closed the stream ({details}).")
                 elif opcode == websocket.ABNF.OPCODE_TEXT:
                     message = data.decode("utf-8")

@@ -476,3 +476,28 @@ def test_error_message_keeps_only_the_error_code(monkeypatch, tmp_path):
 
 def test_close_details_without_code():
     assert i_deepgram.close_details(b"") == (None, "WebSocket close without code")
+
+
+@pytest.mark.parametrize(
+    "frame_or_error",
+    [(CLOSE, b""), i_deepgram.websocket.WebSocketConnectionClosedException()],
+    ids=["close_without_code", "dropped_connection"],
+)
+def test_close_without_normal_code_is_an_error(monkeypatch, tmp_path, frame_or_error):
+    monkeypatch.setenv("DEEPGRAM_API_KEY", "test-key")
+    path = tmp_path / "input.wav"
+    write_wav(path)
+
+    class DroppingSocket(ClosingSocket):
+        def recv_data(self):
+            item = self.frames.get(timeout=5)
+            if isinstance(item, Exception):
+                raise item
+            return item
+
+    socket = DroppingSocket([frame_or_error])
+    monkeypatch.setattr(
+        i_deepgram.websocket, "create_connection", lambda *a, **k: socket
+    )
+    with pytest.raises(RuntimeError, match="WebSocket close without code"):
+        stream_once(path)
