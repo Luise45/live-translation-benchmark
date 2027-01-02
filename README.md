@@ -128,10 +128,14 @@ failures. Client construction is outside segment latency but inside total run ti
 No automatic retries are made for synthesis requests.
 
 Warm-up is on by default (`warm_up=True`), as for all candidates. Before the
-measurement clock starts, DeepL receives a `get_usage()` request and ElevenLabs a
-model list request (`GET /v1/models`); neither translates or synthesizes text. Keys without
-permission for these requests get an error status (for DeepL HTTP 403); the connection is open
-after that response as well, so the warm-up does not stop the run.
+measurement clock starts, DeepL translates one short word ("Hallo", about five billed
+characters per turn, not included in `metadata.usage`) and ElevenLabs receives a model
+list request (`GET /v1/models`), which synthesizes no text. DeepL keys with restricted
+permissions may only translate, so a usage or language request would be rejected; the
+short translation works with every valid key, and an invalid key fails in the warm-up,
+before any speech is sent to Deepgram. For ElevenLabs the status code is not checked: a
+key without permission for the model list gets an error status, and the connection is
+open after that response as well.
 Deepgram is not warmed up, because its WebSocket opens a new recognition session.
 `metadata.warm_up_enabled` records whether the warm-up ran. It attempts to establish
 reusable connections but cannot guarantee that a later request reuses the same
@@ -290,8 +294,9 @@ Unsupported TTS target languages (for example `bn`, `et`) fail before any paid
 call and are recorded as errors by the runner.
 Deepgram errors contain only the status code and Deepgram's error code, not the error
 message: a rejected connection as `HTTP <status>, <err_code>`, an error during streaming
-as `WebSocket <close code>, <code>` (for example `WebSocket 1011, NET-0000`). A close
-code other than 1000 counts as an error, so a broken stream is not recorded as a result.
+as `WebSocket <close code>, <code>` (for example `WebSocket 1011, NET-0000`). Only a
+close with code 1000 is a normal end; any other code and a dropped connection without a
+code count as an error, so a broken stream is not recorded as a result.
 
 ### Cascade costs per stage
 
