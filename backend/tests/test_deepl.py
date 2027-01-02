@@ -215,3 +215,30 @@ def test_without_glossary_translation_sends_none(monkeypatch):
     provider.close()
 
     assert options_seen[0]["glossary"] is None
+
+
+def test_failed_glossary_deletion_warns_and_still_closes(monkeypatch):
+    import pytest
+
+    monkeypatch.setenv("DEEPL_API_KEY", "test-key")
+    closed = []
+
+    class FakeClient:
+        def __init__(self, api_key, **options):
+            pass
+
+        def create_multilingual_glossary(self, name, dictionaries):
+            return "glossary-1"
+
+        def delete_multilingual_glossary(self, glossary):
+            raise i_deepl.deepl.ConnectionException("no connection")
+
+        def close(self):
+            closed.append(True)
+
+    monkeypatch.setattr(i_deepl.deepl, "DeepLClient", FakeClient)
+    provider = i_deepl.DeepLTranslationProvider()
+    provider.use_glossary({"Tarif": "plan"}, source_language="de", target_language="en")
+    with pytest.warns(UserWarning, match="could not be deleted"):
+        provider.close()
+    assert closed == [True]

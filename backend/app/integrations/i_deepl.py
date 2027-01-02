@@ -1,6 +1,7 @@
 """DeepL translation with one reusable client per streaming run."""
 
 import os
+import warnings
 
 import deepl
 
@@ -71,12 +72,21 @@ class DeepLTranslationProvider:
         self.close()
 
     def close(self) -> None:
-        """Delete the glossary of this run and release the HTTP session."""
+        """Delete the glossary of this run and release the HTTP session.
+
+        A failed deletion does not fail the turn, because the translation is already
+        done; it is reported as a warning, as the glossary stays in the DeepL account.
+        """
         if self._client is None:
             return
         try:
             if self._glossary is not None:
                 self._client.delete_multilingual_glossary(self._glossary)
+        except deepl.DeepLException as exc:
+            warnings.warn(
+                f"DeepL glossary could not be deleted ({type(exc).__name__}).",
+                stacklevel=2,
+            )
         finally:
             self._glossary = None
             self._client.close()
