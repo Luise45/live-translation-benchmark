@@ -340,3 +340,50 @@ def test_two_regional_codes_of_one_language_in_one_term_are_rejected(tmp_path):
         load_glossary(
             write(tmp_path, {"terms": [{"en-US": "plan", "en-GB": "tariff"}]})
         )
+
+
+def test_glossary_rejected_by_a_candidate_leaves_no_run_folder(tmp_path, monkeypatch):
+    class Strict(TermCandidate):
+        def set_glossary(self, glossary):
+            raise ValueError("glossary not accepted")
+
+    monkeypatch.setattr(runner, "load_candidate", lambda name: Strict())
+    glossary = load_glossary(write(tmp_path, {"terms": TERMS}))
+    config = BenchmarkConfig(
+        candidates=["terms"],
+        cases=[BenchmarkCase("d1_t01", tmp_path / "in.wav", "de", "es")],
+        repetitions=1,
+        output_dir=tmp_path / "results",
+    )
+    with pytest.raises(ValueError, match="not accepted"):
+        runner.run_benchmark(config, glossary=glossary)
+    assert not (tmp_path / "results").exists()
+
+
+def test_cli_reports_a_rejected_glossary_without_traceback(
+    tmp_path, monkeypatch, capsys
+):
+    path = write(tmp_path, {"terms": TERMS})
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "runner",
+            "--candidates",
+            "mock_s2s",
+            "--metadata",
+            "x.json",
+            "--glossary",
+            str(path),
+        ],
+    )
+    monkeypatch.setattr(runner, "load_cases_from_metadata", lambda path: [])
+
+    def reject(*args, **kwargs):
+        raise ValueError("GOOGLE_TRANSLATE_GLOSSARY_ID is not set")
+
+    monkeypatch.setattr(runner, "run_benchmark", reject)
+    with pytest.raises(SystemExit) as exc_info:
+        runner.main()
+    assert exc_info.value.code == 2
+    assert "GOOGLE_TRANSLATE_GLOSSARY_ID" in capsys.readouterr().err

@@ -78,17 +78,17 @@ def run_benchmark(
     conditions = conditions or []
     if degrade_speakers is None:
         degrade_speakers = Level(name="", cases=[]).degrade_speakers
-    run_dir = config.output_dir / (
-        datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_%f") + "_" + uuid4().hex[:8]
-    )
-    (run_dir / "audio").mkdir(parents=True, exist_ok=False)
-
-    # Load candidates before starting cases so configuration errors fail early.
+    # Load candidates and hand over the glossary before creating the run folder, so
+    # configuration errors fail early and leave no empty run behind.
     candidates = {name: load_candidate(name) for name in config.candidates}
     supports = {
         name: _prepare_glossary(candidate, glossary)
         for name, candidate in candidates.items()
     }
+    run_dir = config.output_dir / (
+        datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_%f") + "_" + uuid4().hex[:8]
+    )
+    (run_dir / "audio").mkdir(parents=True, exist_ok=False)
 
     # Store speaker, direction and dialogue per case; reference translations are not sent to providers.
     (run_dir / "cases.json").write_text(
@@ -485,16 +485,19 @@ def main() -> None:
             parser.error(
                 "Use one of: --level, --metadata, or --audio with --source and --target"
             )
-        records = run_benchmark(
-            BenchmarkConfig(
-                candidates=args.candidates,
-                cases=cases,
-                repetitions=args.repetitions
-                or 1,  # default 1 if --repetitions was not passed
-                output_dir=args.output_dir,
-            ),
-            glossary=glossary,
-        )
+        try:
+            records = run_benchmark(
+                BenchmarkConfig(
+                    candidates=args.candidates,
+                    cases=cases,
+                    repetitions=args.repetitions
+                    or 1,  # default 1 if --repetitions was not passed
+                    output_dir=args.output_dir,
+                ),
+                glossary=glossary,
+            )
+        except ValueError as exc:  # config error, raised before any API call
+            parser.error(str(exc))
     failed = sum(1 for r in records if r.error)
     print(f"{len(records)} runs, {failed} failed")
     raise SystemExit(1 if failed else 0)
