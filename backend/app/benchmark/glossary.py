@@ -91,6 +91,11 @@ def _normalise(language: str) -> str:
     return language.strip().lower()
 
 
+def base_language(language: str) -> str:
+    """Base language code, e.g. "de" for "de-DE" or "en_US"."""
+    return _normalise(language).replace("_", "-").split("-")[0]
+
+
 def load_glossary(path: Path) -> Glossary:
     """Read and validate a glossary file; raise ValueError with the reason if it is invalid."""
     try:
@@ -167,8 +172,10 @@ def glossary_status(
     """Glossary information for one run record; None when no glossary was given."""
     if glossary is None:
         return None
-    stt_terms = len(glossary.terms_for(source_language))
-    translation_terms = len(glossary.pairs_for(source_language, target_language))
+    # Base codes ("de" for "de-DE"), as the candidates use them per turn.
+    source, target = base_language(source_language), base_language(target_language)
+    stt_terms = len(glossary.terms_for(source))
+    translation_terms = len(glossary.pairs_for(source, target))
     return {
         "file": glossary.file,
         "terms": len(glossary.entries),

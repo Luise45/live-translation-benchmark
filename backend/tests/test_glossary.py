@@ -316,3 +316,13 @@ def test_prompt_support_reports_prompt_instead_of_applied():
     status = glossary_status(glossary, support, "de", "en")
     assert status["translation"] == "prompt"
     assert status["stt"] == "not_supported"
+
+
+def test_status_uses_base_language_codes():
+    from app.benchmark.glossary import Glossary, GlossarySupport
+
+    glossary = Glossary(file="g.json", entries=({"de": "Tarif", "en": "plan"},))
+    support = GlossarySupport(stt=True, translation=True)
+    status = glossary_status(glossary, support, "de-DE", "en_US")
+    assert (status["stt_terms"], status["translation_terms"]) == (1, 1)
+    assert (status["stt"], status["translation"]) == ("applied", "applied")
