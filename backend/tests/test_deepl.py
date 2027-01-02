@@ -1,3 +1,5 @@
+import pytest
+
 from app.integrations import i_deepl
 
 
@@ -115,62 +117,57 @@ def test_provider_requires_explicit_language_direction(monkeypatch):
         i_deepl.DeepLTranslationProvider().translate("text")
 
 
-def test_warm_up_is_explicit_and_uses_usage_request(monkeypatch):
+def test_warm_up_is_explicit_and_translates_one_short_word(monkeypatch):
     from types import SimpleNamespace
 
     import pytest
 
     monkeypatch.setenv("DEEPL_API_KEY", "test-placeholder")
     calls = []
+
+    def translate_text(text, **options):
+        calls.append(("translate", text, options))
+        return SimpleNamespace(text="Hello")
+
     monkeypatch.setattr(
         i_deepl.deepl,
         "DeepLClient",
         lambda *a, **k: SimpleNamespace(
-            get_usage=lambda: calls.append("usage"),
-            close=lambda: calls.append("close"),
+            translate_text=translate_text, close=lambda: calls.append("close")
         ),
     )
     with i_deepl.DeepLTranslationProvider() as provider:
         assert calls == []
         provider.warm_up()
-        assert calls == ["usage"]
-    assert calls == ["usage", "close"]
+        assert calls == [
+            ("translate", "Hallo", {"source_lang": "DE", "target_lang": "EN-US"})
+        ]
+    assert calls[-1] == "close"
     with pytest.raises(RuntimeError, match="closed"):
         provider.warm_up()
 
 
-def test_warm_up_does_not_fail_when_the_key_may_not_read_usage(monkeypatch):
+@pytest.mark.parametrize(
+    "error",
+    [
+        i_deepl.deepl.AuthorizationException("Forbidden", http_status_code=403),
+        i_deepl.deepl.ConnectionException("no connection"),
+    ],
+    ids=["invalid_key", "no_connection"],
+)
+def test_warm_up_reports_errors_before_the_measurement(monkeypatch, error):
     from types import SimpleNamespace
 
     monkeypatch.setenv("DEEPL_API_KEY", "test-placeholder")
 
-    def forbidden():
-        raise i_deepl.deepl.AuthorizationException("Forbidden")
+    def fail(text, **options):
+        raise error
 
     monkeypatch.setattr(
         i_deepl.deepl,
         "DeepLClient",
-        lambda *a, **k: SimpleNamespace(get_usage=forbidden, close=lambda: None),
+        lambda *a, **k: SimpleNamespace(translate_text=fail, close=lambda: None),
     )
     with i_deepl.DeepLTranslationProvider() as provider:
-        provider.warm_up()
-
-
-def test_warm_up_still_reports_other_errors(monkeypatch):
-    from types import SimpleNamespace
-
-    import pytest
-
-    monkeypatch.setenv("DEEPL_API_KEY", "test-placeholder")
-
-    def unavailable():
-        raise i_deepl.deepl.ConnectionException("no connection")
-
-    monkeypatch.setattr(
-        i_deepl.deepl,
-        "DeepLClient",
-        lambda *a, **k: SimpleNamespace(get_usage=unavailable, close=lambda: None),
-    )
-    with i_deepl.DeepLTranslationProvider() as provider:
-        with pytest.raises(i_deepl.deepl.ConnectionException):
+        with pytest.raises(type(error)):
             provider.warm_up()
