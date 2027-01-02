@@ -119,13 +119,14 @@ def fake_i_gemini(monkeypatch):
     i_gemini = importlib.import_module("app.integrations.i_gemini")
     calls = []
 
-    def fake_translate(audio_path, output_path, target_language):
+    def fake_translate(audio_path, output_path, target_language, **options):
         with wave.open(str(audio_path)) as w:
             calls.append(
                 {
                     "rate": w.getframerate(),
                     "channels": w.getnchannels(),
                     "target": target_language,
+                    "system_instruction": options.get("system_instruction"),
                 }
             )
         # 0.5 s translated "audio" at 24 kHz
@@ -155,7 +156,9 @@ def test_both_directions(fake_i_gemini, tmp_path, source, target):
     result = c_gemini.GeminiCandidate().translate(audio, source, target)
 
     # the integration got 16 kHz mono and the right target language
-    assert fake_i_gemini == [{"rate": 16000, "channels": 1, "target": target}]
+    assert fake_i_gemini == [
+        {"rate": 16000, "channels": 1, "target": target, "system_instruction": None}
+    ]
 
     # shared result format
     assert result.candidate == "gemini_s2s"
@@ -195,3 +198,46 @@ def test_runner_knows_gemini():
 
     assert "gemini_s2s" in available_candidates()
     assert isinstance(load_candidate("gemini_s2s"), c_gemini.GeminiCandidate)
+
+
+def test_glossary_pairs_are_sent_as_system_instruction(fake_i_gemini, tmp_path):
+    from app.benchmark.glossary import Glossary
+
+    glossary = Glossary(
+        file="glossary.json",
+        entries=(
+            {"de": "Tarifwechsel", "en": "plan change"},
+            {"de": "Zählerstand"},
+        ),
+    )
+    candidate = c_gemini.GeminiCandidate()
+    candidate.set_glossary(glossary)
+    result = candidate.translate(
+        write_wav(tmp_path / "in.wav", 16000, 1), "de-DE", "en-US"
+    )
+
+    assert fake_i_gemini[0]["system_instruction"] == (
+        'Always translate "Tarifwechsel" as "plan change".'
+    )
+    assert result.metadata["glossary_translation_terms"] == 1
+
+
+def test_no_instruction_without_pairs_for_the_direction(fake_i_gemini, tmp_path):
+    from app.benchmark.glossary import Glossary
+
+    candidate = c_gemini.GeminiCandidate()
+    candidate.set_glossary(Glossary(file="g.json", entries=({"de": "Zählerstand"},)))
+    result = candidate.translate(write_wav(tmp_path / "in.wav", 16000, 1), "de", "en")
+
+    assert fake_i_gemini[0]["system_instruction"] is None
+    assert result.metadata["glossary_translation_terms"] == 0
+
+
+def test_glossary_status_is_prompt_for_translation():
+    from app.benchmark.glossary import Glossary, candidate_support, glossary_status
+
+    glossary = Glossary(file="g.json", entries=({"de": "Tarif", "en": "plan"},))
+    support = candidate_support(c_gemini.GeminiCandidate)
+    status = glossary_status(glossary, support, "de", "en")
+    assert (status["stt"], status["translation"]) == ("not_supported", "prompt")
+    assert glossary_status(glossary, support, "de", "es")["translation"] == "no_terms"

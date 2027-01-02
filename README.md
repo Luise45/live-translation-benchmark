@@ -395,6 +395,7 @@ recognition (`stt`) and translation (`translation`):
 | `applied` | the candidate supports terms for this stage and the glossary has terms for the language (pair) |
 | `not_supported` | the candidate does not support terms for this stage |
 | `no_terms` | supported, but the glossary has no terms for this language (pair) |
+| `prompt` | the terms were sent as an instruction to the model, which is not bound to follow it (translation only) |
 
 `stt_terms` and `translation_terms` give the number of terms used for the turn. The
 glossary used is copied to `glossary.json` in the run folder.
@@ -410,6 +411,7 @@ Candidates without this declaration are recorded as `not_supported` for both sta
 | `cascade_soniox` | Soniox context `terms` | Soniox context `translation_terms` (source and target term) |
 | `cascade_google` | Google STT speech adaptation (inline phrase set, up to 1,000 phrases) | Cloud Translation glossary set in `GOOGLE_TRANSLATE_GLOSSARY_ID`, created beforehand |
 | `azure_live_interpreter` | Azure Speech phrase list (up to 70,000 characters) | `not_supported` (Live Interpreter has no translation glossary) |
+| `gemini_s2s` | `not_supported` | `prompt`: term pairs in the system instruction (`systemInstruction`) |
 | `openai_s2s` | `not_supported` | `not_supported` (the translation endpoint for `gpt-realtime-translate` only accepts the target language and the transcription model, no instructions or glossary) |
 | all other candidates | `not_supported` | `not_supported` |
 
@@ -473,6 +475,15 @@ Azure documentation describes phrase lists for real-time transcription and does 
 mention speech translation or Live Interpreter.
 The status `applied` means that the terms were passed to the service; an effect on
 recognition has not been shown for Live Interpreter yet.
+
+Gemini Live Translate has no glossary. `gemini_s2s` sends the term pairs of the direction
+as a system instruction, one line per pair (`Always translate "phone bill" as
+"Handyrechnung".`), built by `prompt_instruction()` in `app/benchmark/glossary.py`. The
+model may not follow every line, so the translation status is `prompt`, not `applied`.
+`metadata.glossary_translation_terms` gives the number of pairs and
+`metadata.system_instruction` the text sent. The Gemini API documentation lists
+instructions as unsupported for Live Translate; a test with d1 showed that the model uses
+them.
 
 ### Language support
 

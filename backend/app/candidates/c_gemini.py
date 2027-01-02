@@ -33,6 +33,7 @@ from dotenv import load_dotenv
 from scipy.signal import resample_poly
 
 from app.benchmark.costs import calculate_costs, load_price_config, total_usd
+from app.benchmark.glossary import Glossary, GlossarySupport, prompt_instruction
 from app.core.interfaces import Candidate, CandidateResult
 
 MODEL = "gemini-3.5-live-translate-preview"
@@ -214,10 +215,17 @@ class GeminiCandidate(Candidate):
     name = "gemini_s2s"
     provider = "google"
     architecture = "s2s"
+    # Live Translate has no glossary; translation terms go into the system instruction.
+    glossary_support = GlossarySupport(translation=True, translation_via_prompt=True)
 
     def __init__(self) -> None:
         _load_env()
         self.price_config = load_price_config(self.name)
+        self.glossary: Glossary | None = None
+
+    def set_glossary(self, glossary: Glossary) -> None:
+        """Use the glossary term pairs for every following turn."""
+        self.glossary = glossary
 
     def translate(
         self,
@@ -235,6 +243,12 @@ class GeminiCandidate(Candidate):
         # 2. Gemini detects the source language itself; we only normalise it
         gemini_source = to_gemini_language(source_language)
         gemini_target = to_gemini_language(target_language)
+        pairs = (
+            self.glossary.pairs_for(gemini_source, gemini_target)
+            if self.glossary
+            else []
+        )
+        instruction = prompt_instruction(pairs)
 
         with tempfile.TemporaryDirectory(prefix="c_gemini_") as tmp:
             work_dir = Path(tmp)
@@ -250,6 +264,7 @@ class GeminiCandidate(Candidate):
                 prepared_path,
                 output_path,
                 gemini_target,
+                system_instruction=instruction,
             )
             total_ms = (time.perf_counter() - start) * 1000.0
             # fair comparison: do not count the idle wait at the end
@@ -287,6 +302,8 @@ class GeminiCandidate(Candidate):
                 "latency": latency,
                 "requested_source_language": source_language,
                 "requested_target_language": target_language,
+                "glossary_translation_terms": len(pairs),
+                "system_instruction": instruction,
                 "costs": costs,
             },
         )
