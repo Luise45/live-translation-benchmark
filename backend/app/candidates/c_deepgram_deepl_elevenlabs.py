@@ -6,7 +6,7 @@ and the segment texts into transcripts.
 time_to_first_audio_ms: input send start to the first non-silent ElevenLabs
 chunk (threshold i_openai.SILENCE_PEAK, as in the OpenAI candidate).
 completion_lag_ms: end of input sending to the end of the last TTS segment.
-total_processing_time_ms: starts after client setup and optional warm-up.
+total_processing_time_ms: starts after client setup and warm-up (on by default).
 metadata also holds the first chunk of any content, the first complete
 segment and the total including setup.
 """
@@ -32,7 +32,11 @@ from app.core.models import (
     SynthesizedSegment,
     TranslatedSegment,
 )
-from app.integrations.i_deepgram import DeepgramSTTProvider, normalize_language
+from app.integrations.i_deepgram import (
+    DEFAULT_ENDPOINTING_MS,
+    DeepgramSTTProvider,
+    normalize_language,
+)
 from app.integrations.i_deepl import DeepLTranslationProvider
 from app.integrations.i_elevenlabs import MODEL_ID as TTS_MODEL_ID
 from app.integrations.i_elevenlabs import (
@@ -108,11 +112,12 @@ class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
     def __init__(
         self,
         *,
-        warm_up: bool = False,
+        warm_up: bool = True,
         smart_format: bool = True,
         tts_timeout_seconds: float = 10.0,
         tts_speed: float | None = None,
         segment_pause_ms: float | None = None,
+        endpointing_ms: float | None = None,
     ) -> None:
         _load_env()
         self.warm_up = warm_up
@@ -132,6 +137,19 @@ class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
             or not 0 <= self.segment_pause_ms <= 2000
         ):
             raise ValueError("Segment pause must be between 0 and 2000 ms.")
+        # Optional .env setting DEEPGRAM_ENDPOINTING_MS (whole ms, default 300).
+        endpointing = (
+            endpointing_ms
+            if endpointing_ms is not None
+            else env_float("DEEPGRAM_ENDPOINTING_MS", DEFAULT_ENDPOINTING_MS)
+        )
+        if (
+            not math.isfinite(endpointing)
+            or endpointing != int(endpointing)
+            or endpointing <= 0
+        ):
+            raise ValueError("Endpointing must be a positive whole number of ms.")
+        self.endpointing_ms = int(endpointing)
         self.price_config = load_price_config(self.name)
 
     def translate(
@@ -154,34 +172,45 @@ class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
         skipped_segments: list[dict[str, object]] = []
         first_chunk_at: float | None = None
         first_audible_chunk_at: float | None = None
+        last_audible_chunk_at: float | None = None
         first_segment_at: float | None = None
         last_segment_at: float | None = None
+        playback_end = 0.0
         tts_characters = 0
         tts_audio_seconds = 0.0
         started_at = 0.0
 
         def receive_chunk(segment: TranslatedSegment, chunk: bytes) -> None:
-            nonlocal first_chunk_at, first_audible_chunk_at
+            nonlocal first_chunk_at, first_audible_chunk_at, last_audible_chunk_at
             received_at = time.perf_counter() - started_at
             if first_chunk_at is None:
                 first_chunk_at = received_at
-            if first_audible_chunk_at is None and is_audible(chunk):
-                first_audible_chunk_at = received_at
+            if is_audible(chunk):
+                if first_audible_chunk_at is None:
+                    first_audible_chunk_at = received_at
+                last_audible_chunk_at = received_at
 
         def receive_audio(segment: SynthesizedSegment) -> None:
             nonlocal \
                 first_segment_at, \
                 last_segment_at, \
+                playback_end, \
                 tts_characters, \
                 tts_audio_seconds
+            now = time.perf_counter() - started_at
             if first_segment_at is None:
-                first_segment_at = time.perf_counter() - started_at
+                first_segment_at = now
             # Same clock as Deepgram's audio_finished_at_seconds (relative to started_at).
             last_segment_at = max(last_segment_at or 0.0, segment.completed_at_seconds)
+            with wave.open(BytesIO(segment.audio), "rb") as audio:
+                duration = audio.getnframes() / audio.getframerate()
+            # Simulated playback: a segment starts when it has arrived and the previous
+            # one (plus the configured pause) has finished, as in the Google cascade.
+            pause = self.segment_pause_ms / 1000.0 if audio_segments else 0.0
+            playback_end = max(playback_end + pause, now) + duration
             audio_segments.append(segment.audio)
             tts_characters += len(segment.source.text)
-            with wave.open(BytesIO(segment.audio), "rb") as audio:
-                tts_audio_seconds += audio.getnframes() / audio.getframerate()
+            tts_audio_seconds += duration
             audio_timings.append(
                 {
                     "segment_id": segment.source.source.segment_id,
@@ -196,7 +225,9 @@ class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
                 {"segment_id": segment.segment_id, "reason": reason}
             )
 
-        stt_provider = DeepgramSTTProvider(smart_format=self.smart_format)
+        stt_provider = DeepgramSTTProvider(
+            smart_format=self.smart_format, endpointing_ms=self.endpointing_ms
+        )
         preparation_started = time.perf_counter()
         with ExitStack() as resources:
             # Create TTS first so unsupported languages fail before any API call.
@@ -208,8 +239,10 @@ class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
             resources.callback(tts_provider.close)
             translation_provider = DeepLTranslationProvider()
             resources.callback(translation_provider.close)
+            # Open the DeepL and ElevenLabs connections before the measurement starts.
             if self.warm_up:
                 translation_provider.warm_up()
+                tts_provider.warm_up()
             started_at = time.perf_counter()
             translated_segments = run_cascade(
                 audio_path,
@@ -240,6 +273,17 @@ class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
         completion_lag_ms = (
             _ms(last_segment_at - input_end)
             if last_segment_at is not None and input_end is not None
+            else None
+        )
+        # End of input to the first audible output and to the end of simulated playback.
+        turn_gap_ms = (
+            _ms(first_audible_chunk_at - input_end)
+            if first_audible_chunk_at is not None and input_end is not None
+            else None
+        )
+        tail_latency_ms = (
+            _ms(playback_end - input_end)
+            if audio_segments and input_end is not None
             else None
         )
 
@@ -288,6 +332,11 @@ class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
             translated_transcript=translated_transcript or None,
             translated_audio=translated_audio,
             time_to_first_audio_ms=_ms(since_input(first_audible_chunk_at)),
+            # Timeline in seconds since the input started (source_start = 0).
+            source_start=0.0,
+            source_end=since_input(input_end),
+            first_target_audio=since_input(first_audible_chunk_at),
+            target_end=since_input(last_audible_chunk_at),
             total_processing_time_ms=(finished_at - started_at) * 1000.0,
             candidate=self.name,
             model=f"{STT_MODEL_ID} + deepl + {TTS_MODEL_ID}",
@@ -300,13 +349,17 @@ class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
                 "silence_peak": SILENCE_PEAK,
                 "time_to_first_chunk_ms": _ms(since_input(first_chunk_at)),
                 "time_to_first_complete_segment_ms": _ms(since_input(first_segment_at)),
+                "turn_gap_ms": turn_gap_ms,
                 "completion_lag_ms": completion_lag_ms,
+                "tail_latency_ms": tail_latency_ms,
                 "setup_ms": (started_at - preparation_started) * 1000.0,
                 "total_including_setup_ms": (finished_at - preparation_started)
                 * 1000.0,
                 "warm_up_enabled": self.warm_up,
                 "tts_speed": self.tts_speed,
+                "tts_voice": tts_provider.voice_id,
                 "segment_pause_ms": self.segment_pause_ms,
+                "endpointing_ms": self.endpointing_ms,
                 "deepl_target_language": deepl_target,
                 "requested_source_language": source_language,
                 "requested_target_language": target_language,

@@ -4,6 +4,9 @@ import os
 
 import deepl
 
+# Short text for the warm-up request; DeepL bills about five characters per turn.
+WARM_UP_TEXT = "Hallo"
+
 
 class DeepLTranslationProvider:
     """DeepL client for sequential calls from one translation worker.
@@ -18,7 +21,7 @@ class DeepLTranslationProvider:
         api_key = (os.getenv("DEEPL_API_KEY") or "").strip()
         if not api_key:
             raise RuntimeError("Missing environment variable: DEEPL_API_KEY")
-        # Client setup is outside segment timing. Warm-up is opt-in via warm_up().
+        # Client setup is outside segment timing; the cascade calls warm_up() before it.
         # Disable retries so failures remain visible in benchmark measurements.
         self._client = deepl.DeepLClient(api_key, timeout_s=10, max_retries=0)
 
@@ -39,10 +42,15 @@ class DeepLTranslationProvider:
         return result.text
 
     def warm_up(self) -> None:
-        """Send a usage request to open the connection before measurement; translates no text."""
+        """Translate one short word before measurement to open the connection.
+
+        A usage or language request is not enough, because keys with restricted
+        permissions may only translate. A short translation works with every valid key,
+        and an invalid key fails here, before any speech is sent to STT.
+        """
         if self._client is None:
             raise RuntimeError("DeepL translator is closed.")
-        self._client.get_usage()
+        self._client.translate_text(WARM_UP_TEXT, source_lang="DE", target_lang="EN-US")
 
     def __enter__(self) -> "DeepLTranslationProvider":
         return self
