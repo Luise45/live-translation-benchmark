@@ -397,12 +397,15 @@ recognition (`stt`) and translation (`translation`):
 | `no_terms` | supported, but the glossary has no terms for this language (pair) |
 | `prompt` | the terms were sent as an instruction to the model, which is not bound to follow it (translation only) |
 
-`stt_terms` and `translation_terms` give the number of terms used for the turn. The
+`stt_terms` and `translation_terms` give the number of terms used for the turn. Language
+codes are reduced to the base code (`de` for `de-DE`), as in the candidates. The
 glossary used is copied to `glossary.json` in the run folder.
 
 A candidate supports terms by declaring `glossary_support = GlossarySupport(stt=..., translation=...)`
 (`app/benchmark/glossary.py`) and implementing `set_glossary(glossary)`; it then reads
 `glossary.terms_for(language)` and `glossary.pairs_for(source, target)` per turn.
+Candidates that can pass translation terms only as an instruction to the model also set
+`translation_via_prompt=True`; their translation status is then `prompt`.
 Candidates without this declaration are recorded as `not_supported` for both stages.
 
 | Candidate | Recognition (`stt`) | Translation (`translation`) |
@@ -416,18 +419,20 @@ Candidates without this declaration are recorded as `not_supported` for both sta
 | `openai_s2s` | `not_supported` | `not_supported` (the translation endpoint for `gpt-realtime-translate` only accepts the target language and the transcription model, no instructions or glossary) |
 | all other candidates | `not_supported` | `not_supported` |
 
-In the Deepgram cascade, `metadata.glossary_keyterms` and
-`metadata.glossary_translation_entries` give the number of terms sent per turn; in the
-Soniox cascade, `metadata.glossary_terms` and `metadata.glossary_translation_terms`.
+In all candidates with glossary support, `metadata.glossary_stt_terms` and
+`metadata.glossary_translation_terms` give the number of terms sent per turn.
 Soniox accepts a context of up to about 8,000 tokens and rejects larger ones with an
 error.
 
-In the Google cascade, `metadata.glossary_stt_terms` and
-`metadata.glossary_translation_terms` give the number of terms per turn and
-`metadata.translate_glossary_id` the Cloud Translation glossary used (`null` when the
-glossary file has no entries for the direction). Chirp 3 accepts at most 1,000 phrases
-per request and ignores boost values; a glossary with more terms in one language is
-rejected before the run.
+The DeepL key needs permission to create glossaries. Keys without it get HTTP 403 when
+the glossary is created, and every turn with translation terms fails. If a glossary
+cannot be deleted after the turn, the turn is kept and a warning is shown; the glossary
+then stays in the DeepL account.
+
+In the Google cascade, `metadata.translate_glossary_id` gives the Cloud Translation
+glossary used (`null` when the glossary file has no entries for the direction). Chirp 3
+accepts at most 1,000 phrases per request and ignores boost values; a glossary with more
+terms in one language is rejected before the run.
 
 Unlike the other candidates, Cloud Translation cannot take the terms with the request.
 The glossary is a resource in the Google Cloud project and has to be created once from
@@ -471,21 +476,19 @@ file changes, create a new Cloud Translation glossary and update the ID.
 
 In Azure Live Interpreter, the terms of the source language from the dialogue metadata
 are added as a phrase list (`PhraseListGrammar`), because the service detects the spoken
-language itself. `metadata.glossary_stt_terms` gives the number of terms per turn. The
-Azure documentation describes phrase lists for real-time transcription and does not
-mention speech translation or Live Interpreter.
+language itself. The Azure documentation describes phrase lists for real-time
+transcription and does not mention speech translation or Live Interpreter.
 The status `applied` means that the terms were passed to the service; an effect on
 recognition has not been shown for Live Interpreter yet.
 
-Gemini Live Translate has no glossary. `gemini_s2s` and `gemini_4_live_translate` send the
-term pairs of the direction as a system instruction, one line per pair (`Always translate "phone bill" as
-"Handyrechnung".`), built by `prompt_instruction()` in `app/benchmark/glossary.py`. The
-model may not follow every line, so the translation status is `prompt`, not `applied`.
-`metadata.glossary_translation_terms` gives the number of pairs and
-`metadata.system_instruction` the text sent. In `gemini_4_live_translate` the glossary
-lines follow the translation guidance when `GEMINI_4_GUIDANCE=1`. The Gemini API documentation lists
-instructions as unsupported for Live Translate; a test with d1 showed that the model uses
-them.
+Gemini Live Translate has no glossary. `gemini_s2s` and `gemini_4_live_translate` send
+the term pairs of the direction as a system instruction, one line per pair
+(`Always translate "phone bill" as "Handyrechnung".`), built by `prompt_instruction()` in
+`app/benchmark/glossary.py`. The model may not follow every line, so the translation
+status is `prompt`, not `applied`. `metadata.system_instruction` gives the text sent. In
+`gemini_4_live_translate` the glossary lines follow the translation guidance when
+`GEMINI_4_GUIDANCE=1`. The Gemini API documentation lists instructions as unsupported for
+Live Translate; a test with d1 showed that the model uses them.
 
 ### Language support
 
