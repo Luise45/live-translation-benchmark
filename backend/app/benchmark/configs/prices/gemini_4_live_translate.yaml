@@ -1,0 +1,26 @@
+# Paid-tier audio estimate. Actual usage and free-tier charges can differ.
+candidate: gemini_4_live_translate
+retrieved: 2026-12-27
+stages:
+  input_audio:
+    provider: google
+    model: gemini-4-live-translate
+    plan: Gemini API, paid tier
+    billing: tokens_per_million
+    unit_price: 3.50
+    currency: USD
+    vat_included: false
+    audio_tokens_per_second: 25
+    note: Includes silence sent after the recording.
+    source: https://ai.google.dev/gemini-api/docs/pricing#gemini-4-live-translate
+  output_audio:
+    provider: google
+    model: gemini-4-live-translate
+    plan: Gemini API, paid tier
+    billing: tokens_per_million
+    unit_price: 21.00
+    currency: USD
+    vat_included: false
+    audio_tokens_per_second: 25
+    note: Includes received silence trimmed from the saved WAV.
+    source: https://ai.google.dev/gemini-api/docs/pricing#gemini-4-live-translate

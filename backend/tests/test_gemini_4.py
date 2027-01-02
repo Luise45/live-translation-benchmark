@@ -95,6 +95,11 @@ def test_runner(session, monkeypatch, source, target, voice):
     assert result["cost_usd"] == round(25 * (0.15 * 3.5 + 0.1 * 21) / 1e6, 6)
     meta = result["metadata"]
     assert meta["status"] == "ok"
+    assert meta["usage_estimated"] is True
+    assert meta["usage"]["input_audio"] == {"audio_seconds": 0.15, "tokens": 3.75}
+    assert meta["usage"]["output_audio"] == {"audio_seconds": 0.1, "tokens": 2.5}
+    totals = meta["costs"]["total_by_currency"]
+    assert round(totals["USD"], 6) == result["cost_usd"]
     times = meta["raw_timestamps_s"]
     assert times["input_start"] < times["input_end"] <= times["first_speech_audio"]
     assert result["time_to_first_audio_ms"] >= 0
@@ -155,6 +160,10 @@ def test_tail_and_full_recording(session, monkeypatch):
     assert result.cost_usd == round(25 * (3.15 * 3.5 + 0.2 * 21) / 1e6, 6)
     meta = result.metadata
     assert meta["sent_input_duration_s"] == 3.15
+    assert meta["usage"]["input_audio"]["tokens"] == pytest.approx(3.15 * 25)
+    assert meta["usage"]["output_audio"]["tokens"] == 5
+    assert meta["costs"]["complete"]
+    assert meta["costs"]["stages"]["output_audio"]["cost"] == pytest.approx(5 * 21e-6)
     assert meta["voice"] == "Kore"
     timing = meta["raw_timestamps_s"]
     assert timing["input_end"] - timing["recording_end"] == pytest.approx(3, abs=0.3)
@@ -193,3 +202,52 @@ def test_guidance_only_changes_session_instruction(session, monkeypatch):
     }
     assert setup == i_gemini.build_setup_message("de", model=MODEL)["setup"]
     assert "systemInstruction" not in i_gemini.build_setup_message("de")["setup"]
+
+
+def test_unpriced_audio_keeps_usage(session, monkeypatch):
+    from app.candidates import c_gemini_4
+
+    monkeypatch.setattr(c_gemini_4, "load_price_config", lambda name: None)
+    result = run_case(session[0]).result
+    assert result.cost_usd is None
+    assert result.metadata["costs"] is None
+    assert result.metadata["usage"]["input_audio"] == {"audio_seconds": 0.15}
+
+
+def test_incomplete_price_is_not_zero(session, monkeypatch):
+    from app.candidates import c_gemini_4
+
+    cfg = c_gemini_4.load_price_config(c_gemini_4.Gemini4Candidate.name)
+    cfg["stages"]["output_audio"]["unit_price"] = None
+    monkeypatch.setattr(c_gemini_4, "load_price_config", lambda name: cfg)
+    result = run_case(session[0]).result
+    assert result.cost_usd is None
+    assert not result.metadata["costs"]["complete"]
+    assert result.metadata["costs"]["stages"]["input_audio"]["cost"] > 0
+
+
+@pytest.mark.parametrize("stage", ["input_audio", "output_audio"])
+def test_missing_stage_keeps_translation(session, monkeypatch, stage):
+    from app.candidates import c_gemini_4
+
+    cfg = c_gemini_4.load_price_config(c_gemini_4.Gemini4Candidate.name)
+    del cfg["stages"][stage]
+    monkeypatch.setattr(c_gemini_4, "load_price_config", lambda name: cfg)
+    record = run_case(session[0])
+    assert record.error is None
+    assert record.audio_file
+    assert record.result.cost_usd is None
+    assert record.result.metadata["usage"]["output_audio"]["audio_seconds"] == 0.1
+
+
+def test_custom_token_rates_and_zero_price(session, monkeypatch):
+    from app.candidates import c_gemini_4
+
+    cfg = c_gemini_4.load_price_config(c_gemini_4.Gemini4Candidate.name)
+    cfg["stages"]["input_audio"].update(audio_tokens_per_second=20, unit_price=0)
+    cfg["stages"]["output_audio"].update(audio_tokens_per_second=30, unit_price=10)
+    monkeypatch.setattr(c_gemini_4, "load_price_config", lambda name: cfg)
+    result = run_case(session[0]).result
+    assert result.metadata["usage"]["input_audio"]["tokens"] == 3
+    assert result.metadata["costs"]["stages"]["input_audio"]["cost"] == 0
+    assert result.cost_usd == 0.00003
