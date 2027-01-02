@@ -9,8 +9,9 @@ used by:
 - benchmark/runner.py
 - candidates that support terminology (optional, see GlossarySupport)
 
-File format: one entry per term, keyed by language code (the same codes as in the
-dialogue metadata). An entry may contain any number of languages.
+File format: one entry per term, keyed by language code. Regional codes count as
+their base language ("de-DE" is read as "de"). An entry may contain any number of
+languages.
 
     {
       "description": "optional free text",
@@ -135,6 +136,8 @@ def load_glossary(path: Path) -> Glossary:
                 raise ValueError(
                     f"Glossary {path}: term {number} has an invalid language code {language!r}"
                 )
+            # Regional codes count as their base language ("de-DE" -> "de").
+            code = base_language(code)
             if code in entry:
                 raise ValueError(
                     f"Glossary {path}: term {number} has language {code!r} more than once"

@@ -326,3 +326,17 @@ def test_status_uses_base_language_codes():
     status = glossary_status(glossary, support, "de-DE", "en_US")
     assert (status["stt_terms"], status["translation_terms"]) == (1, 1)
     assert (status["stt"], status["translation"]) == ("applied", "applied")
+
+
+def test_regional_language_codes_are_read_as_base_codes(tmp_path):
+    glossary = load_glossary(
+        write(tmp_path, {"terms": [{"de-DE": "Tarif", "en-US": "plan"}]})
+    )
+    assert glossary.pairs_for("de", "en") == [("Tarif", "plan")]
+
+
+def test_two_regional_codes_of_one_language_in_one_term_are_rejected(tmp_path):
+    with pytest.raises(ValueError, match="more than once"):
+        load_glossary(
+            write(tmp_path, {"terms": [{"en-US": "plan", "en-GB": "tariff"}]})
+        )
