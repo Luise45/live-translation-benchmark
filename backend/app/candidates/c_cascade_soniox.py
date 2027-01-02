@@ -284,7 +284,7 @@ class SonioxCascadeCandidate(Candidate):
                 "tts_voice": tts_provider.voice,
                 "segment_pause_ms": self.segment_pause_ms,
                 "max_endpoint_delay_ms": self.max_endpoint_delay_ms,
-                "glossary_terms": len(terms),
+                "glossary_stt_terms": len(terms),
                 "glossary_translation_terms": len(translation_terms),
                 "requested_source_language": source_language,
                 "requested_target_language": target_language,

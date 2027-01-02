@@ -225,7 +225,7 @@ def test_glossary_terms_go_to_soniox_context(tmp_path, fake_providers):
     assert FakeSonioxSTT.init_kwargs["translation_terms"] == [
         ("Abschlagszahlung", "installment payment")
     ]
-    assert result.metadata["glossary_terms"] == 2
+    assert result.metadata["glossary_stt_terms"] == 2
     assert result.metadata["glossary_translation_terms"] == 1
 
 
@@ -237,7 +237,7 @@ def test_without_glossary_no_terms_are_sent(tmp_path, fake_providers):
 
     assert FakeSonioxSTT.init_kwargs["terms"] == []
     assert FakeSonioxSTT.init_kwargs["translation_terms"] == []
-    assert result.metadata["glossary_terms"] == 0
+    assert result.metadata["glossary_stt_terms"] == 0
 
 
 def test_soniox_declares_glossary_support():
