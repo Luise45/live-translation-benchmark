@@ -362,8 +362,8 @@ uv run --locked python -m app.benchmark.runner --candidates cascade_soniox \
 ### Terminology (glossary)
 
 `--glossary <file>` passes domain terms to candidates that support them. The glossary
-is a JSON file with one entry per term, keyed by the language codes used in the
-dialogue metadata:
+is a JSON file with one entry per term, keyed by language code. Regional codes count as
+their base language (`de-DE` is read as `de`):
 
 ```json
 {
@@ -378,7 +378,9 @@ dialogue metadata:
 For a turn `de -> es`, recognition (STT) uses all German terms and translation uses
 all entries with both German and Spanish; the reverse turn uses the same file. An
 invalid file (no terms, unknown language code, empty value, the same term twice in
-one language) stops the run before any candidate is called.
+one language) stops the run before any candidate is called. The same applies when a
+candidate rejects the glossary, for example Google without `GOOGLE_TRANSLATE_GLOSSARY_ID`;
+no run folder is created then.
 
 ```sh
 cd backend
