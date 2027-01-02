@@ -412,6 +412,7 @@ Candidates without this declaration are recorded as `not_supported` for both sta
 | `cascade_google` | Google STT speech adaptation (inline phrase set, up to 1,000 phrases) | Cloud Translation glossary set in `GOOGLE_TRANSLATE_GLOSSARY_ID`, created beforehand |
 | `azure_live_interpreter` | Azure Speech phrase list (up to 70,000 characters) | `not_supported` (Live Interpreter has no translation glossary) |
 | `gemini_s2s` | `not_supported` | `prompt`: term pairs in the system instruction (`systemInstruction`) |
+| `gemini_4_live_translate` | `not_supported` | `prompt`: term pairs in the system instruction, after `GEMINI_4_GUIDANCE` if enabled |
 | `openai_s2s` | `not_supported` | `not_supported` (the translation endpoint for `gpt-realtime-translate` only accepts the target language and the transcription model, no instructions or glossary) |
 | all other candidates | `not_supported` | `not_supported` |
 
@@ -476,12 +477,13 @@ mention speech translation or Live Interpreter.
 The status `applied` means that the terms were passed to the service; an effect on
 recognition has not been shown for Live Interpreter yet.
 
-Gemini Live Translate has no glossary. `gemini_s2s` sends the term pairs of the direction
-as a system instruction, one line per pair (`Always translate "phone bill" as
+Gemini Live Translate has no glossary. `gemini_s2s` and `gemini_4_live_translate` send the
+term pairs of the direction as a system instruction, one line per pair (`Always translate "phone bill" as
 "Handyrechnung".`), built by `prompt_instruction()` in `app/benchmark/glossary.py`. The
 model may not follow every line, so the translation status is `prompt`, not `applied`.
 `metadata.glossary_translation_terms` gives the number of pairs and
-`metadata.system_instruction` the text sent. The Gemini API documentation lists
+`metadata.system_instruction` the text sent. In `gemini_4_live_translate` the glossary
+lines follow the translation guidance when `GEMINI_4_GUIDANCE=1`. The Gemini API documentation lists
 instructions as unsupported for Live Translate; a test with d1 showed that the model uses
 them.
 
