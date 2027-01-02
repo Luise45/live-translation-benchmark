@@ -36,12 +36,17 @@ EUROS = r"\d{1,3}(?:[.,'\u066c]\d{3}|[ \u00a0\u202f]\d{3})+(?!\d)|\d+"
 
 # Words for time spans and quantities after an amount. Two digits followed by
 # one of them are no spoken cents: "25 euros and 12 months" is 25 euros.
+# Long stems take any ending ("monate", "minuten"). Short stems are listed
+# with their forms, so other words are no units ("tagsuber", "messages",
+# "jahresbeitrag", "часто").
 UNIT_WORDS = (
-    r"(?:monat|jahr|woche|tag|minut|stund|prozent|month|year|week|day|hour|percent"
-    r"|mes|ano|semana|dia|hora|mois|annee|semaine|jour|heure|kuu|aasta|nadal|paev"
-    r"|tund|protsent|hafta|dakika|saat|месяц|год|лет|недел|дн|день|минут|час"
+    r"(?:monat|woche|minut|stund|prozent|month|week|percent|semana|semaine|heure"
+    r"|aasta|nadal|protsent|hafta|dakika|месяц|недел|минут"
     r"|شهر|اشهر|شهور|سنه|سنوات|يوم|ايام|اسبوع|دقيقه|ساعه|মাস|বছর|সপ্তাহ|দিন|মিনিট|ঘণ্টা)\w*"
-    r"|(?:an|ans|ay|yil|yıl|gun|gb)(?!\w)"
+    r"|(?:tag|tage|tagen|jahr|jahre|jahren|day|days|year|years|hour|hours"
+    r"|mes|meses|dia|dias|ano|anos|hora|horas|mois|an|ans|annee|annees|jour|jours"
+    r"|kuu|kuud|kuuks|paev|paeva|paevad|tund|tundi|ay|yil|yıl|gun|saat"
+    r"|год|года|лет|день|дня|дней|час|часа|часов|gb)(?!\w)"
 )
 
 # Amounts in all written and spoken forms, converted to cents ("2500 eur"),
