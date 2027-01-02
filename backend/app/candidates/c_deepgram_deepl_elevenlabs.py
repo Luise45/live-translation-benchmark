@@ -330,8 +330,8 @@ class DeepgramDeepLElevenLabsCascadeCandidate(Candidate):
                 "total_including_setup_ms": (finished_at - preparation_started)
                 * 1000.0,
                 "warm_up_enabled": self.warm_up,
-                "glossary_keyterms": len(keyterms),
-                "glossary_translation_entries": len(glossary_entries),
+                "glossary_stt_terms": len(keyterms),
+                "glossary_translation_terms": len(glossary_entries),
                 "tts_speed": self.tts_speed,
                 "segment_pause_ms": self.segment_pause_ms,
                 "deepl_target_language": deepl_target,

@@ -391,8 +391,8 @@ def test_glossary_terms_go_to_deepgram_and_deepl(tmp_path, fake_providers):
     assert FakeTranslator.glossaries == [
         ({"Abschlagszahlung": "installment payment"}, "de", "en")
     ]
-    assert result.metadata["glossary_keyterms"] == 2
-    assert result.metadata["glossary_translation_entries"] == 1
+    assert result.metadata["glossary_stt_terms"] == 2
+    assert result.metadata["glossary_translation_terms"] == 1
 
 
 def test_reverse_direction_uses_the_same_glossary(tmp_path, fake_providers):
@@ -419,7 +419,7 @@ def test_no_deepl_glossary_without_translations_for_the_pair(tmp_path, fake_prov
 
     assert FakeSTT.init_kwargs["keyterms"] == ["Abschlagszahlung", "Zählerstand"]
     assert FakeTranslator.glossaries == []
-    assert result.metadata["glossary_translation_entries"] == 0
+    assert result.metadata["glossary_translation_terms"] == 0
 
 
 def test_without_glossary_nothing_is_sent(tmp_path, fake_providers):
@@ -434,7 +434,7 @@ def test_without_glossary_nothing_is_sent(tmp_path, fake_providers):
 
     assert FakeSTT.init_kwargs["keyterms"] == []
     assert FakeTranslator.glossaries == []
-    assert result.metadata["glossary_keyterms"] == 0
+    assert result.metadata["glossary_stt_terms"] == 0
 
 
 def test_candidate_declares_glossary_support():
