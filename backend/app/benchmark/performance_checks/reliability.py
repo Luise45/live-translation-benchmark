@@ -12,6 +12,26 @@ uses:
 """
 
 
+def _first_attempt(record: dict) -> str:
+    """Return "success", "failed" or "not_eligible" for the first attempt of a run.
+
+    status describes the last attempt. Only provider failures are retried, so
+    with attempts > 1 the first attempt failed, even if status is SUCCESS.
+    """
+    status = record.get("status")
+    if status is None:
+        raise ValueError(
+            f"Run {record.get('case_id')} has no status: results were created "
+            "before the error handling was added, please run the benchmark again."
+        )
+    if record["attempts"] > 1 or status == "FAILED":
+        return "failed"
+    if status == "SUCCESS":
+        # a run without output audio is not a valid run
+        return "success" if record.get("audio_file") else "failed"
+    return "not_eligible"  # UNSUPPORTED or our own errors
+
+
 def reliability(records: list[dict], references: dict[str, dict]) -> dict:
     """Return the first-attempt valid success rate (0-100).
 
